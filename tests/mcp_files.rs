@@ -131,3 +131,56 @@ fn files_are_refused_where_they_do_not_belong() {
         .unwrap_err();
     assert!(refused.contains("only a hosted connector"), "{refused}");
 }
+
+#[test]
+fn a_correction_that_attaches_a_photo_needs_the_attachments_category() {
+    let (_folder, record) = demo();
+    let photo = CallFile { name: "meal.png".into(), data: base64_encode(PNG) };
+    // Log a report first, with full access, so there is one to correct.
+    let saved =
+        send(&record, call("log", json!({ "entry": "sore quads 4/5" }), Vec::new(), Mode::Save), Access::Full).unwrap();
+    let report = records(&record, "athlete_report")
+        .into_iter()
+        .max_by_key(|report| report["created_at"].as_str().unwrap_or_default().to_string())
+        .unwrap_or_else(|| panic!("a report: {saved}"));
+    // The app sends back what it can read: the note is free text it cannot, and
+    // the connector keeps it.
+    let mut data = report["data"].clone();
+    data.as_object_mut().unwrap().remove("note");
+    let inputs = json!({
+        "record_id": report["record_id"],
+        "revision": report["current_revision"],
+        "data": data,
+    });
+    let before = records(&record, "attachment").len();
+    // A soreness report is session feedback.
+    let chosen = Access::Choose { categories: vec!["session_feedback".into()], changes: true };
+    let refused = send(&record, call("correct", inputs.clone(), vec![photo.clone()], Mode::Save), chosen).unwrap_err();
+    assert!(refused.contains("attachments_and_files"), "{refused}");
+    assert_eq!(records(&record, "attachment").len(), before, "nothing was attached");
+    // With that category too, the photo is attached.
+    let allowed = Access::Choose {
+        categories: vec!["session_feedback".into(), "personal_notes".into(), "attachments_and_files".into()],
+        changes: true,
+    };
+    send(&record, call("correct", inputs, vec![photo], Mode::Save), allowed).unwrap();
+    assert_eq!(records(&record, "attachment").len(), before + 1);
+}
+
+#[test]
+fn a_photo_is_attached_even_when_an_input_is_two_hyphens() {
+    let (_folder, record) = demo();
+    let before = records(&record, "attachment").len();
+    let photo = CallFile { name: "board.png".into(), data: base64_encode(PNG) };
+    let inputs = json!({ "entry": "sore quads 4/5", "benchmark": "--" });
+    let saved = send(&record, call("log", inputs, vec![photo], Mode::Save), Access::Full);
+    // Whatever ath log makes of the name, the photo must not become entry text.
+    if let Ok(saved) = saved {
+        assert_eq!(records(&record, "attachment").len(), before + 1, "{saved}");
+    }
+    let reports = records(&record, "athlete_report");
+    assert!(
+        !reports.iter().any(|report| report.to_string().contains("ath-received")),
+        "the photo's folder never ends up in the entry"
+    );
+}

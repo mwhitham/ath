@@ -134,6 +134,19 @@ pub fn check_planned(access: &Access, preview: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// With chosen data, check the attachment records a correction would add: they
+/// are records of their own, in `attachments_and_files`, whatever the corrected
+/// record is.
+pub fn check_attached(access: &Access, preview: &Value) -> Result<(), String> {
+    let Some(description) = access.description() else { return Ok(()) };
+    let at = now();
+    for attached in preview.get("attachments").and_then(Value::as_array).into_iter().flatten() {
+        let data = attached.get("data").cloned().unwrap_or(Value::Null);
+        access::check_write(&description, AccessOperation::Add, RecordType::Attachment, &data, None, &at)?;
+    }
+    Ok(())
+}
+
 /// Filter what a call returned for chosen data. Full access and read only get
 /// the result as it is.
 pub fn after(

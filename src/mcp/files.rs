@@ -147,20 +147,41 @@ pub fn receive(tool: &ToolSpec, files: &[CallFile]) -> Result<Option<Received>, 
 }
 
 /// The file's name without any folder, safe to write: letters, digits, and a few
-/// marks, at most 100 characters. A name with nothing left is `photo`.
+/// marks, at most 200 bytes with its extension kept. A name with nothing left is
+/// `photo`.
 fn file_name(name: &str) -> String {
     let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
-    let kept: String = last
-        .chars()
-        .filter(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ' | '(' | ')'))
-        .take(100)
-        .collect();
+    let kept: String =
+        last.chars().filter(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ' | '(' | ')')).collect();
     let kept = kept.trim().trim_start_matches('.').to_string();
     if kept.is_empty() {
-        "photo".to_string()
-    } else {
-        kept
+        return "photo".to_string();
     }
+    within_bytes(&kept, NAME_BYTES)
+}
+
+/// The most bytes a file name may have. File systems allow 255; this leaves
+/// room and keeps names readable.
+const NAME_BYTES: usize = 200;
+
+/// `name` cut to at most `limit` bytes at a character boundary, keeping its
+/// extension, such as `.jpg`.
+fn within_bytes(name: &str, limit: usize) -> String {
+    if name.len() <= limit {
+        return name.to_string();
+    }
+    let (stem, extension) = match name.rfind('.') {
+        Some(dot) if name.len() - dot <= 10 && dot > 0 => (&name[..dot], &name[dot..]),
+        _ => (name, ""),
+    };
+    let mut kept = String::new();
+    for character in stem.chars() {
+        if kept.len() + character.len_utf8() + extension.len() > limit {
+            break;
+        }
+        kept.push(character);
+    }
+    format!("{kept}{extension}")
 }
 
 /// The name for a message.
@@ -245,6 +266,18 @@ mod tests {
         let folder = received.folder.clone();
         drop(received);
         assert!(!folder.exists(), "the folder goes with the call");
+    }
+
+    #[test]
+    fn a_long_name_is_cut_to_fit_a_file_system_and_keeps_its_extension() {
+        let long = format!("{}.jpg", "練習".repeat(60));
+        let name = file_name(&long);
+        assert!(name.len() <= NAME_BYTES, "{} bytes", name.len());
+        assert!(name.ends_with(".jpg"), "{name}");
+        assert!(name.starts_with("練習"), "{name}");
+        let log = catalog::find("log").unwrap();
+        let received = receive(log, &[file(&long, PNG)]).unwrap().unwrap();
+        assert!(received.paths[0].is_file(), "the file is written");
     }
 
     #[test]

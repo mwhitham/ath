@@ -372,4 +372,40 @@ mod tests {
         }
         let _ = path;
     }
+
+    #[test]
+    fn an_update_keeps_a_change_made_since_the_settings_were_read() {
+        let home = tempfile_home();
+        let mut env = BTreeMap::new();
+        env.insert("HOME".to_string(), home.display().to_string());
+        env.insert("APPDATA".to_string(), home.display().to_string());
+        let mut first = Settings::default();
+        first.apps.insert("one".into(), AppSettings { record: PathBuf::from("/a.ath.sqlite"), access: Access::Full });
+        save(&env, &first).unwrap();
+        let stale = load(&env).unwrap();
+        // Another command adds an app after this one read the file.
+        update(&env, |fresh| {
+            fresh
+                .apps
+                .insert("two".into(), AppSettings { record: PathBuf::from("/b.ath.sqlite"), access: Access::ReadOnly });
+            Ok(())
+        })
+        .unwrap();
+        update(&env, |fresh| {
+            fresh.apps.get_mut("one").unwrap().access = Access::ReadOnly;
+            Ok(())
+        })
+        .unwrap();
+        let now = load(&env).unwrap();
+        assert!(now.apps.contains_key("two"), "the other command's app stays");
+        assert_eq!(now.apps["one"].access, Access::ReadOnly);
+        assert!(!stale.apps.contains_key("two"));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    fn tempfile_home() -> PathBuf {
+        let home = std::env::temp_dir().join(format!("ath-settings-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&home).unwrap();
+        home
+    }
 }

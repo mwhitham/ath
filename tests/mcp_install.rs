@@ -690,8 +690,50 @@ fn an_app_added_by_hand_gets_settings_of_its_own() {
     assert_eq!(removed.status, 0, "{}", removed.stderr);
     assert_eq!(
         removed.stdout,
-        "my-client: its saved settings were cleared; take its entry named ath out of that app yourself\n"
+        "my-client: its saved settings were cleared, and the connector no longer starts for it; take its entry named ath out of that app yourself\n"
     );
     assert!(computer.settings()["apps"].get("my-client").is_none());
     assert!(computer.settings()["apps"].get("script").is_some(), "another app keeps its settings");
+}
+
+#[test]
+fn a_removed_app_set_up_by_hand_does_not_fall_back_to_full_access() {
+    let computer = Computer::new();
+    let out = computer.session().run(&["mcp", "access", "my-client", "--access", "read-only"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    let status = computer.session().run(&["mcp", "status"]);
+    assert!(status.stdout.contains("my-client: set up by hand. Read only, with"), "{}", status.stdout);
+    let json = json(&computer.session().run(&["mcp", "status", "--json"]).stdout);
+    assert!(json["apps"].as_array().unwrap().iter().any(|app| app["app"] == "my-client" && app["by_hand"] == true));
+
+    // A new record for it, by path.
+    let other = computer.home.join("other.ath.sqlite");
+    std::fs::copy(computer.record(), &other).unwrap();
+    let moved = computer.session().run(&["mcp", "access", "my-client", "--file", other.to_str().unwrap()]);
+    assert_eq!(moved.status, 0, "{}", moved.stderr);
+    assert_eq!(computer.settings()["apps"]["my-client"]["record"], other.display().to_string());
+    assert_eq!(computer.settings()["apps"]["my-client"]["access"]["level"], "read-only", "the access stays");
+    computer.has(".codex");
+    let installed = computer.session().run(&["mcp", "install", "codex", "--access", "full", "--yes"]);
+    assert_eq!(installed.status, 0, "{}", installed.stderr);
+    let known = computer.session().run(&["mcp", "access", "codex", "--file", other.to_str().unwrap()]);
+    assert!(known.stderr.contains("ath mcp install codex --file"), "{}", known.stderr);
+
+    let removed = computer.session().run(&["mcp", "remove", "my-client"]);
+    assert_eq!(removed.status, 0, "{}", removed.stderr);
+    assert!(computer.settings()["removed"].as_array().unwrap().contains(&serde_json::json!("my-client")));
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_ath"))
+        .args(["mcp", "serve", "--app", "my-client"])
+        .current_dir(&computer.training)
+        .env_clear()
+        .envs(computer.env())
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert!(!output.status.success(), "the connector does not start for it");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("took my-client's settings out"));
+    // Setting it up again lets it start.
+    let again = computer.session().run(&["mcp", "access", "my-client", "--access", "read-only"]);
+    assert_eq!(again.status, 0, "{}", again.stderr);
+    assert!(computer.settings().get("removed").is_none(), "{}", computer.settings());
 }

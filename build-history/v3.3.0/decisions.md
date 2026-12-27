@@ -534,3 +534,19 @@ Rejected alternatives:
 
 - Delete the audit entries with the record. Rejected because a breach found after a
   deletion could not then be reported.
+
+## D392. A removed app set up by hand does not fall back to full access
+
+When `ath mcp remove <name>` clears the settings of an app set up by hand, `mcp.json`
+keeps the name in a list of removed apps, and `ath mcp serve --app <name>` refuses
+to start for it. `ath mcp access <name> --access <level>` sets it up again and takes
+it off the list.
+
+`ath` cannot read or change the entry in an app it does not know, so the entry may
+still start the connector. An app with no settings has full access (section 11), so
+removing the settings would have given the app more than the athlete had chosen.
+
+Rejected alternatives:
+
+- Clear the settings and say the app has full access until the athlete removes its
+  entry. Rejected because a remove must never widen what an app can do.

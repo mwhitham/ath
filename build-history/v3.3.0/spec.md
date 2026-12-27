@@ -205,8 +205,13 @@ shared kinds. An app set up by hand, with no settings, has full access, as the
 terminal does. `ath mcp access <name> --access <level> [--file <path>]` gives such an
 app settings of its own: a name of up to 40 lower-case letters, digits, hyphens, or
 underscores that is not one of the apps in 14.1, and the record in this folder or the
-one `--file` names. `ath mcp remove <name>` clears them, and the athlete takes the
-entry out of that app.
+one `--file` names. `--file` with the name of such an app that has settings changes
+its record. `ath mcp remove <name>` clears them, and the athlete takes the entry out of
+that app; until then the connector refuses to start for that name, because with no
+settings it would have full access (D392). `ath mcp status` lists such apps with
+their record and access. Every `ath mcp` command that changes `mcp.json` does it
+under a lock on the file as it is then, so two commands that each wait on a
+question or a sign-in never undo each other's change.
 
 The settings live in one file outside the record, owned by the athlete and readable
 by no one else: `mcp.json` in the Athletic Standard settings folder. It also holds the
@@ -373,7 +378,9 @@ files.
   to a private folder for that one call, attaches it as `ath log --attachment` does,
   keeping its name, and removes the folder when the call ends. The summary names the
   file, not where it was written. Chosen data needs `attachments_and_files` for a file
-  to be added.
+  to be added, by `log` or by `correct`: each attachment is a record of its own,
+  whatever the record it is attached to. A long name is cut to 200 bytes, keeping
+  its extension.
 - A call on the athlete's own computer names full paths instead, and carries no
   files.
 

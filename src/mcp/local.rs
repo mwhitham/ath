@@ -69,12 +69,20 @@ pub fn execute(
         };
         run::run_attaching(&borrowed, env, &[], services(), &attachments)
     };
-    // With chosen data, `log` checks what it would add before it saves.
-    if tool.path == ["log"] && access.description().is_some() && call.mode != Mode::Run {
+    // With chosen data, `log` checks what it would add before it saves, and
+    // `correct` checks the files it would attach, which are records of their own.
+    let attaching = !attachments.is_empty() || inputs.contains_key("attachment");
+    let checks_first = match tool.path {
+        ["log"] => true,
+        ["correct"] => attaching,
+        _ => false,
+    };
+    if checks_first && access.description().is_some() && call.mode != Mode::Run {
         let preview = run_in(Mode::Preview, &inputs)?;
         if preview.status == 0 {
             if let Some(planned) = parse(&preview.stdout) {
                 access::check_planned(access, &planned)?;
+                access::check_attached(access, &planned)?;
             }
         }
     }

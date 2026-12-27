@@ -321,7 +321,9 @@ pub fn run_attaching(
     attachments: &[PathBuf],
 ) -> Result<Ran, String> {
     let mut words = words(call)?;
-    let at = words.iter().position(|word| word == "--").unwrap_or(words.len());
+    // Right after the command's own words, before any option: a later `--` can
+    // be an option's value, not the end of the options.
+    let at = call.tool.path.len().min(words.len());
     let mut added = Vec::new();
     for path in attachments {
         added.push("--attachment".to_string());

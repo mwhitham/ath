@@ -422,12 +422,20 @@ fn execute(
         create_record(context, record, ask_profile)?;
     }
     let record = choices.record.path().to_path_buf();
-    let mut saved = settings::load(&env).map_err(refuse)?;
-    let before = saved.clone();
-    for (app, _) in &writes {
-        saved.apps.insert(app.id.to_string(), AppSettings { record: record.clone(), access: choices.access.clone() });
-    }
-    settings::save(&env, &saved).map_err(refuse)?;
+    // Saved on the file as it is now, so another command's change stays. Each
+    // app's earlier settings are kept, to put back if its entry cannot be written.
+    let before: BTreeMap<String, Option<AppSettings>> = settings::update(&env, |fresh| {
+        let mut before = BTreeMap::new();
+        for (app, _) in &writes {
+            before.insert(app.id.to_string(), fresh.apps.get(app.id).cloned());
+            fresh
+                .apps
+                .insert(app.id.to_string(), AppSettings { record: record.clone(), access: choices.access.clone() });
+        }
+        Ok(before)
+    })
+    .map_err(refuse)?;
+    let mut put_back: Vec<&'static str> = Vec::new();
     let me = this_program();
     let mut failed = false;
     for (app, found) in writes {
@@ -446,17 +454,23 @@ fn execute(
             }
             Err(error) => {
                 // The app keeps what it had: its old entry, with its old access.
-                match before.apps.get(app.id) {
-                    Some(old) => saved.apps.insert(app.id.to_string(), old.clone()),
-                    None => saved.apps.remove(app.id),
-                };
+                put_back.push(app.id);
                 failed = true;
                 outcomes.push(Outcome { app, result: "failed", detail: error });
             }
         }
     }
     if failed {
-        settings::save(&env, &saved).map_err(refuse)?;
+        settings::update(&env, |fresh| {
+            for id in &put_back {
+                match before.get(*id).cloned().flatten() {
+                    Some(old) => fresh.apps.insert(id.to_string(), old),
+                    None => fresh.apps.remove(*id),
+                };
+            }
+            Ok(())
+        })
+        .map_err(refuse)?;
     }
     let order = |outcome: &Outcome| choices.apps.iter().position(|app| *app == outcome.app).unwrap_or(usize::MAX);
     outcomes.sort_by_key(order);
@@ -1163,7 +1177,20 @@ pub fn status(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let env = context.io.env.clone();
     let seen = look(&env).map_err(refuse)?;
     let current = this_program();
-    let values: Vec<Value> = seen.iter().map(|seen| status_value(seen, current.as_deref(), &env)).collect();
+    let mut values: Vec<Value> = seen.iter().map(|seen| status_value(seen, current.as_deref(), &env)).collect();
+    // Apps set up by hand: ath knows their settings but cannot read their entry.
+    let saved = settings::load(&env).map_err(refuse)?;
+    let by_hand: Vec<(&String, &AppSettings)> =
+        saved.apps.iter().filter(|(name, _)| apps::find(name).is_none()).collect();
+    for (name, settings) in &by_hand {
+        values.push(serde_json::json!({
+            "app": name,
+            "name": name,
+            "by_hand": true,
+            "record": settings.record.display().to_string(),
+            "access": serde_json::to_value(&settings.access).unwrap_or(Value::Null),
+        }));
+    }
     let link = super::computer::status_value(&env);
     let value = serde_json::json!({
         "version": VERSION,
@@ -1180,6 +1207,13 @@ pub fn status(context: &mut Context<'_>, args: &Args) -> CommandResult {
     for (seen, value) in seen.iter().zip(&values) {
         context.say(&status_line(seen, value))?;
     }
+    for (name, settings) in &by_hand {
+        context.say(&format!(
+            "{name}: set up by hand. {}, with {}. ath cannot see its entry.",
+            capitalize(settings.access.describe()),
+            settings.record.display()
+        ))?;
+    }
     for line in super::computer::status_lines(&link) {
         context.say(&line)?;
     }
@@ -1190,7 +1224,9 @@ pub fn status(context: &mut Context<'_>, args: &Args) -> CommandResult {
 pub fn remove(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let json = args.flag("json");
     let env = context.io.env.clone();
-    let mut saved = settings::load(&env).map_err(refuse)?;
+    // This read only decides which names are apps set up by hand. The removals
+    // are applied to the file as it is when they are saved.
+    let saved = settings::load(&env).map_err(refuse)?;
     // A client set up by hand has settings but no app ath knows (spec section
     // 11). Its settings are cleared; its own entry is the athlete's to remove.
     let (mut known, mut by_hand) = (Vec::new(), Vec::new());
@@ -1226,9 +1262,10 @@ pub fn remove(context: &mut Context<'_>, args: &Args) -> CommandResult {
         }
     }
     let mut outcomes = Vec::new();
+    let mut cleared: Vec<String> = Vec::new();
     for name in &by_hand {
-        saved.apps.remove(name);
-        let detail = "its saved settings were cleared; take its entry named ath out of that app yourself";
+        cleared.push(name.clone());
+        let detail = "its saved settings were cleared, and the connector no longer starts for it; take its entry named ath out of that app yourself";
         outcomes.push(serde_json::json!({ "app": name, "name": name, "result": "cleared", "detail": detail }));
     }
     for seen in chosen {
@@ -1246,12 +1283,20 @@ pub fn remove(context: &mut Context<'_>, args: &Args) -> CommandResult {
             Ok(_) => ("left", "its entry named ath starts another program".to_string()),
         };
         if result != "failed" {
-            saved.apps.remove(seen.app.id);
+            cleared.push(seen.app.id.to_string());
         }
         outcomes
             .push(serde_json::json!({ "app": seen.app.id, "name": seen.app.name, "result": result, "detail": detail }));
     }
-    settings::save(&env, &saved).map_err(refuse)?;
+    settings::update(&env, |fresh| {
+        for name in &cleared {
+            fresh.apps.remove(name);
+        }
+        // With no settings, an app set up by hand would have full access.
+        fresh.removed.extend(by_hand.iter().cloned());
+        Ok(())
+    })
+    .map_err(refuse)?;
     let value = serde_json::json!({ "apps": outcomes });
     context.report(value.clone());
     if json {

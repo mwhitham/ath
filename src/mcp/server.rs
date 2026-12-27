@@ -87,6 +87,13 @@ pub fn serve(
     let runtime =
         tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|error| error.to_string())?;
     let settings = settings::load(&env)?;
+    if let Some(app) = app.as_deref().filter(|app| settings.removed.contains(*app) && !settings.apps.contains_key(*app))
+    {
+        // With no settings it would have full access, which the athlete never chose.
+        return Err(format!(
+            "ath mcp remove took {app}'s settings out, so the connector does not start for it. Take its entry named ath out of the app, or run ath mcp access {app} --access <level> to set it up again"
+        ));
+    }
     let found = app.as_deref().and_then(|app| settings.apps.get(app)).cloned();
     let access = found.as_ref().map_or(Access::Full, |found| found.access.clone());
     let record = file

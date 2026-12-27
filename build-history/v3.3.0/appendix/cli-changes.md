@@ -69,3 +69,16 @@ Tests: `src/mcp/person.rs`, `connect/tests/fake_provider.rs`, and `tests/mcp_ser
   takes the entry out of that app.
 
 Tests: `tests/mcp_install.rs`.
+
+## 6. Settings files and removed apps
+
+- `ath mcp access <name> --file <path>` changes the record of an app set up by hand.
+  For an app `ath mcp install` knows, it refuses and names `ath mcp install <app>
+  --file <path>`.
+- `ath mcp remove <name>` for an app set up by hand also stops `ath mcp serve --app
+  <name>` from starting, until `ath mcp access <name> --access <level>` sets it up
+  again (D392).
+- `ath mcp status` lists apps set up by hand, with their record and access, and
+  `--json` marks them `"by_hand": true`.
+
+Tests: `tests/mcp_install.rs` and `src/mcp/settings.rs`.

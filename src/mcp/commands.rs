@@ -52,13 +52,7 @@ const NAME_LIMIT: usize = 40;
 
 /// Settings for an app the athlete set up by hand, with `ath mcp serve --app
 /// <name>` (spec section 11). Without settings it would have full access.
-fn add_by_hand(
-    context: &mut Context<'_>,
-    args: &Args,
-    mut settings: Settings,
-    name: &str,
-    json: bool,
-) -> CommandResult {
+fn add_by_hand(context: &mut Context<'_>, args: &Args, settings: Settings, name: &str, json: bool) -> CommandResult {
     let fits = !name.is_empty()
         && name.chars().count() <= NAME_LIMIT
         && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
@@ -80,8 +74,13 @@ fn add_by_hand(
     let record = match super::install::existing(&cwd, args.value("file").unwrap_or_default()).map_err(refuse)? {
         super::install::Record::Use(path) | super::install::Record::Create(path) => path,
     };
-    settings.apps.insert(name.to_string(), settings::AppSettings { record: record.clone(), access: access.clone() });
-    settings::save(&context.io.env, &settings).map_err(refuse)?;
+    let _ = settings;
+    let settings = settings::update(&context.io.env, |fresh| {
+        fresh.apps.insert(name.to_string(), settings::AppSettings { record: record.clone(), access: access.clone() });
+        fresh.removed.remove(name);
+        Ok(fresh.clone())
+    })
+    .map_err(refuse)?;
     context.report(settings_value(&settings));
     if json {
         return context.say_json(&settings_value(&settings));
@@ -142,17 +141,49 @@ pub fn access(context: &mut Context<'_>, args: &Args) -> CommandResult {
         None if context.is_interactive() && !json => Some(ask_access(context)?),
         None => None,
     };
-    if let Some(chosen) = chosen {
-        for (name, entry) in settings.apps.iter_mut() {
-            if app.as_ref().is_none_or(|app| app == name) {
-                entry.access = chosen.clone();
+    // A new record for an app. The record of an app ath knows is its entry's
+    // business too, so ath mcp install changes it.
+    let record = match (&app, args.value("file")) {
+        (Some(app), Some(file)) => {
+            if super::apps::find(app).is_some() {
+                return Err(refuse(format!(
+                    "{app}'s record is changed with ath mcp install {app} --file <path>, which updates its entry too"
+                )));
+            }
+            match super::install::existing(&context.io.cwd, file).map_err(refuse)? {
+                super::install::Record::Use(path) | super::install::Record::Create(path) => Some(path),
             }
         }
-        settings::save(&context.io.env, &settings).map_err(refuse)?;
+        _ => None,
+    };
+    if chosen.is_some() || record.is_some() {
+        // Changed on the file as it is now, so another command's change stays.
+        settings = settings::update(&context.io.env, |fresh| {
+            for (name, entry) in fresh.apps.iter_mut() {
+                if app.as_ref().is_none_or(|app| app == name) {
+                    if let Some(chosen) = &chosen {
+                        entry.access = chosen.clone();
+                    }
+                    if let Some(record) = &record {
+                        entry.record = record.clone();
+                    }
+                }
+            }
+            Ok(fresh.clone())
+        })
+        .map_err(refuse)?;
         context.report(settings_value(&settings));
         if !json {
             let who = app.clone().unwrap_or_else(|| "every app".to_string());
-            context.say(&format!("{who} now has {}. A new chat picks it up.", chosen.describe()))?;
+            let mut said = match &chosen {
+                Some(chosen) => format!("{who} now has {}.", chosen.describe()),
+                None => format!("{who} keeps its access."),
+            };
+            if let Some(record) = &record {
+                said.push_str(&format!(" It uses {}.", record.display()));
+            }
+            said.push_str(" A new chat picks it up.");
+            context.say(&said)?;
         }
     }
     if json {
