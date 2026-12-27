@@ -264,7 +264,12 @@ impl Scheduler {
         match self {
             Scheduler::Folder(folder) => {
                 std::fs::create_dir_all(folder)?;
-                let value = serde_json::json!({ "login_item": item, "program": program.display().to_string() });
+                let value = serde_json::json!({
+                    "login_item": item,
+                    "program": program.display().to_string(),
+                    "running": true,
+                    "starts": 1,
+                });
                 std::fs::write(folder.join(format!("{}.json", item.label)), format!("{value:#}\n"))?;
                 Ok(())
             }
@@ -358,16 +363,74 @@ impl Scheduler {
         }
     }
 
-    /// Stop a login item's program now and keep the item, so an update can
-    /// replace the program. It starts again at the next login. Only Windows
-    /// needs this, because it cannot replace a program that is running; on
-    /// the other schedulers nothing is done.
-    pub fn end_login_item(&self, label: &str) -> Result<()> {
+    /// Stop a login item's program now, and keep the item, so it starts again
+    /// at the next login or with [`Scheduler::start_login_item`]. An item that
+    /// is not there, or not running, is not an error.
+    pub fn stop_login_item(&self, label: &str) -> Result<()> {
         match self {
-            Scheduler::TaskScheduler => {
-                run_for("schtasks", &["/End", "/TN", &format!("{TASK_FOLDER}\\{label}")], LOGIN_ITEM_UNCHANGED)
+            Scheduler::Folder(folder) => mark_folder_item(folder, label, |item| item["running"] = false.into()),
+            // launchd forgets the job, and loads its file again at the next login.
+            Scheduler::Launchd { .. } => {
+                let target = format!("gui/{}/{label}", user_id()?);
+                let _ = run_for("launchctl", &["bootout", &target], LOGIN_ITEM_UNCHANGED);
+                Ok(())
             }
-            Scheduler::Folder(_) | Scheduler::Launchd { .. } | Scheduler::Systemd { .. } => Ok(()),
+            Scheduler::Systemd { .. } => {
+                run_for("systemctl", &["--user", "stop", &format!("{label}.service")], LOGIN_ITEM_UNCHANGED)
+            }
+            Scheduler::TaskScheduler => {
+                let _ = run_for("schtasks", &["/End", "/TN", &format!("{TASK_FOLDER}\\{label}")], LOGIN_ITEM_UNCHANGED);
+                Ok(())
+            }
+        }
+    }
+
+    /// Start a login item's program now, as at login.
+    pub fn start_login_item(&self, label: &str) -> Result<()> {
+        match self {
+            Scheduler::Folder(folder) => mark_folder_item(folder, label, |item| {
+                item["running"] = true.into();
+                item["starts"] = (item["starts"].as_u64().unwrap_or(0) + 1).into();
+            }),
+            Scheduler::Launchd { agents, .. } => {
+                let uid = user_id()?;
+                let plist = agents.join(format!("{label}.plist")).display().to_string();
+                // A job launchd still holds is started again; one it forgot is
+                // loaded from its file, which starts it.
+                if run_for("launchctl", &["kickstart", &format!("gui/{uid}/{label}")], LOGIN_ITEM_UNCHANGED).is_ok() {
+                    return Ok(());
+                }
+                run_for("launchctl", &["bootstrap", &format!("gui/{uid}"), &plist], LOGIN_ITEM_UNCHANGED)
+            }
+            Scheduler::Systemd { .. } => {
+                run_for("systemctl", &["--user", "start", &format!("{label}.service")], LOGIN_ITEM_UNCHANGED)
+            }
+            Scheduler::TaskScheduler => {
+                run_for("schtasks", &["/Run", "/TN", &format!("{TASK_FOLDER}\\{label}")], LOGIN_ITEM_UNCHANGED)
+            }
+        }
+    }
+
+    /// Stop a login item's program and start it again, so it runs the program
+    /// file as it is now, such as after an update.
+    pub fn restart_login_item(&self, label: &str) -> Result<()> {
+        match self {
+            Scheduler::Launchd { agents, .. } => {
+                let uid = user_id()?;
+                let target = format!("gui/{uid}/{label}");
+                if run_for("launchctl", &["kickstart", "-k", &target], LOGIN_ITEM_UNCHANGED).is_ok() {
+                    return Ok(());
+                }
+                let plist = agents.join(format!("{label}.plist")).display().to_string();
+                run_for("launchctl", &["bootstrap", &format!("gui/{uid}"), &plist], LOGIN_ITEM_UNCHANGED)
+            }
+            Scheduler::Systemd { .. } => {
+                run_for("systemctl", &["--user", "restart", &format!("{label}.service")], LOGIN_ITEM_UNCHANGED)
+            }
+            Scheduler::Folder(_) | Scheduler::TaskScheduler => {
+                self.stop_login_item(label)?;
+                self.start_login_item(label)
+            }
         }
     }
 
@@ -383,6 +446,17 @@ impl Scheduler {
                 .is_ok_and(|output| output.status.success()),
         }
     }
+}
+
+/// Change a login item in the test folder. An item that is not there is left.
+fn mark_folder_item(folder: &Path, label: &str, change: impl FnOnce(&mut serde_json::Value)) -> Result<()> {
+    let path = folder.join(format!("{label}.json"));
+    let Ok(text) = std::fs::read_to_string(&path) else { return Ok(()) };
+    let mut item: serde_json::Value = serde_json::from_str(&text)
+        .map_err(|error| Error::other(format!("{} is not valid: {error}", path.display())))?;
+    change(&mut item);
+    std::fs::write(&path, format!("{item:#}\n"))?;
+    Ok(())
 }
 
 /// The launchd agent for a login item: it runs at load, which is each login,
@@ -783,7 +857,20 @@ mod tests {
         let text = std::fs::read_to_string(folder.join(format!("{}.json", item.label))).unwrap();
         assert!(text.contains("/usr/bin/ath"), "{text}");
         assert!(scheduler.list().unwrap().is_empty(), "a login item is not a scheduled pull");
+        // Stopping keeps the item; starting and restarting run it again.
+        let read = || -> serde_json::Value {
+            serde_json::from_str(&std::fs::read_to_string(folder.join(format!("{}.json", item.label))).unwrap())
+                .unwrap()
+        };
+        scheduler.stop_login_item(&item.label).unwrap();
+        assert!(scheduler.has_login_item(&item.label));
+        assert_eq!(read()["running"], false);
+        scheduler.start_login_item(&item.label).unwrap();
+        assert_eq!((read()["running"].clone(), read()["starts"].clone()), (true.into(), 2.into()));
+        scheduler.restart_login_item(&item.label).unwrap();
+        assert_eq!((read()["running"].clone(), read()["starts"].clone()), (true.into(), 3.into()));
         scheduler.remove_login_item(&item.label).unwrap();
+        scheduler.stop_login_item(&item.label).unwrap();
         assert!(!scheduler.has_login_item(&item.label));
         scheduler.remove_login_item(&item.label).unwrap();
         let _ = std::fs::remove_dir_all(folder);

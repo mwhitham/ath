@@ -412,6 +412,19 @@ fn follow(address: &str) -> Result<(), String> {
 /// while the browser sign-in is open.
 static SAVED_MEANWHILE: Mutex<Option<(BTreeMap<String, String>, &'static str)>> = Mutex::new(None);
 
+/// The login item file a test looks at during the browser sign-in, and what it
+/// held then.
+static ITEM_DURING_SIGN_IN: Mutex<Option<(PathBuf, Option<Value>)>> = Mutex::new(None);
+
+/// Follow the sign-in as a browser would, after noting the login item as it is
+/// while the athlete signs in.
+fn follow_noting_the_login_item(address: &str) -> Result<(), String> {
+    if let Some((path, seen)) = ITEM_DURING_SIGN_IN.lock().unwrap().as_mut() {
+        *seen = std::fs::read_to_string(path).ok().and_then(|text| serde_json::from_str(&text).ok());
+    }
+    follow(address)
+}
+
 /// Follow the sign-in as a browser would, after another `ath` command, such as
 /// `ath mcp install cursor --yes`, saved the settings of the app it names.
 fn follow_while_another_command_saves(address: &str) -> Result<(), String> {
@@ -688,6 +701,35 @@ fn link_signs_in_with_the_computer_client_checks_the_link_and_adds_a_login_item(
     assert!(computer.login_item().exists(), "the earlier link's login item is back");
     assert_eq!(settings::load(&computer.env()).unwrap(), before);
     assert_eq!(store.get(&relay::account(&host.base)).as_deref(), Some("invented-refresh-3"));
+}
+
+#[test]
+fn linking_to_another_host_keeps_the_earlier_login_item_until_the_new_link_works() {
+    let first = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    let session = session(&computer, &store);
+    let record = computer.record.display().to_string();
+    assert_eq!(session.run(&["mcp", "link", &first.base, "--file", &record]).status, 0);
+
+    // While the athlete signs in to the second host, the first link's login
+    // item is stopped, not removed: an interrupted command leaves it in place,
+    // and it starts at the next login.
+    let second = Host::start();
+    second.then(vec![Step::Close(4001, "This computer was unlinked on the host's account page.")]);
+    let mut noting = session.clone();
+    noting.services.open_browser = follow_noting_the_login_item;
+    *ITEM_DURING_SIGN_IN.lock().unwrap() = Some((computer.login_item(), None));
+    let refused = noting.run(&["mcp", "link", &second.base, "--file", &record]);
+    let (_, during) = ITEM_DURING_SIGN_IN.lock().unwrap().take().unwrap();
+    assert_eq!(refused.status, 1, "{refused:?}");
+    let during = during.expect("the earlier login item was there during the sign-in");
+    assert_eq!(during["running"], false, "{during}");
+
+    // The new link failed, so the earlier one runs again, unchanged.
+    let item: Value = serde_json::from_str(&std::fs::read_to_string(computer.login_item()).unwrap()).unwrap();
+    assert_eq!(item["running"], true, "{item}");
+    assert_eq!(settings::load(&computer.env()).unwrap().link.unwrap().host, first.base);
 }
 
 #[test]

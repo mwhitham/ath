@@ -196,13 +196,16 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let store = context.secret_store();
     let account = relay::account(&host);
     // A link that is running stops first, so two processes never use one
-    // sign-in at the same time. If this command fails, it starts again.
+    // sign-in at the same time. Its login item stays until the new link
+    // works, so a command that is interrupted, as with Ctrl-C during the
+    // sign-in, leaves it to start at the next login. If this command fails,
+    // the earlier link starts again now.
     if previous.is_some() {
-        let _ = scheduler.remove_login_item(LOGIN_ITEM);
+        let _ = scheduler.stop_login_item(LOGIN_ITEM);
     }
     let restore = |context: &mut Context<'_>, failure: Failure| -> Failure {
-        if let Some(previous) = &previous {
-            if let Err(error) = scheduler.add_login_item(&login_item(&env), &previous.program) {
+        if previous.is_some() {
+            if let Err(error) = scheduler.start_login_item(LOGIN_ITEM) {
                 context.note(&format!("ath: warning: the earlier link could not be started again: {error}"));
             }
         }
@@ -407,7 +410,7 @@ pub fn refresh(env: &BTreeMap<String, String>, program: &std::path::Path) -> Opt
 pub fn end_for_update(env: &BTreeMap<String, String>) -> Option<String> {
     let link = settings::load(env).ok()?.link?;
     let scheduler = scheduler(env).ok()?;
-    Some(match scheduler.end_login_item(LOGIN_ITEM) {
+    Some(match scheduler.stop_login_item(LOGIN_ITEM) {
         Ok(()) => format!(
             "ath: the link to {} stops for the update. It starts again when you next log in, or run ath mcp link {} after the update.",
             link.host, link.host
