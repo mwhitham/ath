@@ -892,6 +892,45 @@ fn a_host_that_goes_quiet_is_left_and_linked_again() {
     assert!(log.contains("sent nothing for too long"), "{log}");
 }
 
+// ---- ath --update ---------------------------------------------------------------------------
+
+fn current_version() -> Result<String, String> {
+    Ok(athleticstandard::cli::runtime::VERSION.to_string())
+}
+
+#[test]
+fn an_update_points_the_link_at_the_installed_program() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+    let env = computer.env();
+    let mut saved = settings::load(&env).unwrap();
+    saved.link.as_mut().unwrap().program = PathBuf::from("/gone/away/ath");
+    settings::save(&env, &saved).unwrap();
+    // A global npm install of ath, as the npm launcher reports it.
+    let package = computer.home.join("global/lib/node_modules/athleticstandard");
+    let native = package.join("native").join(athleticstandard::mcp::install::native_target());
+    std::fs::create_dir_all(&native).unwrap();
+    std::fs::write(package.join("package.json"), "{\"name\":\"athleticstandard\"}").unwrap();
+    let program = native.join(if cfg!(windows) { "ath.exe" } else { "ath" });
+    std::fs::write(&program, "").unwrap();
+    let mut session = session(&computer, &store);
+    session.env.insert("ATH_INSTALL_PATHS".to_string(), package.display().to_string());
+    session.services.latest_version = current_version;
+
+    let out = session.run(&["--update"]);
+    assert_eq!(out.status, 0, "{out:?}");
+    assert!(out.stdout.contains(&format!("pointed the link to {} at", host.base)), "{out:?}");
+    let item: Value = serde_json::from_str(&std::fs::read_to_string(computer.login_item()).unwrap()).unwrap();
+    assert_eq!(item["program"], program.display().to_string());
+    assert_eq!(settings::load(&env).unwrap().link.unwrap().program, program);
+
+    // A link whose program is there is left alone.
+    let again = session.run(&["--update"]);
+    assert!(!again.stdout.contains("pointed the link"), "{again:?}");
+}
+
 // ---- The real program --------------------------------------------------------------------
 
 /// Stand-ins for the password store's own programs (`security` on macOS,

@@ -203,8 +203,14 @@ pub fn self_update(context: &mut Context<'_>) -> CommandResult {
     }
     // The AI apps start the installed program (spec section 14.3). The launcher
     // installs the update only after this process ends, so on Windows the
-    // athlete can still close their apps.
+    // athlete can still close their apps, and the link to a hosted connector is
+    // stopped first.
     if outcome.plan.is_some() {
+        if cfg!(windows) {
+            if let Some(line) = crate::mcp::computer::end_for_update(&context.io.env) {
+                context.note(&line);
+            }
+        }
         if cfg!(windows) && crate::mcp::install::any_set_up(&context.io.env) {
             let reason = "Windows cannot replace a program that is running";
             if context.is_interactive() {

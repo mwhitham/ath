@@ -355,6 +355,49 @@ pub fn unlink(context: &mut Context<'_>, args: &Args) -> CommandResult {
     Ok(())
 }
 
+/// After `ath --update`: when the link's login item starts a program that is
+/// gone, point it at `program`, which starts the link again (spec section
+/// 14.3). Returns a line when it changed something.
+pub fn refresh(env: &BTreeMap<String, String>, program: &std::path::Path) -> Option<String> {
+    let mut saved = settings::load(env).ok()?;
+    let link = saved.link.as_mut()?;
+    if link.program.is_file() {
+        return None;
+    }
+    let host = link.host.clone();
+    let added = scheduler(env).and_then(|scheduler| Ok(scheduler.add_login_item(&login_item(env), program)?));
+    Some(match added {
+        Ok(()) => {
+            link.program = program.to_path_buf();
+            match settings::save(env, &saved) {
+                Ok(_) => format!("pointed the link to {host} at {}", program.display()),
+                Err(error) => {
+                    format!("ath: warning: the link to {host} was pointed at {}, but {error}", program.display())
+                }
+            }
+        }
+        Err(Failure::Refused(error) | Failure::NotConnected(error)) => {
+            format!("ath: warning: the link to {host} still starts a missing program: {error}")
+        }
+        Err(Failure::Exit(_)) => format!("ath: warning: the link to {host} still starts a missing program"),
+    })
+}
+
+/// Before an update on Windows: stop the link's program, because Windows
+/// cannot replace a program that is running. Its login item stays, so it
+/// starts again at the next login. Returns a line for the athlete.
+pub fn end_for_update(env: &BTreeMap<String, String>) -> Option<String> {
+    let link = settings::load(env).ok()?.link?;
+    let scheduler = scheduler(env).ok()?;
+    Some(match scheduler.end_login_item(LOGIN_ITEM) {
+        Ok(()) => format!(
+            "ath: the link to {} stops for the update. It starts again when you next log in, or run ath mcp link {} after the update.",
+            link.host, link.host
+        ),
+        Err(error) => format!("ath: warning: the link to {} could not be stopped for the update: {error}", link.host),
+    })
+}
+
 /// True when the process with this ID is running. `None` when this system
 /// cannot tell.
 fn running(process: u32) -> Option<bool> {

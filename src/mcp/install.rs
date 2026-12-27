@@ -1275,7 +1275,8 @@ pub fn remove(context: &mut Context<'_>, args: &Args) -> CommandResult {
 }
 
 /// After `ath --update`: point every app whose `ath` entry starts a program that
-/// is gone at this installed program. Returns a line for each app it fixed.
+/// is gone at this installed program, and the link's login item too. Returns a
+/// line for each one it fixed.
 pub fn refresh(env: &BTreeMap<String, String>) -> Vec<String> {
     let Ok(Program::Ready { path, note: None }) = program_for(env) else { return Vec::new() };
     let Ok(saved) = settings::load(env) else { return Vec::new() };
@@ -1290,6 +1291,7 @@ pub fn refresh(env: &BTreeMap<String, String>) -> Vec<String> {
             Err(error) => format!("ath: warning: {} still starts a missing program: {error}", app.name),
         });
     }
+    lines.extend(super::computer::refresh(env, &path));
     lines
 }
 

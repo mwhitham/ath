@@ -358,6 +358,19 @@ impl Scheduler {
         }
     }
 
+    /// Stop a login item's program now and keep the item, so an update can
+    /// replace the program. It starts again at the next login. Only Windows
+    /// needs this, because it cannot replace a program that is running; on
+    /// the other schedulers nothing is done.
+    pub fn end_login_item(&self, label: &str) -> Result<()> {
+        match self {
+            Scheduler::TaskScheduler => {
+                run_for("schtasks", &["/End", "/TN", &format!("{TASK_FOLDER}\\{label}")], LOGIN_ITEM_UNCHANGED)
+            }
+            Scheduler::Folder(_) | Scheduler::Launchd { .. } | Scheduler::Systemd { .. } => Ok(()),
+        }
+    }
+
     /// True when the scheduler holds a login item with this label.
     pub fn has_login_item(&self, label: &str) -> bool {
         match self {
