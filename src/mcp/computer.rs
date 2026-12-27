@@ -184,8 +184,10 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let record = context.find_database(args.value("file"))?;
     let database_id = relay::database_id(&record).map_err(refuse)?;
     let env = context.io.env.clone();
-    let mut saved = settings::load(&env).map_err(refuse)?;
-    let previous = saved.link.clone();
+    // Only the link is read now. Each save below changes the settings as they
+    // are on disk then, so another command's change made while the browser
+    // was open is kept.
+    let previous = settings::load(&env).map_err(refuse)?.link;
     let offered = offered(&host)?;
     let (resource, issuer) = sign_in::host_resource(&host)?;
     let provider = sign_in::discover(&issuer)?;
@@ -257,8 +259,11 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
         program: program.clone(),
         linked_at: now_utc(),
     };
-    saved.link = Some(linked.clone());
-    if let Err(error) = settings::save(&env, &saved) {
+    let saved = settings::update(&env, |settings| {
+        settings.link = Some(linked.clone());
+        Ok(())
+    });
+    if let Err(error) = saved {
         store.delete(&account);
         return Err(refuse(format!("{error}; nothing is linked now. Fix it, then run ath mcp link again")));
     }
@@ -266,8 +271,10 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let item = login_item(&env);
     if let Err(error) = scheduler.add_login_item(&item, &program) {
         store.delete(&account);
-        saved.link = None;
-        let _ = settings::save(&env, &saved);
+        let _ = settings::update(&env, |settings| {
+            settings.link = None;
+            Ok(())
+        });
         return Err(refuse(format!(
             "the login item could not be added ({error}); nothing is linked now. Fix it, then run ath mcp link again"
         )));
@@ -311,10 +318,9 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
 pub fn unlink(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let json = args.flag("json");
     let env = context.io.env.clone();
-    let mut saved = settings::load(&env).map_err(refuse)?;
     let scheduler = scheduler(&env)?;
     let had_item = scheduler.has_login_item(LOGIN_ITEM);
-    let link = saved.link.take();
+    let link = settings::load(&env).map_err(refuse)?.link;
     if link.is_none() && !had_item {
         return Err(refuse("this computer is not linked to a hosted connector, so nothing was changed"));
     }
@@ -322,7 +328,11 @@ pub fn unlink(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let removed = if had_item { scheduler.remove_login_item(LOGIN_ITEM) } else { Ok(()) };
     if let Some(link) = &link {
         context.secret_store().delete(&relay::account(&link.host));
-        settings::save(&env, &saved).map_err(refuse)?;
+        settings::update(&env, |settings| {
+            settings.link = None;
+            Ok(())
+        })
+        .map_err(refuse)?;
     }
     relay::clear_state(&env);
     let host = link.as_ref().map(|link| link.host.clone());
@@ -363,8 +373,7 @@ pub fn unlink(context: &mut Context<'_>, args: &Args) -> CommandResult {
 /// gone, point it at `program`, which starts the link again (spec section
 /// 14.3). Returns a line when it changed something.
 pub fn refresh(env: &BTreeMap<String, String>, program: &std::path::Path) -> Option<String> {
-    let mut saved = settings::load(env).ok()?;
-    let link = saved.link.as_mut()?;
+    let link = settings::load(env).ok()?.link?;
     if link.program.is_file() {
         return None;
     }
@@ -372,8 +381,13 @@ pub fn refresh(env: &BTreeMap<String, String>, program: &std::path::Path) -> Opt
     let added = scheduler(env).and_then(|scheduler| Ok(scheduler.add_login_item(&login_item(env), program)?));
     Some(match added {
         Ok(()) => {
-            link.program = program.to_path_buf();
-            match settings::save(env, &saved) {
+            let saved = settings::update(env, |settings| {
+                if let Some(link) = settings.link.as_mut() {
+                    link.program = program.to_path_buf();
+                }
+                Ok(())
+            });
+            match saved {
                 Ok(_) => format!("pointed the link to {host} at {}", program.display()),
                 Err(error) => {
                     format!("ath: warning: the link to {host} was pointed at {}, but {error}", program.display())

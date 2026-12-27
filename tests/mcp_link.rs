@@ -359,6 +359,23 @@ fn follow(address: &str) -> Result<(), String> {
     ureq::get(address).call().map(|_| ()).map_err(|error| error.to_string())
 }
 
+/// The environment of a test where another command saves an app's settings
+/// while the browser sign-in is open.
+static SAVED_MEANWHILE: Mutex<Option<(BTreeMap<String, String>, &'static str)>> = Mutex::new(None);
+
+/// Follow the sign-in as a browser would, after another `ath` command, such as
+/// `ath mcp install cursor --yes`, saved the settings of the app it names.
+fn follow_while_another_command_saves(address: &str) -> Result<(), String> {
+    if let Some((env, app)) = SAVED_MEANWHILE.lock().unwrap().clone() {
+        settings::update(&env, |saved| {
+            let record = PathBuf::from("/athlete/athlete.ath.sqlite");
+            saved.apps.insert(app.to_string(), settings::AppSettings { record, access: Access::ReadOnly });
+            Ok(())
+        })?;
+    }
+    follow(address)
+}
+
 // ---- The athlete's computer -----------------------------------------------------------------
 
 /// A home folder and a copy of the demo record.
@@ -601,6 +618,42 @@ fn link_signs_in_with_the_computer_client_checks_the_link_and_adds_a_login_item(
     assert!(computer.login_item().exists(), "the earlier link's login item is back");
     assert_eq!(settings::load(&computer.env()).unwrap(), before);
     assert_eq!(store.get(&relay::account(&host.base)).as_deref(), Some("invented-refresh-3"));
+}
+
+#[test]
+fn link_keeps_what_another_command_saved_while_the_browser_was_open() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    let mut session = session(&computer, &store);
+    session.services.open_browser = follow_while_another_command_saves;
+    *SAVED_MEANWHILE.lock().unwrap() = Some((computer.env(), "cursor"));
+    let record = computer.record.display().to_string();
+    let linked = session.run(&["mcp", "link", &host.base, "--file", &record]);
+    *SAVED_MEANWHILE.lock().unwrap() = None;
+    assert_eq!(linked.status, 0, "{linked:?}");
+    let saved = settings::load(&computer.env()).unwrap();
+    assert!(saved.link.is_some());
+    // An app with an entry and no settings would have full access (D388).
+    assert_eq!(saved.apps["cursor"].access, Access::ReadOnly, "Cursor's settings are kept");
+
+    // A failure after the sign-in clears only the link, and keeps what another
+    // command saved while the browser was open.
+    let mut saved = saved;
+    saved.link = None;
+    settings::save(&computer.env(), &saved).unwrap();
+    // A folder where the login item's file should be makes adding it fail.
+    std::fs::remove_file(computer.login_item()).unwrap();
+    std::fs::create_dir_all(computer.login_item()).unwrap();
+    *SAVED_MEANWHILE.lock().unwrap() = Some((computer.env(), "vscode"));
+    let failed = session.run(&["mcp", "link", &host.base, "--file", &record]);
+    *SAVED_MEANWHILE.lock().unwrap() = None;
+    assert_eq!(failed.status, 1, "{failed:?}");
+    assert!(failed.stderr.contains("login item could not be added"), "{failed:?}");
+    let saved = settings::load(&computer.env()).unwrap();
+    assert_eq!(saved.link, None);
+    assert_eq!(saved.apps["cursor"].access, Access::ReadOnly);
+    assert_eq!(saved.apps["vscode"].access, Access::ReadOnly, "VS Code's settings are kept");
 }
 
 #[test]
