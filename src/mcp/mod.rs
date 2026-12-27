@@ -8,6 +8,8 @@
 //! - [`local`] runs a call on this computer.
 //! - [`access`] and [`settings`] keep and apply what each app may see.
 //! - [`server`] is the MCP server `ath mcp serve` runs.
+//! - [`views`] are the pages an AI app that shows MCP Apps draws beside the
+//!   results of `records_list`, `series`, and `recordings`.
 //! - [`commands`] are the `ath mcp` commands a person runs, and [`install`]
 //!   sets the connector up in AI apps, which [`apps`] describes.
 //! - [`page`] is a page on this computer for choices made in the browser, and
@@ -34,6 +36,7 @@ pub mod relay;
 pub mod run;
 pub mod server;
 pub mod settings;
+pub mod views;
 
 use std::ffi::OsString;
 

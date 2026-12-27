@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, Implementation, ListToolsResult, PaginatedRequestParams,
-    ServerCapabilities, ServerConfig, Tool,
+    CallToolRequestParams, CallToolResponse, Implementation, ListResourcesResult, ListToolsResult,
+    PaginatedRequestParams, ReadResourceRequestParams, ReadResourceResponse, ServerCapabilities, ServerConfig, Tool,
 };
 use rmcp::service::RequestContext;
 use rmcp::{ErrorData, RoleServer, ServerHandler};
@@ -17,6 +17,7 @@ use super::confirm;
 use super::handler::{Handler, INSTRUCTIONS};
 use super::local::Local;
 use super::settings::{self, Access};
+use super::views;
 
 /// The handler and the tool list it gives, for the settings last read.
 type Held = (Arc<Handler<Local>>, Arc<Vec<Tool>>);
@@ -110,9 +111,16 @@ fn build(
     Handler { backend: Arc::new(Local { record, env, hosted: false }), access, app, hosted: false, codec }
 }
 
-/// The server's identity and instructions.
+/// The server's identity and instructions. It offers the views as resources,
+/// and names the MCP Apps extension (spec section 12.9).
 pub fn info() -> ServerConfig {
-    ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_tool_list_changed().build())
+    let capabilities = ServerCapabilities::builder()
+        .enable_extensions_with(views::extensions())
+        .enable_resources()
+        .enable_tools()
+        .enable_tool_list_changed()
+        .build();
+    ServerConfig::new(capabilities)
         .with_server_info(Implementation::new("ath", crate::cli::runtime::VERSION).with_title("Athletic Standard"))
         .with_instructions(INSTRUCTIONS)
 }
@@ -141,12 +149,39 @@ impl ServerHandler for Connector {
         request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
+        let handler = self.handler(&context).await?;
+        handler.call(&request, &context).await
+    }
+
+    async fn list_resources(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<ListResourcesResult, ErrorData> {
+        self.handler(&context).await?;
+        Ok(views::list())
+    }
+
+    async fn read_resource(
+        &self,
+        request: ReadResourceRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<ReadResourceResponse, ErrorData> {
+        self.handler(&context).await?;
+        views::read(&request.uri).map(ReadResourceResponse::from)
+    }
+}
+
+impl Connector {
+    /// The handler for the settings as they are now. When the tool list
+    /// changed, the app is told, so it asks for the list again and sees what
+    /// it may use now. An app whose settings were taken out is refused.
+    async fn handler(&self, context: &RequestContext<RoleServer>) -> Result<Arc<Handler<Local>>, ErrorData> {
         let ((handler, _), changed) = self.now().map_err(|message| ErrorData::invalid_request(message, None))?;
         if changed {
-            // The app asks for the list again, and sees what it may use now.
             let _ = context.peer.notify_tool_list_changed().await;
         }
-        handler.call(&request, &context).await
+        Ok(handler)
     }
 }
 

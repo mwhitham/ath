@@ -41,6 +41,15 @@ Each tool's section says which levels list it.
 
 A hosted connector, such as one for Claude or ChatGPT on the web, offers the same tools with three limits. Inputs that name a file on the athlete's computer are left out, and tools that need a secret or a sign-in on that computer are refused, with the command to run there instead. When the record is a copy on the host, not a linked computer, the tools that need the computer, such as imports, exports, provider pulls, schedules, keys, skills, predictions, migration, repair, and updates, are refused there too, with the command to run on the computer.
 
+## Views
+
+Some AI apps can show a small page beside a tool's answer. MCP Apps is the standard for these pages, which it calls views. These tools name a view that `ath` holds:
+
+- The workout list, `ui://ath/workouts.html`, for `records_list`. It shows each workout in the result with its time, length, results, and the totals its source reported.
+- The readings chart, `ui://ath/readings.html`, for `series` and `recordings`. It draws one chart for each source or recording in the result. Each chart also gives its lowest and highest values in words.
+
+A view draws only the result the app hands it, so it never shows more than the result holds. All its code is in the page, and it loads nothing and sends nothing anywhere. Every tool still returns its whole result as text and JSON, because most apps show no views.
+
 ## Tools by group
 
 ### [Set up](/developers/api/mcp/set-up)

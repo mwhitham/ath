@@ -28,13 +28,14 @@ use std::time::{Duration, Instant};
 use athleticstandard::mcp::confirm;
 use athleticstandard::mcp::handler::{tool_list, Backend, Executed, Handler, ToolCall};
 use athleticstandard::mcp::settings::Access;
+use athleticstandard::mcp::views;
 use axum::extract::{Request, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ElicitRequest, ElicitRequestParams,
-    InputRequest, InputRequests, InputRequiredResult, ListToolsResult, PaginatedRequestParams, ProtocolVersion,
-    RequestStateCodec, ServerConfig, Tool,
+    InputRequest, InputRequests, InputRequiredResult, ListResourcesResult, ListToolsResult, PaginatedRequestParams,
+    ProtocolVersion, ReadResourceRequestParams, ReadResourceResponse, RequestStateCodec, ServerConfig, Tool,
 };
 use rmcp::service::RequestContext;
 use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
@@ -358,6 +359,27 @@ impl ServerHandler for HostedServer {
         // A stop waits for this call to finish (spec section 15.6).
         let _running = state.connector.calls.enter();
         answer(&state, &caller, request, &context).await
+    }
+
+    /// The views, the same pages `ath mcp serve` serves (spec section 12.9).
+    /// They hold no data, so an app the athlete has not approved may read
+    /// them; each draws only a result the app was given.
+    async fn list_resources(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<ListResourcesResult, ErrorData> {
+        self.caller(&context)?;
+        Ok(views::list())
+    }
+
+    async fn read_resource(
+        &self,
+        request: ReadResourceRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<ReadResourceResponse, ErrorData> {
+        self.caller(&context)?;
+        views::read(&request.uri).map(ReadResourceResponse::from)
     }
 }
 

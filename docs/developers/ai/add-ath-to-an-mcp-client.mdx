@@ -2,7 +2,7 @@
 title: "Add ath to any MCP client"
 sidebarTitle: "Add ath to an MCP client"
 description: "Start ath mcp serve from an MCP client that ath mcp install does not set up, choose its record and access, and read the results it returns."
-keywords: ["MCP", "Model Context Protocol", "ath mcp serve", "MCP server", "stdio", "MCP client", "mcp.json", "tool results", "elicitation"]
+keywords: ["MCP", "Model Context Protocol", "ath mcp serve", "MCP server", "stdio", "MCP client", "mcp.json", "tool results", "elicitation", "MCP Apps", "views"]
 ---
 
 This guide adds the Athletic Standard connector to an MCP client by hand. MCP, the Model Context Protocol, is how AI apps call other programs. When you finish, your client can use every `ath` command as a tool, with the record and the access you chose.
@@ -115,12 +115,21 @@ A tool returns the command's real result in two forms. The first text block is o
 
 A refused call sets `isError` to `true`, and its text gives the command's own message.
 
+## Views beside the answer
+
+MCP Apps is the standard for small pages, called views, that a client shows beside a tool's answer. A client that shows them gets two views from `ath`. It draws a workout list beside the result of `records_list`, and a readings chart beside the results of `series` and `recordings`.
+
+Each of these tools names its view in `_meta.ui.resourceUri`: `ui://ath/workouts.html` or `ui://ath/readings.html`. The client reads the page with `resources/read` and shows it in a frame kept apart from the rest of the client. The client hands the page the tool's result, and the page draws only that result.
+
+The page holds all its own code. It loads nothing and sends nothing anywhere, so it asks the client for no outside addresses. A client that shows no views still gets the whole result as text and JSON.
+
 ## What your client should support
 
 - **MCP versions:** the connector speaks MCP 2026-07-28 and every earlier version its library knows. It answers `server/discover` at once.
 - **Forms:** `erase`, `migrate`, and `repair` with `from_revision` ask the person to type an ID in a form (form elicitation). A client without forms gets the terminal command to run instead.
 - **Links:** `key_set`, the `connect_` tools, and the host sign-in tools ask the client to open a link (URL elicitation). The person types a secret on a page on their computer, or signs in on the provider's own page. A client that cannot open links gets the terminal command instead.
 - **Long results:** tools that can return a long result, such as `series` and `records_list`, ask Claude Code to keep up to 500,000 characters of it.
+- **Views:** a client that shows MCP Apps views draws a workout list and a readings chart beside some answers. See [Views beside the answer](#views-beside-the-answer).
 
 ## What can go wrong
 

@@ -227,6 +227,9 @@ impl Chat {
             if message["method"] == "tools/call" {
                 request = request.set("Mcp-Name", message["params"]["name"].as_str().unwrap());
             }
+            if message["method"] == "resources/read" {
+                request = request.set("Mcp-Name", message["params"]["uri"].as_str().unwrap());
+            }
         }
         let response = match request.send_string(&message.to_string()) {
             Ok(response) => response,
@@ -1762,6 +1765,54 @@ fn an_app_that_opens_links_is_asked_to_open_the_approval_page() {
         .clone();
     assert_eq!(done["isError"], false, "{done}");
     assert!(text(&done).ends_with("The copy on this host answered."), "{done}");
+}
+
+// ---- Views ---------------------------------------------------------------------------------
+
+/// `/mcp` serves the same two pages as `ath mcp serve`, and the same tools
+/// point to them (spec section 12.9).
+#[test]
+fn the_hosted_connector_serves_the_views_ath_mcp_serve_serves() {
+    use athleticstandard::mcp::views::{View, MEDIA_TYPE};
+    let connected = connector_host();
+    connected.host_copy("athlete-1");
+    let views = json!({ "extensions": { "io.modelcontextprotocol/ui": { "mimeTypes": [MEDIA_TYPE] } } });
+
+    // The pages hold no data, so an app the athlete has not approved yet may
+    // read them. A page draws only a result the app was given.
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), views.clone());
+    let listed = chat.request("resources/list", json!({}));
+    let resources = listed["result"]["resources"].as_array().unwrap();
+    let addresses: Vec<&str> = resources.iter().map(|resource| resource["uri"].as_str().unwrap()).collect();
+    assert_eq!(addresses, View::ALL.map(View::uri), "{listed}");
+    for view in View::ALL {
+        let read = chat.request("resources/read", json!({ "uri": view.uri() }));
+        let contents = &read["result"]["contents"][0];
+        assert_eq!(contents["mimeType"], MEDIA_TYPE, "{read}");
+        assert_eq!(contents["text"], view.html(), "the page is the one built into ath");
+        assert!(contents["_meta"]["ui"].get("csp").is_none(), "the page asks for no outside origin");
+    }
+    let missing = chat.request("resources/read", json!({ "uri": "ui://ath/elsewhere.html" }));
+    assert_eq!(missing["error"]["code"], -32002, "{missing}");
+    let tools = chat.request("tools/list", json!({}));
+    for tool in tools["result"]["tools"].as_array().unwrap() {
+        let expected = match tool["name"].as_str().unwrap() {
+            "records_list" => Some(View::Workouts.uri()),
+            "series" | "recordings" => Some(View::Readings.uri()),
+            _ => None,
+        };
+        assert_eq!(tool["_meta"]["ui"]["resourceUri"].as_str(), expected, "{tool}");
+    }
+
+    // An app on MCP 2026-07-28 learns of the views from server/discover, and
+    // names the page in its request's header.
+    let mut modern = Chat::modern(&connected.host.url, connected.chat_token("athlete-1", "modern-app"), views);
+    let discover = modern.request("server/discover", json!({}));
+    let capabilities = &discover["result"]["capabilities"];
+    assert!(capabilities["resources"].is_object(), "{discover}");
+    assert!(capabilities["extensions"]["io.modelcontextprotocol/ui"].is_object(), "{discover}");
+    let read = modern.request("resources/read", json!({ "uri": View::Workouts.uri() }));
+    assert_eq!(read["result"]["contents"][0]["text"], View::Workouts.html(), "{read}");
 }
 
 // ---- Stopping ---------------------------------------------------------------------------
