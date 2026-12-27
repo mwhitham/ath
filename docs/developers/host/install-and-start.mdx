@@ -11,14 +11,13 @@ When you finish, the host answers on your server at an HTTPS address, a web addr
 
 These steps keep records in a folder on the server's disk, which is the simplest setup. You can also keep records in [libSQL](/reference/help/glossary#l), a database related to SQLite that can run on its own server.
 
-To use libSQL, follow these steps first. Then change the storage settings as [Store records in libSQL](/developers/host/store-records-in-libsql) shows.
+To use libSQL, follow these steps first. Then change the storage settings as [Store records in libSQL](/developers/host/store-records-in-libsql) shows. To run the host in a container with Docker instead, follow [Run ath-host with Docker](/developers/host/run-with-docker).
 
 ## Before you start
 
 - A Linux or macOS server that you control, with a web address such as `records.example.org`.
 - A sign-in provider set up for the host. A sign-in provider is a service that signs people in and gives their apps an access token, a short code that proves who they are. See [Sign in with WorkOS](/developers/host/sign-in-with-workos), [Sign in with Keycloak](/developers/host/sign-in-with-keycloak), or [Sign in with another provider](/developers/host/sign-in-with-another-provider).
 - The provider's issuer, the exact address it writes into its tokens.
-- Either Rust, to build the program from its source code, or Docker, to build a container image. A container image is a sealed package that holds a program and everything it needs. To use Docker, read the steps below, then [Run it in a container](#run-it-in-a-container).
 
 ## Steps
 
@@ -239,44 +238,7 @@ The data folder now holds the directory database and one record:
 
 ## Run it in a container
 
-`host/Dockerfile` builds an image with the Rust version in `rust-toolchain.toml`. The image runs the host as user ID 10001, without administrator rights. The project has not yet built or run this image itself.
-
-Build the image from the root of the source folder:
-
-```bash
-docker build -f host/Dockerfile -t ath-host .
-```
-
-The image keeps its data in the volume `/data`. Mount the configuration file in `/config`, and name it after `serve --config`. Connections come from outside the container, so change these two fields in the file:
-
-```json Part of ath-host.json
-{
-  "listen": "0.0.0.0:8080",
-  "data_directory": "/data"
-}
-```
-
-Run it with a named volume, and publish the port to the server itself only. Put HTTPS in front as in the last step. The backups folder must belong to user ID 10001.
-
-```bash
-docker volume create ath-host-data
-docker run -d --name ath-host \
-  -v ath-host-data:/data \
-  -v /etc/ath-host:/config:ro \
-  -v /srv/ath-host-backups:/backups \
-  -p 127.0.0.1:8080:8080 \
-  ath-host serve --config /config/ath-host.json
-```
-
-Pass any secrets the file names as environment variables, with `-e NAME` or `--env-file`. Run `setup` and `invite` inside the running container:
-
-```bash
-docker exec ath-host ath-host setup --config /config/ath-host.json \
-  --issuer https://sign-in.example.org/realms/athletes --subject <subject>
-docker exec ath-host ath-host invite --config /config/ath-host.json
-```
-
-The image stops the host with SIGTERM, so `docker stop` lets open requests finish. With records in a folder, run one container for each volume. A second one on the same volume refuses to start.
+Each release also publishes a container image of `ath-host`, a sealed package that holds the program and everything it needs. [Run ath-host with Docker](/developers/host/run-with-docker) runs it with Docker Compose, behind Caddy.
 
 ## What can go wrong
 

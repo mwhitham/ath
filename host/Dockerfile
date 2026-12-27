@@ -1,6 +1,7 @@
 # ath-host, the optional program that serves many athletes' records over HTTPS.
-# docs/developers/host/install-and-start.mdx explains the configuration and how
-# to run it.
+# docs/developers/host/install-and-start.mdx explains the configuration, and
+# docs/developers/host/run-with-docker.mdx explains how to run this image. Each
+# release publishes it for linux/amd64 and linux/arm64 (D385).
 #
 # Build from the repository root:
 #
