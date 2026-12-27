@@ -97,6 +97,38 @@ The steps follow spec section 19.
 - Checks on macOS at this step: `cargo fmt --check` and `cargo clippy --all-targets
   -- -D warnings` clean; `cargo test`: 1,194 passed, 0 failed, 18 ignored.
 
+## Part B, step 6 review
+
+A review of step 6 by area (page security, app settings files, Windows and Linux,
+behaviour), with each finding checked a second time, confirmed 33 findings and
+rejected 3. All 33 are fixed:
+
+- Access is saved before any app's entry is written, and an app whose entry cannot be
+  written keeps its old settings. Before, a failed save left apps with full access.
+- An update keeps the keys the athlete added to the `ath` entry. A linked settings
+  file is followed. An inline `mcp_servers` table is accepted. The new file is private
+  until it replaces the old one.
+- The page: each request has 10 seconds to arrive; the browser opens through a private
+  file, so the address is not on a command line; the address is printed before the
+  browser opens; a failed start stops the page process. The access offered is only
+  what the chosen apps already have, and a typed path with another record chosen is
+  refused.
+- Windows: `USERPROFILE` before `HOME`, the page process gets none of this process's
+  handles, no console windows for `npm` or `claude`, `claude.exe` in Claude Code's own
+  folders, and paths without the `\\?\` prefix. The install tests compare values, not
+  quoted text, and put only their stand-ins on `PATH`.
+- Messages: nothing set up exits 1 before installing or creating anything, remove
+  says when there was nothing to remove, the done page says when nothing was set up,
+  a failed Claude Code re-add says the old entry was taken out, and `--json` carries
+  the note about an uninstalled copy.
+- A record that exists is opened first, an empty path at the prompt is refused, a
+  bare `ath` command is found on `PATH`, `ath --update` repairs entries even when it
+  cannot update, and on Windows it waits for the athlete to close their apps.
+- New tests in `tests/mcp_install.rs` (8) and `src/mcp/page.rs` (a slow request).
+  The Windows fixes are checked by CI only.
+- Checks on macOS: `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings`
+  clean; `cargo test`: 1,203 passed, 0 failed, 18 ignored.
+
 ## Part B, step 6
 
 - `src/mcp/apps.rs` lists the nine apps and where each keeps its MCP servers. Claude

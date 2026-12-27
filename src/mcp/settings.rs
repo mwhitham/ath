@@ -209,10 +209,25 @@ pub fn save(env: &BTreeMap<String, String>, settings: &Settings) -> Result<PathB
     std::fs::create_dir_all(&folder).map_err(|error| format!("cannot make {}: {error}", folder.display()))?;
     private(&folder, true);
     let path = folder.join(FILE_NAME);
-    let temporary = folder.join(format!(".{FILE_NAME}.{}", std::process::id()));
+    let temporary = folder.join(format!(".{FILE_NAME}.{}", uuid::Uuid::new_v4().simple()));
     let text = serde_json::to_string_pretty(settings).map_err(|error| error.to_string())? + "\n";
-    std::fs::write(&temporary, text).map_err(|error| format!("cannot write {}: {error}", temporary.display()))?;
-    private(&temporary, false);
+    // The new file is private from its first byte.
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let written = options.open(&temporary).and_then(|mut file| {
+        use std::io::Write;
+        file.write_all(text.as_bytes())?;
+        file.sync_all()
+    });
+    if let Err(error) = written {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(format!("cannot write {}: {error}", temporary.display()));
+    }
     std::fs::rename(&temporary, &path).map_err(|error| {
         let _ = std::fs::remove_file(&temporary);
         format!("cannot replace {}: {error}", path.display())

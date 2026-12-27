@@ -18,6 +18,10 @@ pub const WAIT: Duration = Duration::from_secs(600);
 /// The most a submission may hold.
 const LIMIT: usize = 256 * 1024;
 
+/// How long one request may take to arrive, from its first byte to its last. The
+/// page answers one request at a time, so a slow one must not hold the others.
+const REQUEST_TIME: Duration = Duration::from_secs(10);
+
 /// A submitted form: every name and value, in order.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Form(pub Vec<(String, String)>);
@@ -102,23 +106,22 @@ impl Page {
         mut accept: impl FnMut(&Form) -> Result<(T, String), String>,
     ) -> Result<T, String> {
         let deadline = Instant::now() + wait;
+        let late =
+            || format!("the page was not sent within {} minutes, so nothing was changed", wait.as_secs().div_ceil(60));
         loop {
             if !open() {
                 return Err("the page was closed, so nothing was changed".to_string());
             }
+            if Instant::now() > deadline {
+                return Err(late());
+            }
             match self.listener.accept() {
                 Ok((stream, _)) => {
-                    if let Some(value) = self.answer(stream, &mut show, &mut accept) {
+                    if let Some(value) = self.answer(stream, deadline, &mut show, &mut accept) {
                         return Ok(value);
                     }
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    if Instant::now() > deadline {
-                        return Err(format!(
-                            "the page was not sent within {} minutes, so nothing was changed",
-                            wait.as_secs() / 60
-                        ));
-                    }
                     std::thread::sleep(Duration::from_millis(50));
                 }
                 Err(error) => return Err(error.to_string()),
@@ -129,12 +132,12 @@ impl Page {
     fn answer<T>(
         &self,
         stream: TcpStream,
+        deadline: Instant,
         show: &mut impl FnMut(Option<&str>) -> String,
         accept: &mut impl FnMut(&Form) -> Result<(T, String), String>,
     ) -> Option<T> {
         let _ = stream.set_nonblocking(false);
-        let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
-        let Ok(request) = Request::read(&stream) else {
+        let Ok(request) = Request::read(&stream, Instant::now() + REQUEST_TIME) else {
             reply(&stream, "400 Bad Request", &message_page("This request could not be read."));
             return None;
         };
@@ -159,6 +162,10 @@ impl Page {
                 let form = Form::parse(&String::from_utf8_lossy(&request.body));
                 if !same_origin || form.get("nonce") != Some(self.nonce.as_str()) {
                     reply(&stream, "403 Forbidden", &message_page("This form did not come from this page."));
+                    return None;
+                }
+                if Instant::now() > deadline {
+                    reply(&stream, "410 Gone", &message_page("This page has closed. Run the command again."));
                     return None;
                 }
                 match accept(&form) {
@@ -187,9 +194,27 @@ struct Request {
     body: Vec<u8>,
 }
 
+/// A stream whose every read must finish before one moment.
+struct Timed<'a> {
+    stream: &'a TcpStream,
+    until: Instant,
+}
+
+impl Read for Timed<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let left = self.until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(std::io::ErrorKind::TimedOut.into());
+        }
+        self.stream.set_read_timeout(Some(left))?;
+        let mut stream = self.stream;
+        stream.read(buffer)
+    }
+}
+
 impl Request {
-    fn read(stream: &TcpStream) -> Result<Request, ()> {
-        let mut reader = BufReader::new(stream).take(LIMIT as u64 + 16 * 1024);
+    fn read(stream: &TcpStream, until: Instant) -> Result<Request, ()> {
+        let mut reader = BufReader::new(Timed { stream, until }).take(LIMIT as u64 + 16 * 1024);
         let mut line = String::new();
         reader.read_line(&mut line).map_err(|_| ())?;
         let mut words = line.split_whitespace();
@@ -385,5 +410,43 @@ mod tests {
         let error = page.serve(Duration::from_millis(100), |_| String::new(), |_| Ok(((), String::new()))).unwrap_err();
         assert!(error.contains("nothing was changed"));
         assert_eq!(escape("<a href=\"x\">'&'</a>"), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
+    }
+}
+
+#[cfg(test)]
+mod slow {
+    use super::*;
+
+    #[test]
+    fn a_slow_request_does_not_hold_the_page() {
+        let page = Page::open().unwrap();
+        let address = page.address();
+        let host = address.trim_start_matches("http://").split('/').next().unwrap().to_string();
+        let path = address.rsplit('/').next().unwrap().to_string();
+        let nonce = page.nonce.clone();
+        let client = std::thread::spawn(move || {
+            // One byte, and then nothing.
+            let mut slow = TcpStream::connect(&host).unwrap();
+            slow.write_all(b"G").unwrap();
+            let started = Instant::now();
+            let body = format!("nonce={nonce}&answer=yes");
+            let mut stream = TcpStream::connect(&host).unwrap();
+            write!(stream, "POST /{path} HTTP/1.1\r\nHost: {host}\r\nContent-Length: {}\r\n\r\n{body}", body.len())
+                .unwrap();
+            let mut reply = String::new();
+            stream.read_to_string(&mut reply).unwrap();
+            assert!(reply.contains("Done"), "{reply}");
+            assert!(started.elapsed() < REQUEST_TIME + Duration::from_secs(5), "the slow request was cut off");
+            drop(slow);
+        });
+        let value = page
+            .serve(
+                Duration::from_secs(60),
+                |_| String::new(),
+                |form| Ok((form.get("answer").unwrap().to_string(), "Done".to_string())),
+            )
+            .unwrap();
+        client.join().unwrap();
+        assert_eq!(value, "yes");
     }
 }

@@ -43,13 +43,18 @@ pub fn open_system_browser(address: &str) -> Result<(), String> {
         command.arg(address);
         command
     };
-    command
+    // Some openers, such as xdg-open on a desktop it does not know, run the
+    // browser in the foreground. So nothing waits for the opener to end.
+    let mut child = command
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
-        .status()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
+        .spawn()
+        .map_err(|error| error.to_string())?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
 }
 
 /// Sign in through the browser. Returns the tokens and the provider used.

@@ -48,11 +48,9 @@ impl Computer {
         env.insert("HOME".to_string(), home.clone());
         env.insert("USERPROFILE".to_string(), home);
         env.insert("APPDATA".to_string(), self.home.join("AppData").display().to_string());
-        let mut path = self.bin.display().to_string();
-        if cfg!(unix) {
-            path.push_str(":/usr/bin:/bin");
-        }
-        env.insert("PATH".to_string(), path);
+        // Only the stand-ins: an app installed on the computer running the tests
+        // must not count as found.
+        env.insert("PATH".to_string(), self.bin.display().to_string());
         for name in ["SystemRoot", "TEMP", "TMP"] {
             if let Ok(value) = std::env::var(name) {
                 env.insert(name.to_string(), value);
@@ -100,7 +98,9 @@ impl Computer {
 
 /// The program an in-process command registers: this test's own.
 fn this_program() -> String {
-    std::fs::canonicalize(std::env::current_exe().unwrap()).unwrap().display().to_string()
+    athleticstandard::files::simplified(std::fs::canonicalize(std::env::current_exe().unwrap()).unwrap())
+        .display()
+        .to_string()
 }
 
 fn json(text: &str) -> Value {
@@ -109,6 +109,15 @@ fn json(text: &str) -> Value {
 
 fn codex_toml(computer: &Computer) -> String {
     std::fs::read_to_string(computer.home.join(".codex/config.toml")).unwrap()
+}
+
+/// The program an app's entry named `ath` starts, read as the app reads it.
+fn command_of(computer: &Computer, app: &str) -> String {
+    let app = athleticstandard::mcp::apps::find(app).unwrap();
+    match athleticstandard::mcp::apps::read(app, &computer.env()).unwrap() {
+        athleticstandard::mcp::apps::Found::Entry(entry) => entry.command,
+        other => panic!("{} has no entry: {other:?}", app.id),
+    }
 }
 
 fn results(report: &Value) -> Vec<(String, String)> {
@@ -138,7 +147,7 @@ fn an_install_with_yes_sets_up_the_apps_found_and_keeps_their_other_entries() {
     assert_eq!(report["access"], serde_json::json!({ "level": "read-only" }));
 
     let toml = codex_toml(&computer);
-    assert!(toml.contains(&format!("command = {:?}", this_program())), "{toml}");
+    assert_eq!(command_of(&computer, "codex"), this_program());
     assert!(toml.contains("args = [\"mcp\", \"serve\", \"--app\", \"codex\"]"), "{toml}");
     assert!(toml.contains("tool_timeout_sec = 600"), "{toml}");
     let cursor = json(&std::fs::read_to_string(&cursor).unwrap());
@@ -186,11 +195,13 @@ fn an_entry_named_ath_for_another_program_is_left_alone_unless_the_athlete_agree
         "{\n  \"mcpServers\": {\n    \"ath\": {\n      \"command\": \"npx\",\n      \"args\": [\"other-ath\"]\n    }\n  }\n}\n";
     std::fs::write(&gemini, theirs).unwrap();
     let out = computer.session().run(&["mcp", "install", "gemini", "--access", "full", "--yes"]);
-    assert_eq!(out.status, 0, "{}", out.stderr);
+    assert_eq!(out.status, 1, "nothing could be set up: {}", out.stdout);
     assert!(
-        out.stdout.contains("Gemini CLI: left alone, because its entry named ath starts npx other-ath"),
+        out.stderr.contains(
+            "no app can be set up, so nothing was changed: Gemini CLI's entry named ath starts npx other-ath"
+        ),
         "{}",
-        out.stdout
+        out.stderr
     );
     assert_eq!(std::fs::read_to_string(&gemini).unwrap(), theirs);
     assert!(computer.settings()["apps"].get("gemini").is_none());
@@ -297,7 +308,7 @@ fn claude_code_is_changed_through_its_own_command() {
     std::fs::remove_file(folder.join("mcp.json")).unwrap();
     let out = computer.session().run(&["mcp", "install", "claude-code", "--access", "full", "--yes"]);
     assert_eq!(out.status, 1);
-    assert!(out.stdout.contains("Claude Code: not changed: claude mcp add"), "{}", out.stdout);
+    assert!(out.stdout.contains("Claude Code: not set up: claude mcp add"), "{}", out.stdout);
     assert!(out.stdout.contains("no permission"), "{}", out.stdout);
     assert!(computer.settings()["apps"].get("claude-code").is_none());
 }
@@ -312,7 +323,7 @@ fn a_copy_from_npx_installs_ath_for_the_user_first() {
     computer.program(
         "npm",
         &format!(
-            "case \"$1\" in\n  install) printf '%s\\n' \"$*\" >> \"$HOME/npm-calls.log\"; mkdir -p '{0}'; printf '#!/bin/sh\\n' > '{0}/ath'; chmod +x '{0}/ath';;\n  root) printf '%s\\n' '{1}';;\nesac",
+            "case \"$1\" in\n  install) printf '%s\\n' \"$*\" >> \"$HOME/npm-calls.log\"; /bin/mkdir -p '{0}'; printf '#!/bin/sh\\n' > '{0}/ath'; /bin/chmod +x '{0}/ath';;\n  root) printf '%s\\n' '{1}';;\nesac",
             native.display(),
             root.display()
         ),
@@ -326,7 +337,7 @@ fn a_copy_from_npx_installs_ath_for_the_user_first() {
     assert_eq!(report["installed"]["command"], format!("npm install -g athleticstandard@{VERSION}"));
     let program = native.join("ath").display().to_string();
     assert_eq!(report["program"], program);
-    assert!(codex_toml(&computer).contains(&format!("command = {program:?}")));
+    assert_eq!(command_of(&computer, "codex"), program);
     let calls = std::fs::read_to_string(computer.home.join("npm-calls.log")).unwrap();
     assert_eq!(calls, format!("install -g athleticstandard@{VERSION}\n"));
 
@@ -364,7 +375,7 @@ fn an_update_points_the_apps_at_the_installed_program() {
     let out = session.run(&["--update"]);
     assert_eq!(out.status, 0, "{}", out.stderr);
     assert!(out.stdout.contains("pointed Codex at"), "{}", out.stdout);
-    assert!(codex_toml(&computer).contains(&format!("command = {:?}", native.join(name).display().to_string())));
+    assert_eq!(command_of(&computer, "codex"), native.join(name).display().to_string());
 }
 
 /// Send one request to a page and return the whole reply.
@@ -467,8 +478,163 @@ fn with_no_terminal_the_command_prints_the_page_and_ends() {
     let page = send(&address, "GET", "");
     let done = send(&address, "POST", &format!("nonce={}&app=codex&access=read-only&record=here", nonce(&page)));
     assert!(done.contains("Set up the connector in Codex."), "{done}");
-    let toml = codex_toml(&computer);
-    let program = std::fs::canonicalize(env!("CARGO_BIN_EXE_ath")).unwrap().display().to_string();
-    assert!(toml.contains(&format!("command = {program:?}")), "the page's process registers the same program: {toml}");
+    let program = athleticstandard::files::simplified(std::fs::canonicalize(env!("CARGO_BIN_EXE_ath")).unwrap());
+    assert_eq!(
+        command_of(&computer, "codex"),
+        program.display().to_string(),
+        "the page's process registers the same program"
+    );
     assert_eq!(computer.settings()["apps"]["codex"]["access"]["level"], "read-only");
+}
+
+#[test]
+fn an_update_keeps_what_the_athlete_added_to_the_entry() {
+    let computer = Computer::new();
+    let codex = computer.has(".codex").join("config.toml");
+    let old = "# mine\n[mcp_servers.ath]\ncommand = \"/old/place/ath\"\nargs = [\"mcp\", \"serve\"]\ntool_timeout_sec = 1800\nenabled = false\n\n[mcp_servers.ath.env]\nLANG = \"en_GB.UTF-8\"\n";
+    std::fs::write(&codex, old).unwrap();
+    let vscode = computer.has(".copilot").join("mcp-config.json");
+    let mine = serde_json::json!({ "mcpServers": { "ath": { "type": "local", "command": "/old/place/ath", "args": ["mcp", "serve"], "tools": ["stats"], "env": { "LANG": "en_GB.UTF-8" } } } });
+    std::fs::write(&vscode, mine.to_string()).unwrap();
+    let out = computer.session().run(&["mcp", "install", "codex", "vscode", "--access", "full", "--yes"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    assert!(
+        out.stdout.contains("Codex: updated") && out.stdout.contains("VS Code with Copilot: updated"),
+        "{}",
+        out.stdout
+    );
+    let toml = codex_toml(&computer);
+    assert!(
+        toml.contains("# mine") && toml.contains("tool_timeout_sec = 1800") && toml.contains("enabled = false"),
+        "{toml}"
+    );
+    assert!(toml.contains("LANG = \"en_GB.UTF-8\""), "{toml}");
+    assert_eq!(command_of(&computer, "codex"), this_program());
+    let json = json(&std::fs::read_to_string(&vscode).unwrap());
+    assert_eq!(json["mcpServers"]["ath"]["tools"], serde_json::json!(["stats"]), "a narrower tool list stays");
+    assert_eq!(json["mcpServers"]["ath"]["type"], "local");
+    assert_eq!(json["mcpServers"]["ath"]["env"]["LANG"], "en_GB.UTF-8");
+}
+
+#[test]
+fn an_inline_server_table_gets_the_entry_beside_its_others() {
+    let computer = Computer::new();
+    let grok = computer.has(".grok").join("config.toml");
+    std::fs::write(&grok, "mcp_servers = { github = { command = \"gh-mcp\" } }\n").unwrap();
+    let out = computer.session().run(&["mcp", "install", "grok", "--access", "full", "--yes"]);
+    assert_eq!(out.status, 0, "{}{}", out.stdout, out.stderr);
+    let text = std::fs::read_to_string(&grok).unwrap();
+    let document: toml_edit::DocumentMut = text.parse().unwrap();
+    assert_eq!(document["mcp_servers"]["github"]["command"].as_str(), Some("gh-mcp"), "{text}");
+    assert_eq!(command_of(&computer, "grok"), this_program());
+}
+
+#[test]
+fn a_file_that_is_not_a_record_is_refused() {
+    let computer = Computer::new();
+    computer.has(".codex");
+    let empty = computer.training.join("backup.ath.sqlite");
+    std::fs::write(&empty, "not a database").unwrap();
+    let out =
+        computer.session().run(&["mcp", "install", "--access", "full", "--yes", "--file", empty.to_str().unwrap()]);
+    assert_eq!(out.status, 1);
+    assert!(out.stderr.contains("is not a record ath can open"), "{}", out.stderr);
+    assert!(!computer.home.join(".codex/config.toml").exists(), "nothing was written");
+}
+
+#[test]
+fn remove_says_what_it_did_for_an_app_with_no_entry() {
+    let computer = Computer::new();
+    computer.has(".codex");
+    let out = computer.session().run(&["mcp", "install", "codex", "--access", "read-only", "--yes"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    std::fs::write(computer.home.join(".codex/config.toml"), "").unwrap();
+    let cleared = computer.session().run(&["mcp", "remove", "codex"]);
+    assert_eq!(cleared.status, 0, "{}", cleared.stderr);
+    assert_eq!(cleared.stdout, "Codex: it had no entry named ath; its saved settings were cleared\n");
+    let none = computer.session().run(&["mcp", "remove", "codex"]);
+    assert_eq!(none.stdout, "Codex: it had no entry named ath, so nothing was changed\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn status_finds_a_program_named_on_path() {
+    let computer = Computer::new();
+    computer.program("ath", "echo 3.3.0");
+    let cursor = computer.has(".cursor").join("mcp.json");
+    std::fs::write(
+        &cursor,
+        "{\"mcpServers\":{\"ath\":{\"type\":\"stdio\",\"command\":\"ath\",\"args\":[\"mcp\",\"serve\"]}}}",
+    )
+    .unwrap();
+    let status = json(&computer.session().run(&["mcp", "status", "--json"]).stdout);
+    let cursor = status["apps"].as_array().unwrap().iter().find(|app| app["app"] == "cursor").unwrap().clone();
+    assert_eq!(cursor["program_found"], true, "{cursor}");
+    assert_eq!(cursor["version"], "3.3.0", "{cursor}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linked_settings_file_changes_where_it_points() {
+    let computer = Computer::new();
+    let dotfiles = computer.home.join("dotfiles");
+    std::fs::create_dir_all(&dotfiles).unwrap();
+    std::fs::write(dotfiles.join("config.toml"), "model = \"gpt\"\n").unwrap();
+    std::os::unix::fs::symlink(dotfiles.join("config.toml"), computer.has(".codex").join("config.toml")).unwrap();
+    let out = computer.session().run(&["mcp", "install", "codex", "--access", "full", "--yes"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    let link = computer.home.join(".codex/config.toml");
+    assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink(), "the link stays");
+    assert!(std::fs::read_to_string(dotfiles.join("config.toml")).unwrap().contains("[mcp_servers.ath]"));
+}
+
+#[cfg(unix)]
+#[test]
+fn an_app_whose_file_cannot_be_written_keeps_its_old_access() {
+    use std::os::unix::fs::PermissionsExt;
+    let computer = Computer::new();
+    computer.has(".codex");
+    let out = computer.session().run(&["mcp", "install", "codex", "--access", "read-only", "--yes"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    let cursor = computer.has(".cursor");
+    std::fs::write(cursor.join("mcp.json"), "{}").unwrap();
+    std::fs::set_permissions(&cursor, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let out = computer.session().run(&["mcp", "install", "codex", "cursor", "--access", "full", "--yes"]);
+    std::fs::set_permissions(&cursor, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(out.status, 1, "{}", out.stdout);
+    assert!(out.stdout.contains("Cursor: not set up: cannot write"), "{}", out.stdout);
+    let settings = computer.settings();
+    assert_eq!(settings["apps"]["codex"]["access"]["level"], "full");
+    assert!(settings["apps"].get("cursor").is_none(), "an app with no new entry gets no settings");
+}
+
+#[test]
+fn the_page_offers_only_the_access_these_apps_already_have() {
+    let computer = Computer::new();
+    computer.has(".codex");
+    let out = computer.session().run(&["mcp", "install", "claude-desktop", "--access", "full", "--yes"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    let handoff = computer.home.join("page-address");
+    let mut session = computer.session();
+    session.env.insert(PAGE_VARIABLE.to_string(), handoff.display().to_string());
+    let browser = {
+        let handoff = handoff.clone();
+        std::thread::spawn(move || {
+            let address = wait_for_address(&handoff);
+            let page = send(&address, "GET", "");
+            assert!(!page.contains("value=\"full\" required checked"), "Codex never had full access: {page}");
+            let nonce = nonce(&page);
+            let typed = send(
+                &address,
+                "POST",
+                &format!("nonce={nonce}&app=codex&access=read-only&record=here&path=%2Fother.ath.sqlite"),
+            );
+            assert!(typed.contains("You typed a record"), "{typed}");
+            send(&address, "POST", &format!("nonce={nonce}&app=codex&access=read-only&record=here"))
+        })
+    };
+    let out = session.run(&["mcp", "install", "codex"]);
+    let done = browser.join().unwrap();
+    assert_eq!(out.status, 0, "{}{}", out.stdout, out.stderr);
+    assert!(done.contains("<h1>Done</h1>"), "{done}");
 }

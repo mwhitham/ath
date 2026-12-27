@@ -78,7 +78,7 @@ pub fn program_for(env: &BTreeMap<String, String>) -> Result<Program, String> {
     let current = context
         .executable
         .clone()
-        .map(|path| std::fs::canonicalize(&path).unwrap_or(path))
+        .map(|path| crate::files::simplified(std::fs::canonicalize(&path).unwrap_or(path)))
         .ok_or("the path of this ath program is not known")?;
     Ok(match installation.kind {
         InstallKind::Npx => Program::Fetched(PackageManager::Npm),
@@ -96,7 +96,7 @@ pub fn program_for(env: &BTreeMap<String, String>) -> Result<Program, String> {
             Program::Ready { path: kept.unwrap_or(current), note: None }
         }
         InstallKind::Cargo | InstallKind::NativeArchive => {
-            Program::Ready { path: installation.executable.unwrap_or(current), note: None }
+            Program::Ready { path: installation.executable.map(crate::files::simplified).unwrap_or(current), note: None }
         }
         InstallKind::Local => Program::Ready {
             note: Some(format!(
@@ -117,13 +117,10 @@ fn install_words(manager: PackageManager) -> Vec<String> {
 fn run(env: &BTreeMap<String, String>, words: &[String]) -> Result<String, String> {
     let program = apps::find_program(&words[0], env)
         .ok_or_else(|| format!("{} is not on PATH, so ath cannot install itself with it", words[0]))?;
-    let output = Command::new(&program)
-        .args(&words[1..])
-        .env_clear()
-        .envs(env)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|error| format!("cannot run {}: {error}", program.display()))?;
+    let mut command = Command::new(&program);
+    command.args(&words[1..]).env_clear().envs(env).stdin(Stdio::null());
+    apps::no_window(&mut command);
+    let output = command.output().map_err(|error| format!("cannot run {}: {error}", program.display()))?;
     if output.status.success() {
         return Ok(String::from_utf8_lossy(&output.stdout).trim().to_string());
     }
@@ -175,9 +172,14 @@ impl Record {
     }
 }
 
-/// An existing record at `path`, checked as every command checks one.
+/// An existing record at `path`, checked as every command checks one, and
+/// opened to read, so a file that is not a record is refused now, not in every
+/// later chat.
 fn existing(cwd: &Path, path: &str) -> Result<Record, String> {
-    crate::cli::runtime::find_database(cwd, Some(path)).map(Record::Use)
+    let path = crate::cli::runtime::find_database(cwd, Some(path))?;
+    crate::store::Store::open(&path, crate::store::OpenOptions { read_only: true, allow_outdated_schema: true })
+        .map_err(|error| format!("{} is not a record ath can open: {error}", path.display()))?;
+    Ok(Record::Use(path))
 }
 
 /// Everything the install needs to know.
@@ -216,7 +218,7 @@ const OTHER_SERVER: &str = "a server that is not a program on this computer";
 
 /// This program, with links resolved.
 fn this_program() -> Option<PathBuf> {
-    std::env::current_exe().ok().map(|path| std::fs::canonicalize(&path).unwrap_or(path))
+    std::env::current_exe().ok().map(|path| crate::files::simplified(std::fs::canonicalize(&path).unwrap_or(path)))
 }
 
 fn look(env: &BTreeMap<String, String>) -> Result<Vec<Seen>, String> {
@@ -226,7 +228,7 @@ fn look(env: &BTreeMap<String, String>) -> Result<Vec<Seen>, String> {
         .iter()
         .map(|app| {
             let entry = apps::read(app, env);
-            let ours = matches!(&entry, Ok(Found::Entry(entry)) if entry.is_ours_for(me.as_deref()));
+            let ours = matches!(&entry, Ok(Found::Entry(entry)) if entry.is_ours_for(me.as_deref(), env));
             Seen { app, found: apps::found(app, env), entry, settings: settings.apps.get(app.id).cloned(), ours }
         })
         .collect())
@@ -288,6 +290,7 @@ impl Report {
             "created_record": self.created,
             "access": serde_json::to_value(&self.access).unwrap_or(Value::Null),
             "apps": apps,
+            "note": self.note,
         })
     }
 
@@ -314,7 +317,7 @@ impl Report {
                     "  {}: left alone, because its entry named ath starts {}. Run ath mcp install {} to replace it.",
                     outcome.app.name, outcome.detail, outcome.app.id
                 ),
-                _ => format!("  {}: not changed: {}", outcome.app.name, outcome.detail),
+                _ => format!("  {}: not set up: {}", outcome.app.name, outcome.detail),
             });
         }
         if !set_up.is_empty() {
@@ -350,8 +353,51 @@ fn join_names(names: &[&str]) -> String {
     }
 }
 
-/// Make the change: install `ath` when needed, make the record when asked,
-/// write each app's entry, and save each app's settings.
+/// The apps an install will write, and the outcomes of those it will not: an
+/// app whose settings cannot be read, or whose entry named `ath` starts another
+/// program the athlete did not agree to replace.
+fn plan(env: &BTreeMap<String, String>, choices: &Choices) -> (Vec<(&'static App, Found)>, Vec<Outcome>) {
+    let me = this_program();
+    let mut writes = Vec::new();
+    let mut outcomes = Vec::new();
+    for app in &choices.apps {
+        match apps::read(app, env) {
+            Err(error) => outcomes.push(Outcome { app, result: "failed", detail: error }),
+            Ok(found) => {
+                let foreign = match &found {
+                    Found::Entry(entry) if !entry.is_ours_for(me.as_deref(), env) => Some(entry.shown()),
+                    Found::Other => Some(OTHER_SERVER.to_string()),
+                    _ => None,
+                };
+                match foreign {
+                    Some(shown) if !choices.replace.contains(&app.id) => {
+                        outcomes.push(Outcome { app, result: "left", detail: shown })
+                    }
+                    _ => writes.push((*app, found)),
+                }
+            }
+        }
+    }
+    (writes, outcomes)
+}
+
+/// Why nothing would be set up, from the outcomes of a plan with no writes.
+fn nothing_to_do(outcomes: &[Outcome]) -> String {
+    let reasons: Vec<String> = outcomes
+        .iter()
+        .map(|outcome| match outcome.result {
+            "left" => format!("{}'s entry named ath starts {}", outcome.app.name, outcome.detail),
+            _ => format!("{}: {}", outcome.app.name, outcome.detail),
+        })
+        .collect();
+    format!("no app can be set up, so nothing was changed: {}", reasons.join("; "))
+}
+
+/// Make the change: install `ath` when needed, make the record when asked, save
+/// each app's access, and then write each app's entry.
+///
+/// The access is saved before any entry exists, because an app with an entry and
+/// no settings has full access (section 11).
 fn execute(
     context: &mut Context<'_>,
     program: &Program,
@@ -359,6 +405,10 @@ fn execute(
     ask_profile: bool,
 ) -> Result<Report, Failure> {
     let env = context.io.env.clone();
+    let (writes, mut outcomes) = plan(&env, choices);
+    if writes.is_empty() {
+        return Err(refuse(nothing_to_do(&outcomes)));
+    }
     let (path, note, installed) = match program {
         Program::Ready { path, note } => (path.clone(), note.clone(), None),
         Program::Fetched(manager) => (install_globally(&env, *manager).map_err(refuse)?, None, Some(*manager)),
@@ -369,41 +419,43 @@ fn execute(
     }
     let record = choices.record.path().to_path_buf();
     let mut saved = settings::load(&env).map_err(refuse)?;
-    let mut outcomes = Vec::new();
-    let me = this_program();
-    let ours = |entry: &apps::Entry| entry.is_ours_for(Some(&path)) || entry.is_ours_for(me.as_deref());
-    for app in &choices.apps {
-        let (result, detail) = match apps::read(app, &env) {
-            Err(error) => ("failed", error),
-            Ok(found) => {
-                let foreign = match &found {
-                    Found::Entry(entry) if !ours(entry) => Some(entry.shown()),
-                    Found::Other => Some(OTHER_SERVER.to_string()),
-                    _ => None,
-                };
-                match foreign {
-                    Some(shown) if !choices.replace.contains(&app.id) => ("left", shown),
-                    _ => match apps::write(app, &env, &path) {
-                        Ok(changed) => {
-                            saved.apps.insert(
-                                app.id.to_string(),
-                                AppSettings { record: record.clone(), access: choices.access.clone() },
-                            );
-                            let result = match found {
-                                Found::Missing => "added",
-                                Found::Entry(entry) if ours(&entry) => "updated",
-                                _ => "replaced",
-                            };
-                            (result, changed)
-                        }
-                        Err(error) => ("failed", error),
-                    },
-                }
-            }
-        };
-        outcomes.push(Outcome { app, result, detail });
+    let before = saved.clone();
+    for (app, _) in &writes {
+        saved.apps.insert(app.id.to_string(), AppSettings { record: record.clone(), access: choices.access.clone() });
     }
     settings::save(&env, &saved).map_err(refuse)?;
+    let me = this_program();
+    let mut failed = false;
+    for (app, found) in writes {
+        match apps::write(app, &env, &path) {
+            Ok(changed) => {
+                let result = match &found {
+                    Found::Missing => "added",
+                    Found::Entry(entry)
+                        if entry.is_ours_for(Some(&path), &env) || entry.is_ours_for(me.as_deref(), &env) =>
+                    {
+                        "updated"
+                    }
+                    _ => "replaced",
+                };
+                outcomes.push(Outcome { app, result, detail: changed });
+            }
+            Err(error) => {
+                // The app keeps what it had: its old entry, with its old access.
+                match before.apps.get(app.id) {
+                    Some(old) => saved.apps.insert(app.id.to_string(), old.clone()),
+                    None => saved.apps.remove(app.id),
+                };
+                failed = true;
+                outcomes.push(Outcome { app, result: "failed", detail: error });
+            }
+        }
+    }
+    if failed {
+        settings::save(&env, &saved).map_err(refuse)?;
+    }
+    let order = |outcome: &Outcome| choices.apps.iter().position(|app| *app == outcome.app).unwrap_or(usize::MAX);
+    outcomes.sort_by_key(order);
     Ok(Report { program: path, note, installed, record, created, access: choices.access.clone(), outcomes })
 }
 
@@ -439,7 +491,8 @@ pub fn install(context: &mut Context<'_>, args: &Args) -> CommandResult {
     } else {
         return start_page(context, args, json);
     };
-    let report = execute(context, &program, &choices, at_terminal)?;
+    let ask_profile = at_terminal && context.io.terminal.stdin;
+    let report = execute(context, &program, &choices, ask_profile)?;
     if json {
         context.say_json(&report.value())?;
     } else {
@@ -520,6 +573,14 @@ fn ask_at_terminal(
             replace.push(app.id);
         }
     }
+    let writable = apps.iter().any(|app| {
+        seen.iter()
+            .find(|seen| seen.app == *app)
+            .is_some_and(|seen| seen.entry.is_ok() && (seen.foreign().is_none() || replace.contains(&app.id)))
+    });
+    if !writable {
+        return Err(refuse("no app can be set up, so nothing was changed"));
+    }
     let access = match access {
         Some(access) => access,
         None => ask_access(context)?,
@@ -575,7 +636,10 @@ fn ask_record(context: &mut Context<'_>) -> Result<Record, Failure> {
         "1" => Ok(Record::Create(here)),
         "2" => {
             let path = context.ask("The record's path: ").unwrap_or_default();
-            existing(&context.io.cwd, &path).map_err(refuse)
+            if path.trim().is_empty() {
+                return Err(refuse("nothing was changed: type the record's path"));
+            }
+            existing(&context.io.cwd, path.trim()).map_err(refuse)
         }
         _ => Err(refuse("nothing was changed: choose 1 or 2")),
     }
@@ -599,6 +663,13 @@ fn page_argv(args: &Args) -> Vec<String> {
         argv.push("--changes".to_string());
     }
     argv
+}
+
+/// The private file that sends the browser on to the page, so the page's
+/// address is never on the browser's command line, where other users of the
+/// computer can read it.
+fn redirect_file(handoff: &Path) -> PathBuf {
+    PathBuf::from(format!("{}.html", handoff.display()))
 }
 
 /// With no terminal: start the page in a second `ath` process, print its
@@ -635,21 +706,35 @@ fn start_page(context: &mut Context<'_>, args: &Args, json: bool) -> CommandResu
         }
         std::thread::sleep(Duration::from_millis(25));
     };
-    let _ = std::fs::remove_file(&handoff);
     if let Some(error) = line.strip_prefix("error: ") {
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = std::fs::remove_file(&handoff);
         return Err(refuse(format!("{error}, so nothing was changed")));
     }
+    let _ = std::fs::remove_file(&handoff);
     let minutes = page::WAIT.as_secs() / 60;
-    let _ = (context.services.open_browser)(&line);
     context.report(serde_json::json!({ "page": line, "minutes": minutes }));
+    // The address is printed before the browser opens, because some browsers
+    // keep the opener waiting until they close.
     if json {
-        return context.say_json(&serde_json::json!({ "page": line, "minutes": minutes }));
+        context.say_json(&serde_json::json!({ "page": line, "minutes": minutes }))?;
+    } else {
+        context.say("Open this page to choose the AI apps, what they may see, and the record they use:")?;
+        context.say(&format!("  {line}"))?;
+        context.say(&format!(
+            "The page works on this computer only, and stays open for {minutes} minutes. After you send it, it shows what was set up. ath mcp status shows it too."
+        ))?;
     }
-    context.say("Open this page to choose the AI apps, what they may see, and the record they use:")?;
-    context.say(&format!("  {line}"))?;
-    context.say(&format!(
-        "The page works on this computer only, and stays open for {minutes} minutes. After you send it, it shows what was set up. ath mcp status shows it too."
-    ))
+    let redirect = redirect_file(&handoff);
+    let html = format!(
+        "<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0;url={0}\"><title>Athletic Standard</title><p><a href=\"{0}\">Open the setup page</a></p>\n",
+        escape(&line)
+    );
+    if write_private(&redirect, &html).is_ok() {
+        let _ = (context.services.open_browser)(&redirect.display().to_string());
+    }
+    Ok(())
 }
 
 #[cfg(unix)]
@@ -658,9 +743,35 @@ fn detach(command: &mut Command) {
     command.process_group(0);
 }
 
+/// On Windows a child gets every handle of this process that may be inherited,
+/// whatever its own standard streams are. This process's output can be a pipe an
+/// agent reads to its end, and the page process would hold it open for 10
+/// minutes. So this process's standard handles are kept from the child first;
+/// this process ends right after it starts the page.
 #[cfg(windows)]
 fn detach(command: &mut Command) {
     use std::os::windows::process::CommandExt;
+    type Handle = *mut core::ffi::c_void;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetStdHandle(which: u32) -> Handle;
+        fn SetHandleInformation(handle: Handle, mask: u32, flags: u32) -> i32;
+    }
+    const STD_INPUT_HANDLE: u32 = -10i32 as u32;
+    const STD_OUTPUT_HANDLE: u32 = -11i32 as u32;
+    const STD_ERROR_HANDLE: u32 = -12i32 as u32;
+    const HANDLE_FLAG_INHERIT: u32 = 0x0000_0001;
+    for which in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+        // SAFETY: GetStdHandle takes one of the three constants, and
+        // SetHandleInformation only changes a flag on a handle it is given; a
+        // null or invalid handle is skipped.
+        unsafe {
+            let handle = GetStdHandle(which);
+            if !handle.is_null() && handle as isize != -1 {
+                SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0);
+            }
+        }
+    }
     const DETACHED_PROCESS: u32 = 0x0000_0008;
     const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
     command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
@@ -669,7 +780,8 @@ fn detach(command: &mut Command) {
 #[cfg(not(any(unix, windows)))]
 fn detach(_: &mut Command) {}
 
-fn write_handoff(path: &Path, line: &str) {
+/// Write a new file only its owner can read.
+fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -677,10 +789,12 @@ fn write_handoff(path: &Path, line: &str) {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    if let Ok(mut file) = options.open(path) {
-        use std::io::Write;
-        let _ = file.write_all(format!("{line}\n").as_bytes());
-    }
+    use std::io::Write;
+    options.open(path)?.write_all(text.as_bytes())
+}
+
+fn write_handoff(path: &Path, line: &str) -> Result<(), String> {
+    write_private(path, &format!("{line}\n")).map_err(|error| format!("cannot write {}: {error}", path.display()))
 }
 
 /// The page's own process: serve the page, and make the change it sends.
@@ -696,24 +810,30 @@ fn serve_page(
     let page = match Page::open() {
         Ok(page) => page,
         Err(error) => {
-            write_handoff(handoff, &format!("error: {error}"));
+            let _ = write_handoff(handoff, &format!("error: {error}"));
             return Err(refuse(error));
         }
     };
     let seen = match look(&env) {
         Ok(seen) => seen,
         Err(error) => {
-            write_handoff(handoff, &format!("error: {error}"));
+            let _ = write_handoff(handoff, &format!("error: {error}"));
             return Err(refuse(error));
         }
     };
-    write_handoff(handoff, &page.address());
+    // With nowhere to say where the page is, there is no page.
+    write_handoff(handoff, &page.address()).map_err(refuse)?;
+    let redirect = redirect_file(handoff);
     let cwd = context.io.cwd.clone();
     let form = FormView::new(&page, &seen, named, access, file, program, &cwd);
     let apps_seen: Vec<(&'static App, Option<String>)> = seen.iter().map(|seen| (seen.app, seen.foreign())).collect();
-    page.serve(
+    let served = page.serve(
         page::WAIT,
-        |error| form.render(error),
+        |error| {
+            // The browser is here, so the file that sent it is no longer needed.
+            let _ = std::fs::remove_file(&redirect);
+            form.render(error)
+        },
         |submitted| {
             let choices = read_form(submitted, &apps_seen, &cwd, program)?;
             let report = execute(context, program, &choices, false).map_err(|failure| match failure {
@@ -723,9 +843,9 @@ fn serve_page(
             let done = done_page(&report);
             Ok((report, done))
         },
-    )
-    .map(|_| ())
-    .map_err(refuse)
+    );
+    let _ = std::fs::remove_file(&redirect);
+    served.map(|_| ()).map_err(refuse)
 }
 
 /// The install page's form.
@@ -758,11 +878,14 @@ impl FormView {
                 (seen.app, seen.found, selected, seen.foreign())
             })
             .collect();
-        // The access the selected apps already share, when they all have one.
-        let current: Vec<&Access> =
-            seen.iter().filter_map(|seen| seen.settings.as_ref()).map(|settings| &settings.access).collect();
-        let access = access.or_else(|| match current.as_slice() {
-            [first, rest @ ..] if rest.iter().all(|access| access == first) => Some((*first).clone()),
+        // The access the selected apps already have, when every one of them has
+        // the same. Another app's access is never offered for these.
+        let selected: Vec<&Seen> =
+            seen.iter().filter(|seen| if named.is_empty() { seen.found } else { named.contains(&seen.app) }).collect();
+        let current: Option<Vec<&Access>> =
+            selected.iter().map(|seen| seen.settings.as_ref().map(|settings| &settings.access)).collect();
+        let access = access.or_else(|| match current.as_deref() {
+            Some([first, rest @ ..]) if rest.iter().all(|access| access == first) => Some((*first).clone()),
             _ => None,
         });
         let record = match file {
@@ -895,6 +1018,13 @@ fn read_form(
         _ => return Err("Choose what the apps may see and do.".to_string()),
     };
     let here = cwd.join(DEFAULT_FILENAME);
+    let typed = form.get("path").map(str::trim).unwrap_or_default();
+    if !typed.is_empty() && form.get("record") != Some("path") {
+        return Err(
+            "You typed a record's path but chose another record. Choose Another record to use that path, or clear it."
+                .to_string(),
+        );
+    }
     let record = match form.get("record") {
         Some("here") if here.exists() => Record::Use(here),
         Some("new") if !here.exists() => Record::Create(here),
@@ -917,28 +1047,41 @@ fn read_form(
 }
 
 fn done_page(report: &Report) -> String {
-    let mut body = String::from("<h1>Done</h1>");
+    let set_up = report.outcomes.iter().filter(|outcome| is_set_up(outcome)).count();
+    let (title, heading) = if set_up == 0 {
+        ("Nothing was set up", "Nothing was set up")
+    } else if set_up < report.outcomes.len() {
+        ("Some apps were not set up", "Some apps were not set up")
+    } else {
+        ("Athletic Standard is set up", "Done")
+    };
+    let mut body = format!("<h1>{heading}</h1>");
     for line in report.lines() {
         body.push_str(&format!("<p>{}</p>", escape(line.trim())));
     }
     body.push_str("<p>You can close this page.</p>");
-    page::document("Athletic Standard is set up", &body)
+    page::document(title, &body)
 }
 
 /// One app's state, for `ath mcp status`.
-fn status_value(seen: &Seen, current: Option<&Path>) -> Value {
+fn status_value(seen: &Seen, current: Option<&Path>, env: &BTreeMap<String, String>) -> Value {
     let (entry, ours, program_found, version, error) = match &seen.entry {
         Ok(Found::Entry(entry)) => {
-            let path = Path::new(&entry.command);
-            let exists = path.is_file();
-            let version = if !seen.ours || !exists {
-                None
-            } else if current.is_some_and(|current| apps::same_file(current, path)) {
-                Some(VERSION.to_string())
-            } else {
-                version_of(path)
+            let program = entry.program(env);
+            let version = match &program {
+                Some(path) if seen.ours && current.is_some_and(|current| apps::same_file(current, path)) => {
+                    Some(VERSION.to_string())
+                }
+                Some(path) if seen.ours => version_of(path),
+                _ => None,
             };
-            (serde_json::json!({ "command": entry.command, "args": entry.args }), seen.ours, exists, version, None)
+            (
+                serde_json::json!({ "command": entry.command, "args": entry.args }),
+                seen.ours,
+                program.is_some(),
+                version,
+                None,
+            )
         }
         Ok(Found::Other) => (serde_json::json!({ "command": null, "args": [] }), false, false, None, None),
         Ok(Found::Missing) => (Value::Null, false, false, None, None),
@@ -960,7 +1103,10 @@ fn status_value(seen: &Seen, current: Option<&Path>) -> Value {
 
 /// The version another `ath` program reports.
 fn version_of(program: &Path) -> Option<String> {
-    let output = Command::new(program).arg("--version").stdin(Stdio::null()).output().ok()?;
+    let mut command = Command::new(program);
+    command.arg("--version").stdin(Stdio::null());
+    apps::no_window(&mut command);
+    let output = command.output().ok()?;
     let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
     (output.status.success() && !text.is_empty()).then_some(text)
 }
@@ -1013,7 +1159,7 @@ pub fn status(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let env = context.io.env.clone();
     let seen = look(&env).map_err(refuse)?;
     let current = this_program();
-    let values: Vec<Value> = seen.iter().map(|seen| status_value(seen, current.as_deref())).collect();
+    let values: Vec<Value> = seen.iter().map(|seen| status_value(seen, current.as_deref(), &env)).collect();
     let value = serde_json::json!({
         "version": VERSION,
         "program": current.as_ref().map(|path| path.display().to_string()),
@@ -1060,13 +1206,17 @@ pub fn remove(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let mut saved = settings::load(&env).map_err(refuse)?;
     let mut outcomes = Vec::new();
     for seen in chosen {
+        let had_settings = saved.apps.contains_key(seen.app.id);
         let (result, detail) = match &seen.entry {
             Err(error) => ("failed", error.clone()),
             Ok(Found::Entry(_)) if seen.ours => match apps::remove(seen.app, &env) {
                 Ok(changed) => ("removed", changed),
                 Err(error) => ("failed", error),
             },
-            Ok(Found::Missing) => ("removed", "it had no entry named ath".to_string()),
+            Ok(Found::Missing) if had_settings => {
+                ("cleared", "it had no entry named ath; its saved settings were cleared".to_string())
+            }
+            Ok(Found::Missing) => ("none", "it had no entry named ath, so nothing was changed".to_string()),
             Ok(_) => ("left", "its entry named ath starts another program".to_string()),
         };
         if result != "failed" {
@@ -1087,6 +1237,7 @@ pub fn remove(context: &mut Context<'_>, args: &Args) -> CommandResult {
             context.say(&match outcome["result"].as_str() {
                 Some("removed") => format!("{name}: removed, from {detail}"),
                 Some("left") => format!("{name}: left alone, because {detail}"),
+                Some("cleared" | "none") => format!("{name}: {detail}"),
                 _ => format!("{name}: not changed: {detail}"),
             })?;
         }
@@ -1105,7 +1256,7 @@ pub fn refresh(env: &BTreeMap<String, String>) -> Vec<String> {
     let mut lines = Vec::new();
     for app in APPS.iter().filter(|app| saved.apps.contains_key(app.id)) {
         let Ok(Found::Entry(entry)) = apps::read(app, env) else { continue };
-        if !entry.is_ours() || Path::new(&entry.command).is_file() {
+        if !entry.is_ours() || entry.program(env).is_some() {
             continue;
         }
         lines.push(match apps::write(app, env, &path) {

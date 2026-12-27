@@ -94,8 +94,21 @@ impl Entry {
     }
 
     /// True when the entry starts the connector of `program`, or of any `ath`.
-    pub fn is_ours_for(&self, program: Option<&Path>) -> bool {
-        self.is_ours() || (self.serves() && program.is_some_and(|program| same_file(Path::new(&self.command), program)))
+    pub fn is_ours_for(&self, program: Option<&Path>, env: &BTreeMap<String, String>) -> bool {
+        self.is_ours()
+            || (self.serves()
+                && program.is_some_and(|program| self.program(env).is_some_and(|mine| same_file(&mine, program))))
+    }
+
+    /// The program the entry starts. A bare name, such as `ath`, is looked up on
+    /// the environment's `PATH`, as the app itself does. `None` when it is not
+    /// there.
+    pub fn program(&self, env: &BTreeMap<String, String>) -> Option<PathBuf> {
+        let command = Path::new(&self.command);
+        if command.components().count() > 1 || command.is_absolute() {
+            return command.is_file().then(|| command.to_path_buf());
+        }
+        find_program(&self.command, env)
     }
 
     fn serves(&self) -> bool {
@@ -120,9 +133,14 @@ fn var(env: &BTreeMap<String, String>, name: &str) -> Option<PathBuf> {
     env.get(name).filter(|value| !value.is_empty()).map(PathBuf::from)
 }
 
-/// The home folder: `HOME`, or `USERPROFILE` on Windows.
+/// The home folder the apps use: `HOME`, or on Windows `USERPROFILE` first,
+/// because the apps there read it and a shell such as MSYS2 sets `HOME` to
+/// another folder.
 pub fn home(env: &BTreeMap<String, String>) -> Option<PathBuf> {
-    var(env, "HOME").or_else(|| if cfg!(windows) { var(env, "USERPROFILE") } else { None })
+    if cfg!(windows) {
+        return var(env, "USERPROFILE").or_else(|| var(env, "HOME"));
+    }
+    var(env, "HOME")
 }
 
 /// The folder for per-user settings on Linux: `XDG_CONFIG_HOME` or
@@ -172,9 +190,9 @@ pub fn own_command(app: &App, env: &BTreeMap<String, String>) -> Option<PathBuf>
     let Format::Command(program) = app.format else { return None };
     find_program(program, env).or_else(|| {
         let home = home(env)?;
-        [home.join(".local/bin").join(program), home.join(".claude/local").join(program)]
-            .into_iter()
-            .find(|path| path.is_file())
+        let folders =
+            std::env::join_paths([home.join(".local").join("bin"), home.join(".claude").join("local")]).ok()?;
+        crate::runtime::find_in_path(program, &folders)
     })
 }
 
@@ -282,13 +300,19 @@ fn missing_home(app: &App) -> String {
 
 /// Write the app's entry named `ath`, so that it starts `program`. Returns the
 /// file that holds it.
+///
+/// An entry that is already Athletic Standard's is changed in place: its command
+/// and arguments are set, and every other key the athlete gave it stays. An entry
+/// for another program, which the athlete agreed to replace, is written new.
 pub fn write(app: &App, env: &BTreeMap<String, String>, program: &Path) -> Result<String, String> {
     let path = settings_file(app, env).ok_or_else(|| missing_home(app))?;
     let command = program.display().to_string();
     let args = serve_args(app);
+    let keep = matches!(read(app, env)?, Found::Entry(entry) if entry.is_ours_for(Some(program), env));
     match app.format {
         Format::Command(_) => {
-            if read(app, env)? != Found::Missing {
+            let had = read(app, env)? != Found::Missing;
+            if had {
                 run_own_command(app, env, &["mcp", "remove", "-s", "user", SERVER_NAME])?;
             }
             let mut words: Vec<String> =
@@ -296,7 +320,13 @@ pub fn write(app: &App, env: &BTreeMap<String, String>, program: &Path) -> Resul
             words.push(command);
             words.extend(args);
             let words: Vec<&str> = words.iter().map(String::as_str).collect();
-            run_own_command(app, env, &words)?;
+            run_own_command(app, env, &words).map_err(|error| {
+                if had {
+                    format!("its old entry named ath was taken out, but the new one could not be added: {error}")
+                } else {
+                    error
+                }
+            })?;
             Ok(path.display().to_string())
         }
         Format::Json(shape) => {
@@ -305,13 +335,16 @@ pub fn write(app: &App, env: &BTreeMap<String, String>, program: &Path) -> Resul
             let Value::Object(servers) = servers else {
                 return Err(format!("mcpServers in {} is not an object, so ath left it alone", path.display()));
             };
-            let mut entry = Map::new();
-            if shape != Shape::Plain {
+            let mut entry = match servers.get(SERVER_NAME) {
+                Some(Value::Object(old)) if keep => old.clone(),
+                _ => Map::new(),
+            };
+            if shape != Shape::Plain && !entry.contains_key("type") {
                 entry.insert("type".into(), Value::from("stdio"));
             }
             entry.insert("command".into(), Value::from(command));
             entry.insert("args".into(), Value::from(args));
-            if shape == Shape::Copilot {
+            if shape == Shape::Copilot && !entry.contains_key("tools") {
                 entry.insert("tools".into(), Value::from(vec!["*"]));
             }
             servers.insert(SERVER_NAME.into(), Value::Object(entry));
@@ -320,6 +353,13 @@ pub fn write(app: &App, env: &BTreeMap<String, String>, program: &Path) -> Resul
         }
         Format::Toml { tool_timeout_sec } => {
             let mut document = parse_toml(&path, &read_text(&path)?.unwrap_or_default())?;
+            // An inline `mcp_servers = { ... }` becomes a table of its own, so
+            // the entry can be added beside the others.
+            if let Some(inline) = document.get("mcp_servers").and_then(toml_edit::Item::as_inline_table).cloned() {
+                let mut table = inline.into_table();
+                table.set_implicit(true);
+                document.insert("mcp_servers", toml_edit::Item::Table(table));
+            }
             if document.get("mcp_servers").is_none() {
                 let mut servers = toml_edit::Table::new();
                 servers.set_implicit(true);
@@ -328,17 +368,30 @@ pub fn write(app: &App, env: &BTreeMap<String, String>, program: &Path) -> Resul
             let Some(servers) = document.get_mut("mcp_servers").and_then(toml_edit::Item::as_table_mut) else {
                 return Err(format!("mcp_servers in {} is not a table, so ath left it alone", path.display()));
             };
-            let mut entry = toml_edit::Table::new();
-            entry.insert("command", toml_edit::value(command));
             let mut list = toml_edit::Array::new();
             for arg in &args {
                 list.push(arg.as_str());
             }
-            entry.insert("args", toml_edit::value(list));
-            if let Some(seconds) = tool_timeout_sec {
-                entry.insert("tool_timeout_sec", toml_edit::value(seconds));
+            match servers.get_mut(SERVER_NAME).and_then(toml_edit::Item::as_table_like_mut) {
+                Some(entry) if keep => {
+                    entry.insert("command", toml_edit::value(command));
+                    entry.insert("args", toml_edit::value(list));
+                    if let Some(seconds) = tool_timeout_sec {
+                        if entry.get("tool_timeout_sec").is_none() {
+                            entry.insert("tool_timeout_sec", toml_edit::value(seconds));
+                        }
+                    }
+                }
+                _ => {
+                    let mut entry = toml_edit::Table::new();
+                    entry.insert("command", toml_edit::value(command));
+                    entry.insert("args", toml_edit::value(list));
+                    if let Some(seconds) = tool_timeout_sec {
+                        entry.insert("tool_timeout_sec", toml_edit::value(seconds));
+                    }
+                    servers.insert(SERVER_NAME, toml_edit::Item::Table(entry));
+                }
             }
-            servers.insert(SERVER_NAME, toml_edit::Item::Table(entry));
             replace(&path, &document.to_string())?;
             Ok(path.display().to_string())
         }
@@ -379,13 +432,10 @@ fn run_own_command(app: &App, env: &BTreeMap<String, String>, words: &[&str]) ->
     let Format::Command(name) = app.format else { unreachable!("only a command app runs its command") };
     let program = own_command(app, env)
         .ok_or_else(|| format!("{}'s {name} command is not on PATH, so ath cannot change its settings", app.name))?;
-    let output = Command::new(&program)
-        .args(words)
-        .env_clear()
-        .envs(env)
-        .stdin(std::process::Stdio::null())
-        .output()
-        .map_err(|error| format!("cannot run {}: {error}", program.display()))?;
+    let mut command = Command::new(&program);
+    command.args(words).env_clear().envs(env).stdin(std::process::Stdio::null());
+    no_window(&mut command);
+    let output = command.output().map_err(|error| format!("cannot run {}: {error}", program.display()))?;
     let shown = format!("{name} {}", words.join(" "));
     if output.status.success() {
         return Ok(shown);
@@ -395,19 +445,55 @@ fn run_own_command(app: &App, env: &BTreeMap<String, String>, words: &[&str]) ->
     Err(format!("{shown} failed: {}", if said.is_empty() { "it gave no reason".to_string() } else { said }))
 }
 
+/// On Windows, start a console program without opening a window for it.
+pub fn no_window(command: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    let _ = command;
+}
+
 /// Replace `path` with `text` in one step, keeping the file's permissions.
+///
+/// A settings file that is a link, as dotfile managers make, is followed, so the
+/// file it points to changes and the link stays. The new text is written to a
+/// private file first, so another user never reads it half-written.
 fn replace(path: &Path, text: &str) -> Result<(), String> {
-    let folder = path.parent().ok_or_else(|| format!("{} has no folder", path.display()))?;
+    let target = match std::fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.file_type().is_symlink() => std::fs::canonicalize(path)
+            .map_err(|error| format!("{} is a link ath cannot follow: {error}", path.display()))?,
+        _ => path.to_path_buf(),
+    };
+    let folder = target.parent().ok_or_else(|| format!("{} has no folder", target.display()))?;
     std::fs::create_dir_all(folder).map_err(|error| format!("cannot make {}: {error}", folder.display()))?;
-    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-    let temporary = folder.join(format!(".{name}.ath-{}", std::process::id()));
-    std::fs::write(&temporary, text).map_err(|error| format!("cannot write {}: {error}", temporary.display()))?;
-    if let Ok(metadata) = std::fs::metadata(path) {
+    let name = target.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    let temporary = folder.join(format!(".{name}.ath-{}", uuid::Uuid::new_v4().simple()));
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let written = options.open(&temporary).and_then(|mut file| {
+        use std::io::Write;
+        file.write_all(text.as_bytes())?;
+        file.sync_all()
+    });
+    if let Err(error) = written {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(format!("cannot write {}: {error}", temporary.display()));
+    }
+    if let Ok(metadata) = std::fs::metadata(&target) {
         let _ = std::fs::set_permissions(&temporary, metadata.permissions());
     }
-    std::fs::rename(&temporary, path).map_err(|error| {
+    std::fs::rename(&temporary, &target).map_err(|error| {
         let _ = std::fs::remove_file(&temporary);
-        format!("cannot replace {}: {error}", path.display())
+        format!("cannot replace {}: {error}", target.display())
     })
 }
 
@@ -498,5 +584,16 @@ mod tests {
         for app in APPS {
             assert!(settings_file(app, &env(home.path())).is_some(), "{}", app.id);
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn on_windows_the_home_folder_is_the_one_the_apps_read() {
+        let mut env = BTreeMap::new();
+        env.insert("HOME".to_string(), "C:\\msys64\\home\\me".to_string());
+        env.insert("USERPROFILE".to_string(), "C:\\Users\\me".to_string());
+        assert_eq!(home(&env), Some(PathBuf::from("C:\\Users\\me")));
+        env.remove("USERPROFILE");
+        assert_eq!(home(&env), Some(PathBuf::from("C:\\msys64\\home\\me")));
     }
 }

@@ -421,24 +421,37 @@ the user level only, never in a project file, because a project file would hold 
 computer's paths and could be shared.
 
 A file is read, changed with every other entry and setting kept, and replaced in one
-step with the same permissions. JSON keeps its key order and TOML keeps its comments.
-A file that is not plain JSON or valid TOML, such as JSON with comments, is left
-alone, and the app is reported as not changed.
+step with the same permissions. The new text goes to a file only its owner can read
+until it takes the old one's place. A settings file that is a link, as dotfile
+managers make, is followed, so the file it points to changes and the link stays. JSON
+keeps its key order and TOML keeps its comments; an inline `mcp_servers = { ... }`
+table becomes a table of its own, with the other servers kept. A file that is not
+plain JSON or valid TOML, such as JSON with comments, is left alone, and the app is
+reported as not set up.
+
+Each app's record and access are saved before any entry is written, because an app
+with an entry and no settings has full access (section 11). An app whose entry cannot
+be written keeps the settings it had.
 
 An entry named `ath` that starts another program is shown, and replaced only when the
 athlete agrees: at the terminal, or by ticking it on the page. With `--yes` it is
 left alone and reported. An entry that starts any `ath` program's connector, or this
-program's, is Athletic Standard's, and an install updates it.
+program's, is Athletic Standard's. An install updates it in place: it sets the command
+and the arguments, and keeps every other key the athlete gave it, such as `env`, a
+longer `tool_timeout_sec`, or a shorter `tools` list. When no chosen app can be set
+up, the command changes nothing, installs nothing, and exits 1.
 
 Then it asks what the apps may see (13.1), and which record they use: the record in
-this folder, a path, or a new record that it creates with `ath init`. With `--yes`,
+this folder, a path, or a new record that it creates with `ath init`. A record that
+exists is opened to read first, so a file that is not a record is refused. With `--yes`,
 it sets up the apps named, or every app found, with `--access`, which it needs, and
 `--file` or the record in this folder. It never creates a record with `--yes`.
 
 `ath mcp status` reads each app's file itself, because `claude mcp list` and
 `claude mcp get` start every server to check it. It reports each app as set up (with
 the `ath` version its program reports), set up with a missing program, holding
-another program's entry, removed by hand, found but not set up, or not found.
+another program's entry, removed by hand, found but not set up, or not found. A
+command named without a folder, such as `ath`, is looked up on `PATH`, as the app does.
 `ath mcp remove` takes out only Athletic Standard's entries, and the apps' settings.
 Without app names it asks first, or needs `--yes` when there is no terminal.
 
@@ -448,12 +461,17 @@ An athlete can ask an AI agent to run `npx -y athleticstandard@latest mcp instal
 The agent has no terminal to show the menu in, and most agents show a command's
 output only when it ends. So `ath` starts a second `ath` process for a page with the
 same menu and questions, prints the page's address, and ends at once. The agent
-passes the address on, and `ath` also opens it in the browser.
+passes the address on. Then `ath` opens the browser through a file only the athlete
+can read, which sends the browser on to the page, so the address is never on a
+command line other users of the computer can read. Nothing waits for the browser.
 
 The page listens on `127.0.0.1` for 10 minutes, at an address with a random path,
-and takes one submission. A request must name that host and port. A submission must
-carry the page's `Origin` and a random value written into the form. The page is not
-cached and cannot be framed. After the submission, the page shows what was set up,
+and takes one submission. A request must name that host and port, and must arrive
+within 10 seconds, so a slow one cannot hold the page. A submission must carry the
+page's `Origin` and a random value written into the form, and one that arrives after
+the 10 minutes is refused. The page is not cached and cannot be framed. On Windows the
+page process gets none of the first process's handles, so a pipe an agent reads ends
+when the first process does. After the submission, the page shows what was set up,
 and `ath mcp status` shows it too. With `--yes`, it asks nothing, for scripts.
 
 `ATH_NO_BROWSER`, when set, stops every `ath` command from opening a browser; the
@@ -476,12 +494,14 @@ never a temporary copy:
   there.
 - `ath --update` points every app whose entry starts a missing `ath` program at the
   installed program, for example after a change of Node.js version moved the global
-  package folder.
+  package folder. It does so even when the update itself cannot run, such as without
+  the npm registry.
 - `ath mcp status` reports a registration whose program is missing.
 
 `ath mcp serve` ends as soon as its standard input closes. On Windows, `ath --update`
 asks the athlete to close their AI apps first, because a running program cannot be
-replaced.
+replaced, and waits at a terminal until they press Enter. The npm launcher installs
+the update only after `ath` ends.
 
 ## 15. The hosted connector in `ath-host`
 
