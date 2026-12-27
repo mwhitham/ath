@@ -44,8 +44,8 @@ use crate::runtime::keyring::SecretStore;
 use crate::runtime::sign_in;
 
 use super::link::{
-    self, ComputerMessage, HostMessage, CLOSE_REFUSED, CLOSE_REPLACED, CLOSE_SILENT, CLOSE_STOPPING, CLOSE_UNLINKED,
-    CLOSE_UPDATE, PROTOCOL,
+    self, ComputerMessage, HostMessage, CLOSE_REFUSED, CLOSE_REPLACED, CLOSE_SILENT, CLOSE_STOPPING, CLOSE_TOO_MANY,
+    CLOSE_UNLINKED, CLOSE_UPDATE, PROTOCOL,
 };
 use super::settings::{self, Access, LinkSettings};
 
@@ -334,6 +334,10 @@ pub fn stop_for(code: u16, reason: &str, host: &str) -> Option<String> {
         CLOSE_REFUSED => "The host refused the link.".to_string(),
         CLOSE_REPLACED => format!(
             "This record was linked again on another connection, such as a second computer with a copy of it, so this link stopped. Run ath mcp link {host} to link this computer again."
+        ),
+        // Trying again cannot help until another computer is unlinked.
+        CLOSE_TOO_MANY => format!(
+            "This account already links as many computers as the host allows. Unlink one on the host's account page, then run ath mcp link {host} again."
         ),
         _ => return None,
     };
@@ -833,6 +837,7 @@ mod tests {
         assert!(stop_for(CLOSE_UNLINKED, "", host).unwrap().contains("Allow again"));
         assert!(stop_for(CLOSE_REFUSED, "no hello", host).unwrap().contains("no hello"));
         assert!(stop_for(CLOSE_REPLACED, "", host).unwrap().contains("second computer"));
+        assert!(stop_for(CLOSE_TOO_MANY, "", host).unwrap().contains("as many computers as the host allows"));
         for code in [CLOSE_STOPPING, CLOSE_SILENT, 1000, 1005, 1006, 1011] {
             assert_eq!(stop_for(code, "", host), None, "{code} tries again");
         }

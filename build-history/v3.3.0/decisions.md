@@ -499,3 +499,38 @@ Rejected alternatives:
   keep the record in different places.
 - Let an unlinked computer link again on its next start. Rejected because the athlete
   who unlinked it would find it linked again with no action of theirs.
+
+## D390. Encryption at rest comes from the disk and the storage service
+
+`ath-host` does not encrypt each libSQL database with a key of its own, as section
+15.4 first planned. Records are encrypted at rest by an encrypted disk, for SQLite
+files and the host's local working copies, and by the storage service for libSQL:
+Turso's disk encryption, or `sqld`'s server key. The operator duties page says which
+to use for each storage backend.
+
+The libSQL client cannot be built with its per-database encryption into `ath-host`,
+because it brings a second copy of SQLite whose symbols clash with the one `ath`
+uses. Turso fixes that key when a database is made and never changes it, `sqld` has
+one key for the whole server, and no option covers the local working copies.
+
+Rejected alternatives:
+
+- Fork the libSQL client to rename its SQLite symbols. Rejected because the host
+  would then carry a database engine of its own to keep patched.
+- Encrypt each record file inside `ath` before it reaches storage. Rejected because
+  storage would then hold opaque files, and libSQL storage exists so the server
+  reads the database itself.
+
+## D391. The audit log stays after a deletion
+
+When an athlete deletes a record or the whole account, the host keeps its audit log
+entries and a deletion record. Neither holds health data: an entry names the person,
+the app, the tool, the time, and the data categories, never a value.
+
+An operator needs the log to say who read which kinds of data in a window, for a
+breach notice, even about a record that is gone.
+
+Rejected alternatives:
+
+- Delete the audit entries with the record. Rejected because a breach found after a
+  deletion could not then be reported.

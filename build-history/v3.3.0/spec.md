@@ -567,8 +567,10 @@ it fails. That process keeps one WebSocket open to the host.
 - A computer has one link; linking to another host replaces it. Run from `npx`, it
   installs `ath` for the user first, as `ath mcp install` does (14.3).
 - The `--run` process stays stopped when the host ends the link on purpose (close
-  codes 4000 to 4003), when the sign-in is refused, or when the athlete runs
-  `ath mcp unlink`. After any other close it links again, waiting 2 seconds and
+  codes 4000 to 4003, and 4005 when the person links as many computers as the host
+  allows), when the sign-in is refused, or when the athlete runs `ath mcp unlink`.
+  `ath mcp unlink` closes the link with code 4006, and the host then forgets it
+  without blocking a later `ath mcp link`. After any other close it links again, waiting 2 seconds and
   doubling each time up to 5 minutes; close codes 1001 and 4004 start again from 2
   seconds. It links again at once after the computer wakes. It answers the host's
   pings while a call runs, runs each call on its own thread, and waits up to 60
@@ -626,21 +628,32 @@ features (D382):
   receives it (the chat app's company), and how to withdraw. The host keeps the
   version and time of each consent.
 - **Deletion:** the athlete deletes one record, or the whole account, from the host's
-  account page. That removes the record's storage, its directory rows, retired and
-  replaced copies, and links, and its backups when they expire under the retention
-  setting.
-- **Export:** the athlete downloads everything the host holds about them: the record
-  package and their directory data.
-- **Backups:** of one athlete at a time, kept for the retention setting.
-- **Encryption at rest:** libSQL storage with a key for each database. For SQLite
-  files, the guide asks for an encrypted disk.
+  account page, after ticking that it cannot be undone. That removes the record's
+  storage, its directory rows, retired and replaced copies, approvals, consents, and
+  computer links, and its backups when they expire under the retention setting. On a
+  libSQL server it deletes the database the host made, and the record's files in the
+  bucket; a database the operator made by hand stays, and the page says so. A
+  deletion record with no health data is kept, and `ath-host restore` cannot bring a
+  deleted record back. The audit log stays, because it holds no values (D391).
+- **Export:** the athlete downloads everything the host holds about them, from
+  `/account/export`: a zip with the record package of each of their records and
+  `directory.json`, the host's rows about them.
+- **Backups:** of one athlete at a time (`ath-host backup --athlete`), kept for
+  `backup_retention_days`, 30 by default.
+- **Encryption at rest:** an encrypted disk for SQLite files and the host's working
+  copies, and the storage service's own encryption for libSQL: Turso's disk
+  encryption, or `sqld`'s server key (D390). A key for each database is not built.
 - **Audit log:** what each chat app read and changed, and every operator command,
-  with times and categories, never values.
+  with times and categories, never values. A call's categories are those of the
+  records in its result, so a summary such as `stats` logs none.
 - **Logs:** no request body, tool input or result, token, record ID, file path, or
   signed storage address. A test runs the synthetic fixtures and checks that no value
   from them appears in the logs.
-- **Limits:** requests and bytes per person and per address, open computer links per
-  person, and request body sizes.
+- **Limits:** requests and bytes per person (600 a minute, 512 MiB) and per address
+  (1,200 a minute, 1 GiB), computer links per person (5, and one more is closed with
+  code 4005), and request body sizes. Each is a setting. A request past a limit gets
+  429 with `Retry-After`. Behind a proxy, `address_from_forwarded_for` takes the
+  address from `X-Forwarded-For`.
 - **Breach report:** `ath-host report-access --from <time> --to <time>` lists which
   athletes and which categories were read in a window, for a breach notice.
 - **Disclosure:** the operator's name, contact, and every service that handles the

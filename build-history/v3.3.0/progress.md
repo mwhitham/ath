@@ -20,7 +20,7 @@ The steps follow spec section 19.
 
 | Step | What | Status |
 |---|---|---|
-| 0 | Plan and decisions D375–D385; D386–D389 added while building | done |
+| 0 | Plan and decisions D375–D385; D386–D391 added while building | done |
 | 1 | The tool table and the generated tool list | done |
 | 2 | `ath mcp serve`: reads, results, errors, protocol | done |
 | 3 | Saving: result slot, `preview`, typed confirmation | done |
@@ -29,7 +29,7 @@ The steps follow spec section 19.
 | 6 | `ath mcp install`, `status`, `access`, `remove`, browser menu, updates | done |
 | 7 | Hosted connector: sign-in, approval, pages, host copy | done, except a photo sent in the chat |
 | 8 | Computer links: `ath mcp link`, login item, relay | done |
-| 9 | Operator features, releases, container image, recipes | releases, the container image, and the Docker Compose recipe are done; the operator features (15.4) and the Railway template are not |
+| 9 | Operator features, releases, container image, recipes | done, except the Railway template, which the maintainer publishes, and a key for each libSQL database (D390) |
 | 10 | Docs, generated tools reference, release | not started |
 
 ## Part B, steps 1 to 3
@@ -173,6 +173,27 @@ rejected 2. All 17 are fixed on `build/3.3.0-host-connector` and merged at
   reads with a drive letter; it now checks the value in the file.
 - Not shown before the fix: the lost link close on a stop needs remote libSQL storage,
   which does not run here.
+
+## Part B, step 9: operator features
+
+Built on `build/3.3.0-host-connector` and merged at `39719d60`.
+
+- Deletion of one record or the whole account, export from `/account/export`,
+  backups of one athlete with `backup_retention_days`, the audit log in directory
+  step 3, log lines scrubbed of paths, addresses, record IDs, tokens, and values,
+  limits per person and per address with 429 answers, at most 5 computer links per
+  person, `ath-host report-access`, and `/v1/health` and `/v1/ready`. The Compose
+  health check uses `/v1/health`.
+- `docs/developers/host/duties-of-an-operator.mdx` names the feature for each duty
+  and says it is not legal advice. The WorkOS guide covers the hosted connector.
+- `ath mcp unlink` closes the link with code 4006, and the host forgets it. The
+  computer stops on code 4005 with what to do.
+- The log test runs the demo record through a running `ath-host`, with a record it
+  cannot open, and finds no value in the log; with the scrubbing off, it fails.
+- Not checked here: real Turso, `sqld`, and WorkOS; the remote database deletion uses
+  their `DELETE` calls, untested. A computer that is off during `ath mcp unlink` never
+  sends the goodbye, so the athlete unlinks it on the account page.
+- Still open: `open_enrollment` does not cover the connector yet.
 
 ## Part B, step 9: releases and the container image
 
