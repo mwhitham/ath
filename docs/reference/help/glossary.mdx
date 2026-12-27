@@ -60,6 +60,8 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **Conflict.** A record that is different in a package you restore and in your record. [`ath conflicts`](/cli/conflicts) lets you choose which version to keep.
 
+**Connector.** The part of `ath` that lets an AI app use your record as tools, through MCP. It runs on your computer for an app there, or on a host for Claude or ChatGPT on the web. See [Connect an AI app](/guides/ai/connect-an-ai-app).
+
 **Correct (a record).** Replace a record's data with fixed data, with [`ath correct`](/cli/correct). The old version stays in the record's history.
 
 **Coverage.** How many days in a period have at least one reading of something, such as heart rate.
@@ -148,6 +150,8 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **Host.** A server that runs `ath-host` and keeps a copy of records, so a coach or app can reach the parts an athlete allows. You need one only to share that way, as [What ath-host does](/developers/host/what-ath-host-does) explains.
 
+**Hosted connector.** A connector that runs in `ath-host`, so Claude or ChatGPT on the web or a phone can reach your record. You sign in to it with an account its operator gives you. Your record stays on your computer, linked with `ath mcp link`, or a copy lives on the host.
+
 **HRV (heart rate variability).** The small changes in the time between one heartbeat and the next, in milliseconds (ms), which devices often measure during sleep. RMSSD and SDNN are two different ways to measure it, and your record keeps them apart.
 
 **HYROX.** An indoor fitness race of 8 runs of 1 km, each followed by a workout station. The stations, in order, are SkiErg 1,000 m, sled push, sled pull, burpee broad jumps, rowing 1,000 m, farmers carry, sandbag lunges, and wall balls.
@@ -170,13 +174,15 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **libSQL.** A database related to SQLite that can also run on a server. A host can keep records in it.
 
+**Linked computer.** Your computer, when `ath mcp link` keeps a connection open to a hosted connector. The host sends each request from a chat app to it, so your record stays on the computer. Chat works only while the computer is on and awake.
+
 ## M
 
 **Mapping file.** A text file that tells `ath import --mapping` which field in another app's file matches which field in your record. See [Import from other apps](/guides/add-data/import-other-apps).
 
 **Maximum heart rate.** The highest heart rate you can reach in an all-out effort, in bpm. Formulas based on age often miss it by 10 bpm or more.
 
-**MCP (Model Context Protocol).** A standard way for AI tools to connect to other services, such as a search of these docs.
+**MCP (Model Context Protocol).** A standard way for AI tools to connect to other services, such as a search of these docs, or your record through the [connector](#c).
 
 **Measured record.** Data a device or provider measured, such as a heart rate reading or a night of sleep. Under the [two-tier wall](#t), it must name its source.
 

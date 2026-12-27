@@ -26,13 +26,17 @@ Most releases also ask you to upgrade your record with one command, [`ath migrat
 
 ### 3.3.0
 
-Not released yet. Your equipment, when you can train, what you eat or avoid, and daily food targets.
+Not released yet. AI apps can use your record as tools, and your profile can hold your equipment, when you can train, what you eat or avoid, and daily food targets.
+
+- **New:** AI apps can use every `ath` command as a tool through MCP, the Model Context Protocol AI apps use to call other programs. [`ath mcp install`](/cli/mcp) sets up Claude Code, Codex, Claude Desktop, Cursor, VS Code with Copilot, Gemini CLI, Antigravity CLI, Devin, and Grok Build. You choose what each app may see: everything, only reading, or only the kinds of data you pick. A key or a sign-in is typed on a page on your computer, never in the chat. See [Connect an AI app](/guides/ai/connect-an-ai-app).
+- **New:** Claude, and ChatGPT in a Business, Enterprise, or Edu workspace, can reach your record on the web or a phone through a hosted connector that someone runs with `ath-host`. Your record can stay on your computer, linked with [`ath mcp link`](/cli/mcp), or a copy can live on the host. A photo you send in a ChatGPT chat can be attached to a report.
+- **New:** `ath-host` ships with every release, for Linux, macOS, and Windows, and as a container image. It gives anyone who runs a hosted connector for other people deletion, export, backups, an audit log, limits, and a breach report. See [Duties of an operator](/developers/host/duties-of-an-operator).
 
 - **New:** Your athlete profile can hold your equipment and where you use it. It can hold your training schedule: days a week, session length, and preferred days. It can also hold your diets, foods you avoid, and food allergies and intolerances.
 - **New:** A food target, such as 140 g of protein a day from a date, is its own record. It says whether you or your coach set it, and a coach who shares your record can set and change their own.
 - **Changed:** When an app changes a record on a host, anything it is not allowed to read keeps its value, so the app cannot erase it.
-- **Why it matters:** Any coaching app you share with can read what equipment you have, when you can train, and what you eat or avoid. You answer those questions once. Food allergies and intolerances stay private: apps never see them, and a coach sees them only if you share them with that one person.
-- **What you need to do:** Update Athletic Standard, then upgrade your record with `ath migrate`. See [Upgrade your record to 3.3.0](/reference/upgrades/upgrade-to-3-3-0).
+- **Why it matters:** An AI app answers from your real record, with the same results `ath` gives in a terminal, and sees only what you allow. Any coaching app you share with can read what equipment you have, when you can train, and what you eat or avoid. You answer those questions once. Food allergies and intolerances stay private: apps never see them, and a coach sees them only if you share them with that one person.
+- **What you need to do:** Update Athletic Standard, then upgrade your record with `ath migrate`. See [Upgrade your record to 3.3.0](/reference/upgrades/upgrade-to-3-3-0). To use an AI app, run `ath mcp install`.
 
 ### 3.2.1
 
