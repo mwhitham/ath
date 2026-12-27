@@ -88,6 +88,9 @@ struct Script {
     /// Each refresh token works once, as with a provider that replaces it on
     /// each use.
     rotate: bool,
+    /// The `resource` the host's sign-in metadata names, when it is not the
+    /// host itself.
+    resource: Option<String>,
     issued: u32,
     connector: bool,
     computer_client: Option<String>,
@@ -110,6 +113,7 @@ impl Host {
             refuse_all: false,
             busy: VecDeque::new(),
             rotate: false,
+            resource: None,
             issued: 0,
             connector: true,
             computer_client: Some(COMPUTER_APP.to_string()),
@@ -353,7 +357,8 @@ fn http(stream: TcpStream, base: &str, script: &Mutex<Script>, seen: &Mutex<Seen
             ("200 OK", String::new(), json!({ "api_version": 1, "connector": connector }).to_string())
         }
         ("GET", "/.well-known/oauth-protected-resource") => {
-            ("200 OK", String::new(), json!({ "resource": base, "authorization_servers": [base] }).to_string())
+            let resource = script.lock().unwrap().resource.clone().unwrap_or_else(|| base.to_string());
+            ("200 OK", String::new(), json!({ "resource": resource, "authorization_servers": [base] }).to_string())
         }
         ("GET", "/.well-known/openid-configuration") => (
             "200 OK",
@@ -831,6 +836,32 @@ fn link_keeps_what_another_command_saved_while_the_browser_was_open() {
     assert_eq!(saved.link, None);
     assert_eq!(saved.apps["cursor"].access, Access::ReadOnly);
     assert_eq!(saved.apps["vscode"].access, Access::ReadOnly, "VS Code's settings are kept");
+}
+
+#[test]
+fn a_host_that_names_another_hosts_resource_gets_no_sign_in() {
+    // RFC 9728 section 3.3: the metadata's resource must be the address it was
+    // read from, or a host could get a token that works on another host.
+    let evil = Host::start();
+    evil.script.lock().unwrap().resource = Some("https://records.victim.example".to_string());
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    let session = session(&computer, &store);
+    let record = computer.record.display().to_string();
+    let linked = session.run(&["mcp", "link", &evil.base, "--file", &record]);
+    assert_eq!(linked.status, 1, "{linked:?}");
+    assert!(linked.stderr.contains("https://records.victim.example"), "{linked:?}");
+    let to = computer.home.join("copy.ath.sqlite").display().to_string();
+    let connected = session.run(&["host", "connect", &evil.base, "--client-id", COMPUTER_APP, "--to", &to]);
+    assert_eq!(connected.status, 1, "{connected:?}");
+    assert!(connected.stderr.contains("https://records.victim.example"), "{connected:?}");
+    assert!(evil.seen.lock().unwrap().token_requests.is_empty(), "the athlete was never sent to sign in");
+    assert_eq!(evil.hellos(), 0);
+
+    // The host's own address, with or without a trailing slash, is accepted.
+    let host = Host::start();
+    host.script.lock().unwrap().resource = Some(format!("{}/", host.base));
+    assert_eq!(session.run(&["mcp", "link", &host.base, "--file", &record]).status, 0);
 }
 
 #[test]
