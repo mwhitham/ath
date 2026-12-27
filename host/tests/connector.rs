@@ -11,9 +11,10 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ath_host::config::{ConnectorConfig, DataService, Operator};
+use ath_host::connector::links::Timing;
 use athleticstandard::mcp::handler::ToolCall;
 use athleticstandard::mcp::link::{self, ComputerMessage, HostMessage, PROTOCOL};
 use athleticstandard::mcp::settings::Access;
@@ -428,6 +429,11 @@ struct Computer {
     /// Every message the host sent.
     seen: Arc<Mutex<Vec<String>>>,
     closed: Arc<Mutex<Option<(u16, String)>>>,
+    /// How long the computer takes before it runs each call.
+    delay: Arc<Mutex<Duration>>,
+    /// Makes the computer stop reading without closing the connection, as a
+    /// computer that went to sleep or lost its network does.
+    freeze: Arc<tokio::sync::Notify>,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -438,6 +444,16 @@ impl Computer {
         let _ = runtime().block_on(self.task);
         // Give the host a moment to see the link close.
         std::thread::sleep(Duration::from_millis(200));
+    }
+
+    /// Take this long before running each call from now on.
+    fn slow_down(&self, delay: Duration) {
+        *self.delay.lock().unwrap() = delay;
+    }
+
+    /// Stop reading, and answer nothing, without closing the connection.
+    fn go_silent(&self) {
+        self.freeze.notify_one();
     }
 
     fn closed(&self) -> Option<(u16, String)> {
@@ -501,6 +517,9 @@ fn link_computer(
         // Each call runs in its own task, as a computer could, so a second call
         // the host sent while one was running would be seen.
         let running = Arc::new(AtomicUsize::new(0));
+        let delay = Arc::new(Mutex::new(Duration::ZERO));
+        let freeze = Arc::new(tokio::sync::Notify::new());
+        let (waits, frozen) = (delay.clone(), freeze.clone());
         let (mut sink, mut stream) = socket.split();
         let (answers, mut outgoing) = tokio::sync::mpsc::unbounded_channel::<ComputerMessage>();
         let writer = tokio::spawn(async move {
@@ -512,7 +531,16 @@ fn link_computer(
         });
         let task = tokio::spawn(async move {
             let env = BTreeMap::new();
-            while let Some(Ok(message)) = stream.next().await {
+            loop {
+                let next = tokio::select! {
+                    next = stream.next() => next,
+                    _ = frozen.notified() => {
+                        // Hold the connection open and read nothing more.
+                        std::future::pending::<()>().await;
+                        None
+                    }
+                };
+                let Some(Ok(message)) = next else { break };
                 let message = match message {
                     Message::Text(text) => {
                         kept.lock().unwrap().push(text.to_string());
@@ -533,7 +561,11 @@ fn link_computer(
                 }
                 let (record, env, limit) = (record.clone(), env.clone(), limit.clone());
                 let (answers, running) = (answers.clone(), running.clone());
+                let delay = *waits.lock().unwrap();
                 tokio::spawn(async move {
+                    if call {
+                        tokio::time::sleep(delay).await;
+                    }
                     let answer = tokio::task::spawn_blocking(move || link::answer(message, &record, &env, &limit))
                         .await
                         .unwrap();
@@ -548,8 +580,37 @@ fn link_computer(
             }
             writer.abort();
         });
-        Ok(Computer { calls, overlapped, closed, seen, task })
+        Ok(Computer { calls, overlapped, closed, seen, delay, freeze, task })
     })
+}
+
+/// Wait until `check` holds, for at most 10 seconds.
+fn wait_until(what: &str, check: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !check() {
+        assert!(Instant::now() < deadline, "{what}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// A host copy, a linked computer with the same record, and a chat app the
+/// athlete approved with full access, on a host whose links keep `timing`.
+fn linked_and_approved(timing: Timing) -> (Connected, PathBuf, Computer, Chat) {
+    let connected = connector_host();
+    connected.host.state.connector.links.set_timing(timing);
+    connected.host_copy("athlete-1");
+    let record = demo_record();
+    let computer = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    let link = approval_link(&chat.call("stats", json!({})));
+    approve(&link, "athlete-1", &[("level", "full")]);
+    (connected, record, computer, chat)
+}
+
+/// Make one call from another chat connection of the same app, on its own thread.
+fn call_beside(connected: &Connected, chat: &Chat, tool: &str, inputs: Value) -> std::thread::JoinHandle<Value> {
+    let (host, token, tool) = (connected.host.url.clone(), chat.token.clone(), tool.to_string());
+    std::thread::spawn(move || Chat::modern(&host, token, json!({})).call(&tool, inputs))
 }
 
 // ---- Sign-in ---------------------------------------------------------------------------------
@@ -1063,6 +1124,60 @@ fn a_linked_computer_answers_with_the_narrower_access() {
     let copy = chat.call("stats", json!({}));
     assert!(text(&copy).ends_with("The copy on this host answered."), "{copy}");
     theirs.stop();
+}
+
+/// A computer that stops answering without closing its connection, as one
+/// whose network dropped, is found within three pings, also while a call waits
+/// on it. The call ends with a plain message, and the copy on the host answers
+/// again (spec section 15.2).
+#[test]
+fn a_computer_that_goes_silent_is_closed_within_three_pings() {
+    let ping = Duration::from_millis(300);
+    let timing = Timing { ping_every: ping, answer_wait: Duration::from_secs(10), ..Timing::default() };
+    let (connected, _record, computer, mut chat) = linked_and_approved(timing);
+    // A computer that answers the pings stays linked.
+    std::thread::sleep(ping * 4);
+    let answered = chat.call("stats", json!({}));
+    assert!(text(&answered).ends_with("The athlete's computer answered."), "{answered}");
+
+    computer.go_silent();
+    let started = Instant::now();
+    let lost = chat.call("stats", json!({}));
+    assert!(text(&lost).contains("went offline before it answered"), "{lost}");
+    assert!(!text(&lost).ends_with("The athlete's computer answered."), "the computer did not answer: {lost}");
+    assert!(started.elapsed() < ping * 8, "the call ended after {:?}", started.elapsed());
+    assert_eq!(connected.host.state.connector.links.count(), 0, "the silent link was closed");
+    let copy = chat.call("stats", json!({}));
+    assert!(text(&copy).ends_with("The copy on this host answered."), "{copy}");
+}
+
+/// A call waits a limited time for its turn, and is refused as busy, with
+/// nothing sent, when the turn does not come. A call that ran out of time keeps
+/// the computer's turn until its late answer comes, so the computer still runs
+/// one call at a time (spec section 15.2).
+#[test]
+fn a_slow_call_keeps_the_computer_s_turn_until_it_answers() {
+    let timing =
+        Timing { turn_wait: Duration::from_millis(400), answer_wait: Duration::from_millis(800), ..Timing::default() };
+    let (connected, _record, computer, mut chat) = linked_and_approved(timing);
+    computer.slow_down(Duration::from_millis(2000));
+    let slow = call_beside(&connected, &chat, "stats", json!({}));
+    wait_until("the slow call reached the computer", || computer.calls.load(Ordering::SeqCst) == 1);
+    let started = Instant::now();
+    let queued = chat.call("stats", json!({}));
+    assert!(text(&queued).contains("busy") && text(&queued).contains("was not sent"), "{queued}");
+    assert!(started.elapsed() < Duration::from_millis(1500), "the turn wait has its own limit");
+    let slow = slow.join().unwrap();
+    assert!(text(&slow).contains("did not answer in time"), "{slow}");
+    // The computer is still running the slow call, so the next call is not sent.
+    let after = chat.call("stats", json!({}));
+    assert!(text(&after).contains("was not sent"), "{after}");
+    assert_eq!(computer.calls.load(Ordering::SeqCst), 1, "nothing more was sent while the computer was busy");
+    std::thread::sleep(Duration::from_millis(1500));
+    computer.slow_down(Duration::ZERO);
+    let fine = chat.call("stats", json!({}));
+    assert!(text(&fine).ends_with("The athlete's computer answered."), "{fine}");
+    assert!(!computer.overlapped.load(Ordering::SeqCst), "the computer ran one call at a time");
 }
 
 #[test]

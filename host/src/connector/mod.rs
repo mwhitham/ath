@@ -325,8 +325,18 @@ pub async fn known_records(state: &AppState, principal_id: &str) -> ApiResult<Ve
 
 /// Where one call runs.
 pub enum Home {
-    Computer(Arc<links::Link>),
+    Computer(ComputerHome),
     Copy(copy::HostCopy),
+}
+
+/// A linked computer, for one person's chat app and one record.
+pub struct ComputerHome {
+    pub link: Arc<links::Link>,
+    pub state: Shared,
+    pub principal_id: String,
+    pub client_id: String,
+    /// The record's database ID, which the approval names.
+    pub database_id: String,
 }
 
 impl Home {
@@ -349,13 +359,32 @@ struct Answering {
     note: std::sync::Mutex<Option<String>>,
 }
 
+impl Answering {
+    fn answered(&self) {
+        self.ran.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 impl Backend for Answering {
     async fn execute(&self, call: ToolCall, access: Access) -> Result<Executed, String> {
-        self.ran.store(true, std::sync::atomic::Ordering::SeqCst);
         match &self.home {
-            Home::Computer(link) => link.call(call, access).await,
+            Home::Computer(home) => {
+                let turn = home.link.take_turn().await?;
+                match turn.send(call, access).await {
+                    Ok(executed) => {
+                        self.answered();
+                        Ok(executed)
+                    }
+                    Err(links::Failure::Refused(message)) => {
+                        self.answered();
+                        Err(message)
+                    }
+                    Err(links::Failure::NoAnswer(message)) => Err(message),
+                }
+            }
             Home::Copy(copy) => {
                 let (executed, note) = copy.execute(call, access).await?;
+                self.answered();
                 *self.note.lock().expect("the note") = note;
                 Ok(executed)
             }
@@ -393,7 +422,14 @@ async fn resolve(state: &Shared, caller: &ChatCaller) -> ApiResult<Resolved> {
     for approval in approvals {
         let Some(record) = known.iter().find(|record| record.database_id == approval.database_id) else { continue };
         if let Some(link) = state.connector.links.connected(principal_id, &approval.database_id) {
-            return Ok(Resolved::Answer(Box::new((approval, Home::Computer(link)))));
+            let home = ComputerHome {
+                link,
+                state: state.clone(),
+                principal_id: principal_id.clone(),
+                client_id: caller.client_id.clone(),
+                database_id: approval.database_id.clone(),
+            };
+            return Ok(Resolved::Answer(Box::new((approval, Home::Computer(home)))));
         }
         if let Some(athlete) = &record.copy {
             let copy = copy::HostCopy {
