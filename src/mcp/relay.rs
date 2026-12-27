@@ -403,14 +403,45 @@ pub trait Pause {
     fn wait(&mut self, duration: Duration) -> bool;
 }
 
-/// The real wait.
+/// The real wait. It ends early when the computer woke from sleep, so the link
+/// tries again at once (spec section 15.2).
 pub struct Sleep;
 
 impl Pause for Sleep {
     fn wait(&mut self, duration: Duration) -> bool {
-        std::thread::sleep(duration);
+        wait_awake(duration, WAIT_STEP, &mut SystemTime::now, &mut std::thread::sleep);
         true
     }
+}
+
+/// How long one step of a wait between tries is.
+const WAIT_STEP: Duration = Duration::from_secs(2);
+/// How much further the wall clock must move than the wait did, before the wait
+/// counts the computer as woken from sleep.
+const WOKE_GAP: Duration = Duration::from_secs(30);
+
+/// Wait `duration` in steps of `step`. A sleeping computer's monotonic clock
+/// stops while its wall clock goes on, and a sleep is measured on the first, so
+/// after each step the time the wall clock moved is compared with the time
+/// waited. True when the wait ended early because the computer had slept.
+pub fn wait_awake(
+    duration: Duration,
+    step: Duration,
+    wall: &mut dyn FnMut() -> SystemTime,
+    sleep: &mut dyn FnMut(Duration),
+) -> bool {
+    let started = wall();
+    let mut waited = Duration::ZERO;
+    while waited < duration {
+        let next = step.min(duration - waited);
+        sleep(next);
+        waited += next;
+        let passed = wall().duration_since(started).unwrap_or_default();
+        if passed > waited + WOKE_GAP {
+            return true;
+        }
+    }
+    false
 }
 
 /// An access token and how long it may be used.
@@ -890,6 +921,34 @@ pub fn run_main() -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Run `wait_awake` with a wall clock that moves with each step, and an
+    /// hour more after step `sleeps_in`. Returns whether it woke early and how
+    /// many steps it took.
+    fn waited(duration: Duration, sleeps_in: Option<usize>) -> (bool, usize) {
+        let clock = std::cell::Cell::new(SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000));
+        let steps = std::cell::Cell::new(0);
+        let woke = wait_awake(duration, WAIT_STEP, &mut || clock.get(), &mut |step| {
+            steps.set(steps.get() + 1);
+            clock.set(clock.get() + step);
+            if Some(steps.get()) == sleeps_in {
+                clock.set(clock.get() + Duration::from_secs(3600));
+            }
+        });
+        (woke, steps.get())
+    }
+
+    #[test]
+    fn a_wait_ends_soon_after_the_computer_wakes() {
+        // A five-minute wait, and the computer sleeps for an hour in its third step.
+        assert_eq!(
+            waited(Duration::from_secs(300), Some(3)),
+            (true, 3),
+            "the wait ends right after the computer wakes"
+        );
+        // A wait with no sleep runs to its end, in steps of 2 seconds.
+        assert_eq!(waited(Duration::from_secs(9), None), (false, 5), "2, 2, 2, 2, and 1 seconds");
+    }
 
     #[test]
     fn waits_double_up_to_five_minutes_and_spread_a_little() {
