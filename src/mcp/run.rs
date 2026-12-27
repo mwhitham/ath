@@ -232,17 +232,30 @@ fn text(value: &Value) -> String {
 }
 
 /// The command line as the athlete reads it: `ath` and the words, without the
-/// record path the connector adds.
+/// record path the connector adds. A `--data` value is shown as `<data>`: it can
+/// hold parts of a record the app may not read, put back before a change
+/// (D374), and the summary must never repeat them.
 fn shown(words: &[String]) -> String {
     let mut out = vec!["ath".to_string()];
     let mut skip = false;
+    let mut data = false;
     for word in words {
         if skip {
             skip = false;
             continue;
         }
+        if data {
+            data = false;
+            out.push("<data>".to_string());
+            continue;
+        }
         if word == "--file" {
             skip = true;
+            continue;
+        }
+        if word == "--data" {
+            data = true;
+            out.push(word.clone());
             continue;
         }
         out.push(if word.contains(' ') || word.is_empty() { format!("'{word}'") } else { word.clone() });
@@ -367,5 +380,8 @@ mod tests {
     fn the_shown_command_leaves_out_the_record_path() {
         let words: Vec<String> = ["stats", "--file", "/a b/athlete.ath.sqlite", "--json"].map(String::from).to_vec();
         assert_eq!(shown(&words), "ath stats --json");
+        let words: Vec<String> =
+            ["correct", "--data", "{\"description\":\"SECRET\"}", "--", "id"].map(String::from).to_vec();
+        assert_eq!(shown(&words), "ath correct --data <data> -- id");
     }
 }

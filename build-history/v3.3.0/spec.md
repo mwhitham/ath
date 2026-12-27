@@ -190,15 +190,17 @@ implementation, and it works wherever `ath` runs.
 | Command | What it does |
 |---|---|
 | `ath mcp serve [--app <name>] [--file <path>]` | Run the connector for one AI app. The app starts it; a person does not. |
-| `ath mcp install [app...] [--file <path>] [--access <level>] [--share <category...>] [-y, --yes] [--json]` | Set up the connector in AI apps, and choose what they may see. |
+| `ath mcp install [app...] [--file <path>] [--access <level>] [--share <category>]... [--changes] [-y, --yes] [--json]` | Set up the connector in AI apps, and choose what they may see. |
 | `ath mcp status [--json]` | List the apps that have the connector, its version, the record, the access, and any hosted link. |
-| `ath mcp access [app] [--access <level>] [--share <category...>] [--json]` | Change what one app, or every app, may see. |
+| `ath mcp access [app] [--access <level>] [--share <category>]... [--changes] [--json]` | Show or change what one app, or every app, may see. |
 | `ath mcp remove [app...] [-y, --yes] [--json]` | Take the connector out of AI apps. |
 | `ath mcp link <address> [--file <path>] [--json]` | Link this computer to a hosted connector, and keep the link running. |
 | `ath mcp unlink [--json]` | End the link and remove its sign-in and its login item. |
 
-`--access` is `full`, `read-only`, or `choose`. `--share` names data categories, and
-is used with `choose`.
+`--access` is `full`, `read-only`, or `choose`. `--share` names a data category, and
+is used with `choose`. `--changes` lets the apps also add and change records of the
+shared kinds. An app set up by hand, with no settings, has full access, as the
+terminal does.
 
 The settings live in one file outside the record, owned by the athlete and readable
 by no one else: `mcp.json` in the Athletic Standard settings folder

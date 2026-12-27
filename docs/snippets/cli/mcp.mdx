@@ -2,8 +2,14 @@
 
 `ath mcp` connects your record to an AI app through MCP, the Model Context Protocol that AI apps use to call other programs. The app can then use every `ath` command as a tool, and it gets each command's real result.
 
+`ath mcp access` shows or changes what your AI apps may see and do. Full access gives them every command and your whole record, as the terminal has. Read only gives them every command that only reads. Choose what to share gives them only the kinds of data you pick, and with `--changes` they can also add and change records of those kinds.
+
 `ath mcp serve` is the part the app runs. The app starts it and talks to it, so you do not run it yourself. It uses the record it was set up with, and an app cannot point it at another file.
 
 ## What can go wrong
+
+**`ath: no AI app is set up; run ath mcp install first`.** `ath mcp access` changes apps you already set up. Set one up first.
+
+**`ath: medications is never shared with an app`.** Private kinds of data, such as medications, are shared only with one named coach, never with an app.
 
 **`ath: ath mcp serve talks to an AI app over standard input and output, and the app starts it`.** You ran `ath mcp serve` in a way an app does not, for example inside another command. Let the app start it.

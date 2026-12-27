@@ -14,6 +14,12 @@ AI app call every `ath` command as a tool (spec Part B).
   process before the command line takes the standard streams, so MCP messages are
   the only thing on standard output. Run through the command line in any other way,
   it refuses with a message that names `ath mcp install`.
+- `ath mcp access [app] [--access <level>] [--share <category>]... [--changes]
+  [--json]` shows or changes what one app, or every app, may see: `full`,
+  `read-only`, or `choose` with the shared data categories. `--changes` lets the
+  apps also add and change records of those kinds. At a terminal with no
+  `--access`, it asks. A category that is never shared with an app is refused.
+  The settings are in `mcp.json` in the Athletic Standard settings folder.
 
 Tests: `src/mcp/catalog.rs`, `src/mcp/run.rs`, `tests/mcp_serve.rs`, and
 `tests/cli_inventory.rs`.

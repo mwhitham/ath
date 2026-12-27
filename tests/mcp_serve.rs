@@ -22,6 +22,8 @@ fn demo() -> (common::Folder, PathBuf) {
 
 /// One AI app talking to one `ath mcp serve`.
 struct App {
+    /// The home folder the connector reads its settings from.
+    _home: tempfile::TempDir,
     child: Child,
     input: ChildStdin,
     output: BufReader<ChildStdout>,
@@ -35,7 +37,12 @@ struct App {
 impl App {
     /// Start the connector and greet it as an app on MCP 2025-11-25.
     fn start(record: &Path, capabilities: Value) -> App {
-        let mut app = App::spawn(record, capabilities, false);
+        App::start_with(record, capabilities, None)
+    }
+
+    /// Start the connector with these settings for the app `probe`.
+    fn start_with(record: &Path, capabilities: Value, access: Option<Value>) -> App {
+        let mut app = App::spawn(record, capabilities, false, access);
         let greeting = app.request(
             "initialize",
             json!({ "protocolVersion": "2025-11-25", "capabilities": app.capabilities.clone(), "clientInfo": { "name": "probe", "version": "1.2.3" } }),
@@ -48,14 +55,27 @@ impl App {
     /// Start the connector for an app on MCP 2026-07-28, which sends no
     /// greeting.
     fn modern(record: &Path, capabilities: Value) -> App {
-        App::spawn(record, capabilities, true)
+        App::spawn(record, capabilities, true, None)
     }
 
-    fn spawn(record: &Path, capabilities: Value, modern: bool) -> App {
+    fn spawn(record: &Path, capabilities: Value, modern: bool, access: Option<Value>) -> App {
+        let home = tempfile::tempdir().unwrap();
+        let mut env = std::collections::BTreeMap::new();
+        env.insert("HOME".to_string(), home.path().display().to_string());
+        env.insert("APPDATA".to_string(), home.path().display().to_string());
+        if let Some(access) = access {
+            let folder = athleticstandard::mcp::settings::folder(&env).unwrap();
+            std::fs::create_dir_all(&folder).unwrap();
+            let settings = json!({ "apps": { "probe": { "record": record, "access": access } } });
+            std::fs::write(folder.join("mcp.json"), settings.to_string()).unwrap();
+        }
         let mut child = Command::new(env!("CARGO_BIN_EXE_ath"))
             .args(["mcp", "serve", "--app", "probe", "--file"])
             .arg(record)
             .current_dir(record.parent().unwrap())
+            .env("HOME", home.path())
+            .env("APPDATA", home.path())
+            .env_remove("XDG_CONFIG_HOME")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -63,7 +83,7 @@ impl App {
             .unwrap();
         let input = child.stdin.take().unwrap();
         let output = BufReader::new(child.stdout.take().unwrap());
-        App { child, input, output, next: 1, modern, capabilities, answer: None }
+        App { _home: home, child, input, output, next: 1, modern, capabilities, answer: None }
     }
 
     fn send(&mut self, message: Value) {
@@ -298,4 +318,139 @@ fn on_mcp_2026_07_28_the_form_comes_back_as_input_required_and_is_sealed() {
     assert_eq!(done["resultType"], "complete", "{done}");
     assert_eq!(done["structuredContent"]["erased_record_ids"], json!([id]));
     assert!(records(&record, "goal").is_empty());
+}
+
+fn names(app: &mut App) -> Vec<String> {
+    let listed = app.request("tools/list", json!({}));
+    listed["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn read_only_lists_only_the_tools_that_read() {
+    let (_folder, record) = demo();
+    let mut app = App::start_with(&record, json!({}), Some(json!({ "level": "read-only" })));
+    let listed = names(&mut app);
+    assert!(listed.contains(&"records_list".to_string()) && listed.contains(&"connect_status".to_string()));
+    for name in ["log", "erase", "preview", "key_set", "update"] {
+        assert!(!listed.contains(&name.to_string()), "{name} is listed");
+    }
+    let refused = app.call("log", json!({ "entry": "sore quads 4/5" }));
+    assert_eq!(refused["isError"], true);
+    assert!(
+        text(&refused).contains("does not include log") && text(&refused).contains("ath mcp access probe"),
+        "{refused}"
+    );
+    assert!(records(&record, "athlete_report").len() <= 1, "nothing was saved");
+}
+
+#[test]
+fn chosen_data_shows_only_the_shared_categories() {
+    let (_folder, record) = demo();
+    let access = json!({ "level": "choose", "categories": ["completed_workouts"] });
+    let mut app = App::start_with(&record, json!({}), Some(access));
+    let listed = names(&mut app);
+    for name in ["log", "correct", "erase", "connect_status", "preview", "check"] {
+        assert!(!listed.contains(&name.to_string()), "{name} is listed without changes");
+    }
+    let workouts = app.call("records_list", json!({ "type": "workout_session" }));
+    assert_eq!(workouts["structuredContent"]["records"].as_array().unwrap().len(), 1, "{workouts}");
+    assert!(workouts["structuredContent"].get("file").is_none(), "the record path is left out");
+    let reports = app.call("records_list", json!({ "type": "athlete_report" }));
+    assert!(reports["structuredContent"]["records"].as_array().unwrap().is_empty(), "{reports}");
+    let goal = records(&record, "goal")[0]["record_id"].as_str().unwrap().to_string();
+    let hidden = app.call("records_show", json!({ "record_id": goal }));
+    assert_eq!(hidden["isError"], true);
+    assert!(text(&hidden).contains("record not found"), "a hidden record looks like a missing one: {hidden}");
+    let stats = app.call("stats", json!({}));
+    let by_type = stats["structuredContent"]["current_records"]["by_type"].as_object().unwrap();
+    assert!(by_type.contains_key("workout_session") && !by_type.contains_key("goal"), "{stats}");
+    let series = app.call("series", json!({ "quantity": "hrv_rmssd" }));
+    assert_eq!(series["isError"], true, "heart readings are not shared: {series}");
+}
+
+#[test]
+fn a_correction_with_chosen_data_keeps_what_the_app_cannot_read() {
+    let (_folder, record) = demo();
+    let workout = records(&record, "workout_session").remove(0);
+    let id = workout["record_id"].as_str().unwrap().to_string();
+    let mut data = workout["data"].clone();
+    data["description"] = json!("SECRET easy loop past my house");
+    let output = Command::new(env!("CARGO_BIN_EXE_ath"))
+        .args(["correct", &id, "--revision", "1", "--yes", "--data", &data.to_string(), "--file"])
+        .arg(&record)
+        .current_dir(record.parent().unwrap())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let access = json!({ "level": "choose", "categories": ["completed_workouts"], "changes": true });
+    let mut app = App::start_with(&record, json!({}), Some(access));
+    let shown = app.call("records_show", json!({ "record_id": id }));
+    let mut sent = shown["structuredContent"]["record"]["data"].clone();
+    assert!(sent.get("description").is_none(), "the app cannot read the description: {sent}");
+    sent["activity_type"] = json!("Rowing");
+    let preview = app.request(
+        "tools/call",
+        json!({ "name": "preview", "arguments": { "tool": "correct", "inputs": { "record_id": id, "revision": 2, "data": sent.clone() } } }),
+    )["result"]
+        .clone();
+    assert_eq!(preview["isError"], false, "{preview}");
+    assert_eq!(preview["structuredContent"]["after"]["activity_type"], "Rowing");
+    assert!(!preview.to_string().contains("SECRET"), "the preview hides the description: {preview}");
+    let saved = app.call("correct", json!({ "record_id": id, "revision": 2, "data": sent }));
+    assert_eq!(saved["isError"], false, "{saved}");
+    let stored = records(&record, "workout_session").remove(0);
+    assert_eq!(stored["data"]["activity_type"], "Rowing");
+    assert_eq!(stored["data"]["description"], "SECRET easy loop past my house", "the hidden text stays");
+    // The saved result the app gets is filtered too.
+    assert!(!saved.to_string().contains("SECRET"), "{saved}");
+}
+
+#[test]
+fn ath_mcp_access_changes_what_an_app_may_see() {
+    let (_folder, record) = demo();
+    let home = tempfile::tempdir().unwrap();
+    let run = |words: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_ath"))
+            .args(words)
+            .env("HOME", home.path())
+            .env("APPDATA", home.path())
+            .env_remove("XDG_CONFIG_HOME")
+            .current_dir(record.parent().unwrap())
+            .output()
+            .unwrap()
+    };
+    let none = run(&["mcp", "access", "--json"]);
+    assert!(!none.status.success());
+    assert!(String::from_utf8_lossy(&none.stderr).contains("run ath mcp install first"));
+    let mut env = std::collections::BTreeMap::new();
+    env.insert("HOME".to_string(), home.path().display().to_string());
+    env.insert("APPDATA".to_string(), home.path().display().to_string());
+    let folder = athleticstandard::mcp::settings::folder(&env).unwrap();
+    std::fs::create_dir_all(&folder).unwrap();
+    let settings = json!({ "apps": { "codex": { "record": record, "access": { "level": "full" } }, "claude-code": { "record": record, "access": { "level": "full" } } } });
+    std::fs::write(folder.join("mcp.json"), settings.to_string()).unwrap();
+
+    let one = run(&["mcp", "access", "codex", "--access", "choose", "--share", "daily_sleep", "--json"]);
+    assert!(one.status.success(), "{}", String::from_utf8_lossy(&one.stderr));
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(folder.join("mcp.json")).unwrap()).unwrap();
+    assert_eq!(
+        saved["apps"]["codex"]["access"],
+        json!({ "level": "choose", "categories": ["daily_sleep"], "changes": false })
+    );
+    assert_eq!(saved["apps"]["claude-code"]["access"]["level"], "full", "only codex changed");
+    let every = run(&["mcp", "access", "--access", "read-only"]);
+    assert!(every.status.success());
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(folder.join("mcp.json")).unwrap()).unwrap();
+    assert_eq!(saved["apps"]["codex"]["access"]["level"], "read-only");
+    assert_eq!(saved["apps"]["claude-code"]["access"]["level"], "read-only");
+    let private = run(&["mcp", "access", "--access", "choose", "--share", "medications"]);
+    assert!(!private.status.success());
+    assert!(String::from_utf8_lossy(&private.stderr).contains("never shared with an app"));
+    let unknown = run(&["mcp", "access", "cursor", "--access", "full"]);
+    assert!(String::from_utf8_lossy(&unknown.stderr).contains("cursor is not set up"));
 }

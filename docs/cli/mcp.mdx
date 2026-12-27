@@ -1,7 +1,7 @@
 ---
 title: "ath mcp"
 description: "Use your record from an AI app, such as Claude Code, Codex, Claude, or ChatGPT, through MCP, the Model Context Protocol AI apps use to call other programs."
-keywords: ["ath mcp", "ath mcp serve"]
+keywords: ["ath mcp", "ath mcp access", "ath mcp serve"]
 ---
 
 {/* Generated from `src/cli/spec.rs` and `src/cli/examples/mcp.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/mcp.mdx`. */}
@@ -22,6 +22,7 @@ ath mcp [options] [command]
 
 | Subcommand | What it does |
 | --- | --- |
+| [`ath mcp access`](#ath-mcp-access) | Show or change what your AI apps may see and do: full access, read only, or only the kinds of data you choose. |
 | [`ath mcp serve`](#ath-mcp-serve) | Run the connector for one AI app; the app starts it and talks to it, so you do not run it yourself. |
 
 ## Examples
@@ -35,6 +36,32 @@ ath mcp install
 ## Details
 
 The connector lets an AI app use every ath command from a chat, and gives the app each command's real result. An app you set up starts ath mcp serve itself. Nothing leaves your computer except what the app sends to its own AI model.
+
+## ath mcp access
+
+Show or change what your AI apps may see and do: full access, read only, or only the kinds of data you choose.
+
+### Usage
+
+```bash
+ath mcp access [options] [app]
+```
+
+### Arguments
+
+| Argument | What it is |
+| --- | --- |
+| `app` | Change one app, such as codex; without it, every app you set up. Optional. |
+
+### Options
+
+| Option | What it does |
+| --- | --- |
+| `--access <level>` | Full, read-only, or choose; without it, you are asked at a terminal. |
+| `--share <category>` | A kind of data the apps may read, such as completed_workouts, with --access choose. Can be given more than once. |
+| `--changes` | With --access choose, let the apps also add and change records of those kinds. |
+| `--json` | Print every app's settings as JSON, for an agent or a script. |
+| `-h, --help` | Show this help in the terminal. |
 
 ## ath mcp serve
 

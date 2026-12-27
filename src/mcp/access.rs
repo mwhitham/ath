@@ -1,0 +1,326 @@
+//! What an AI app may see and do, by the access the athlete chose (spec section
+//! 13, D378).
+//!
+//! Full access and read only see the whole record, as the terminal does. Chosen
+//! data uses the same core filter the host uses for coaches and apps (D340):
+//! every record a result holds is filtered, a calculation runs only when every
+//! record it read is shared, and a change keeps the parts the app cannot read
+//! (D374).
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use crate::access::{self, AccessDescription, AccessOperation, Filter, RecordLookup};
+use crate::json::{Map, Value};
+use crate::model::RecordType;
+use crate::store::{OpenOptions, Store};
+
+use super::catalog::{Kind, ToolSpec};
+use super::settings::Access;
+
+/// True when the access lists this tool (spec section 13.1).
+pub fn allows(access: &Access, tool: &ToolSpec) -> bool {
+    match access {
+        Access::Full => true,
+        Access::ReadOnly => tool.kind == Kind::Read,
+        Access::Choose { changes, .. } => {
+            !tool.owner && (tool.kind == Kind::Read || (*changes && tool.kind == Kind::Save))
+        }
+    }
+}
+
+/// True when the access lists the preview tool: it can save something.
+pub fn allows_preview(access: &Access) -> bool {
+    match access {
+        Access::Full => true,
+        Access::ReadOnly => false,
+        Access::Choose { changes, .. } => *changes,
+    }
+}
+
+/// The refusal for a tool the access does not list.
+pub fn not_allowed(tool: &str, app: Option<&str>) -> String {
+    let change = match app {
+        Some(app) => format!("ath mcp access {app}"),
+        None => "ath mcp access".to_string(),
+    };
+    format!("This app's access does not include {tool}. The athlete can change what it may do with `{change}`.")
+}
+
+/// Current records read by ID from the record, for the filter's links and
+/// inputs.
+struct StoreLookup<'a>(&'a Store);
+
+impl RecordLookup for StoreLookup<'_> {
+    fn current(&self, record_id: &str) -> Option<Value> {
+        self.0.get_record(record_id).ok().flatten().map(|record| record.to_value())
+    }
+}
+
+fn open(record: &Path) -> Result<Store, String> {
+    Store::open(record, OpenOptions { read_only: true, allow_outdated_schema: false })
+        .map_err(|error| error.to_string())
+}
+
+fn now() -> String {
+    crate::model::time::now_utc()
+}
+
+/// Check, and where needed change, a call's inputs before it runs with chosen
+/// data. A change keeps the parts the app cannot read, and a save must stay in
+/// the shared categories.
+pub fn before(access: &Access, tool: &ToolSpec, inputs: &mut Map<String, Value>, record: &Path) -> Result<(), String> {
+    let Some(description) = access.description() else { return Ok(()) };
+    if tool.kind != Kind::Save {
+        return Ok(());
+    }
+    let store = open(record)?;
+    let lookup = StoreLookup(&store);
+    let filter = Filter::new(&description, &now(), &lookup);
+    let at = now();
+    let current = |id: &str| -> Result<(RecordType, Value), String> {
+        let found = store.get_record(id).map_err(|error| error.to_string())?;
+        match found {
+            Some(record) if !record.is_deleted && filter.sees(id) => Ok((record.record_type(), record.data.to_value())),
+            _ => Err(format!("record not found: {id}")),
+        }
+    };
+    let text = |name: &str| inputs.get(name).and_then(Value::as_str).map(str::to_string);
+    match tool.path {
+        ["correct"] => {
+            let id = text("record_id").ok_or("record_id is required")?;
+            let (record_type, existing) = current(&id)?;
+            let sent = inputs.get("data").cloned().ok_or("data is required")?;
+            let kept = access::keep_unread_parts(&description, record_type, &sent, &existing, &at, &lookup)?;
+            access::check_write(&description, AccessOperation::Change, record_type, &kept, Some(&existing), &at)?;
+            inputs.insert("data".into(), kept);
+        }
+        ["delete"] => {
+            let id = text("record_id").ok_or("record_id is required")?;
+            let (record_type, existing) = current(&id)?;
+            access::check_write(&description, AccessOperation::Delete, record_type, &existing, Some(&existing), &at)?;
+        }
+        ["link"] => {
+            let result = text("result_id").ok_or("result_id is required")?;
+            let session = text("session_id").ok_or("session_id is required")?;
+            let (record_type, existing) = current(&result)?;
+            current(&session)?;
+            access::check_write(&description, AccessOperation::Change, record_type, &existing, Some(&existing), &at)?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Check what a preview of `log` would add: every planned record must be in a
+/// shared category the app may add to.
+pub fn check_planned(access: &Access, preview: &Value) -> Result<(), String> {
+    let Some(description) = access.description() else { return Ok(()) };
+    let at = now();
+    for planned in preview.get("records").and_then(Value::as_array).into_iter().flatten() {
+        let Some(record_type) = planned.get("record_type").and_then(Value::as_str).and_then(RecordType::parse) else {
+            continue;
+        };
+        let data = planned.get("data").cloned().unwrap_or(Value::Null);
+        access::check_write(&description, AccessOperation::Add, record_type, &data, None, &at)?;
+    }
+    Ok(())
+}
+
+/// Filter what a call returned for chosen data. Full access and read only get
+/// the result as it is.
+pub fn after(
+    access: &Access,
+    tool: &ToolSpec,
+    inputs: &Map<String, Value>,
+    result: Value,
+    record: &Path,
+) -> Result<Value, String> {
+    let Some(description) = access.description() else { return Ok(result) };
+    let store = open(record)?;
+    let lookup = StoreLookup(&store);
+    let at = now();
+    let filter = Filter::new(&description, &at, &lookup);
+    match tool.path {
+        ["stats"] => return visible_counts(&store, &filter, &description),
+        ["series"] | ["recordings"] | ["calculate"] => {
+            // A total, a series, or a calculation is shared only when every
+            // record it read is: a hidden reading could change a mean or a count.
+            let mut read = Vec::new();
+            references(&result, &mut read);
+            if let Some(hidden) = read.iter().find(|id| !filter.sees(id)) {
+                let _ = hidden;
+                return Err(format!(
+                    "{} reads data this app may not see, so its result is not shared. The athlete can share more with `ath mcp access`.",
+                    tool.name()
+                ));
+            }
+            if read.is_empty() && tool.path == ["series"] {
+                let quantity = inputs.get("quantity").and_then(Value::as_str).unwrap_or_default();
+                let shared = crate::model::SeriesQuantity::parse(quantity)
+                    .is_some_and(|quantity| filter.reads(access::series_quantity_class(quantity), None));
+                if !shared {
+                    return Err(format!("the {quantity} series is not shared with this app"));
+                }
+            }
+        }
+        _ => {}
+    }
+    let mut result = result;
+    keep_shown(&filter, &mut result);
+    shown_sides(&filter, &mut result);
+    if tool.path == ["records", "show"] && result.get("record").is_none_or(Value::is_null) {
+        let id = inputs.get("record_id").and_then(Value::as_str).unwrap_or_default();
+        return Err(format!("record not found: {id}"));
+    }
+    if let Some(object) = result.as_object_mut() {
+        object.remove("file");
+    }
+    Ok(result)
+}
+
+/// Replace every record a result holds with what the filter shows: a record in
+/// a list is left out, and a record in a field becomes null. A record is an
+/// object with `record_id`, `record_type`, and `data`.
+fn keep_shown(filter: &Filter<'_>, value: &mut Value) {
+    match value {
+        Value::Array(items) => {
+            items.retain_mut(|item| {
+                if is_record(item) {
+                    match filter.record(item) {
+                        Some(shown) => {
+                            *item = shown;
+                            true
+                        }
+                        None => false,
+                    }
+                } else if let Some(id) = item.get("record_id").and_then(Value::as_str).filter(|_| item.is_object()) {
+                    // A summary of a record, such as a recording in a list.
+                    let seen = filter.sees(id);
+                    if seen {
+                        keep_shown(filter, item);
+                    }
+                    seen
+                } else {
+                    keep_shown(filter, item);
+                    true
+                }
+            });
+        }
+        Value::Object(map) => {
+            for (_, item) in map.iter_mut() {
+                if is_record(item) {
+                    *item = filter.record(item).unwrap_or(Value::Null);
+                } else {
+                    keep_shown(filter, item);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// A `correct` preview shows the record's data before and after the change, as
+/// bare data. Each side is filtered as the record it belongs to.
+fn shown_sides(filter: &Filter<'_>, value: &mut Value) {
+    let Some(map) = value.as_object_mut() else { return };
+    let (Some(Value::String(record_id)), Some(Value::String(record_type))) =
+        (map.get("record_id").cloned(), map.get("record_type").cloned())
+    else {
+        return;
+    };
+    for side in ["before", "after"] {
+        if let Some(data) = map.get(side).cloned() {
+            let record = serde_json::json!({ "record_id": record_id, "record_type": record_type, "data": data });
+            let shown = filter.record(&record).and_then(|record| record.get("data").cloned()).unwrap_or(Value::Null);
+            map.insert(side.to_string(), shown);
+        }
+    }
+}
+
+fn is_record(value: &Value) -> bool {
+    value.get("record_id").is_some_and(Value::is_string)
+        && value.get("record_type").is_some_and(Value::is_string)
+        && value.get("data").is_some()
+}
+
+/// Every record a result says it read: each `{record_id, revision}` reference,
+/// and each `record_id` in an input list.
+fn references(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::Object(map) => {
+            if let (Some(Value::String(id)), Some(Value::Number(_))) = (map.get("record_id"), map.get("revision")) {
+                if !out.contains(id) {
+                    out.push(id.clone());
+                }
+            }
+            for item in map.values() {
+                references(item, out);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                references(item, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Counts of the current records the app may see, by type.
+fn visible_counts(store: &Store, filter: &Filter<'_>, description: &AccessDescription) -> Result<Value, String> {
+    let mut by_type: BTreeMap<String, u64> = BTreeMap::new();
+    let mut total = 0u64;
+    store
+        .each_current_record(None, false, |record| {
+            if filter.record(&record.to_value()).is_some() {
+                *by_type.entry(record.record_type().as_str().to_string()).or_default() += 1;
+                total += 1;
+            }
+            Ok(())
+        })
+        .map_err(|error| error.to_string())?;
+    let categories: Vec<Value> = description
+        .permissions
+        .iter()
+        .map(|permission| Value::String(permission.category.as_str().to_string()))
+        .collect();
+    Ok(serde_json::json!({
+        "current_records": { "total": total, "by_type": by_type },
+        "shared_categories": categories,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::catalog::find;
+    use super::*;
+
+    #[test]
+    fn each_level_lists_its_tools() {
+        let chosen = Access::Choose { categories: vec!["completed_workouts".into()], changes: false };
+        let with_changes = Access::Choose { categories: vec!["completed_workouts".into()], changes: true };
+        for (name, full, read_only, chosen_only, changes) in [
+            ("records_list", true, true, true, true),
+            ("log", true, false, false, true),
+            ("erase", true, false, false, false),
+            ("connect_status", true, true, false, false),
+            ("key_set", true, false, false, false),
+        ] {
+            let tool = find(name).unwrap();
+            assert_eq!(allows(&Access::Full, tool), full, "{name} full");
+            assert_eq!(allows(&Access::ReadOnly, tool), read_only, "{name} read only");
+            assert_eq!(allows(&chosen, tool), chosen_only, "{name} chosen");
+            assert_eq!(allows(&with_changes, tool), changes, "{name} with changes");
+        }
+        assert!(!allows_preview(&Access::ReadOnly) && !allows_preview(&chosen) && allows_preview(&with_changes));
+    }
+
+    #[test]
+    fn references_find_every_record_a_result_read() {
+        let value = serde_json::json!({ "inputs": [{ "record_id": "a", "revision": 1 }, { "record_id": "b", "revision": 2 }], "nested": { "evidence": { "record_id": "a", "revision": 1 } } });
+        let mut read = Vec::new();
+        references(&value, &mut read);
+        assert_eq!(read, ["a", "b"]);
+    }
+}

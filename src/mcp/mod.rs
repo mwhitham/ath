@@ -5,10 +5,13 @@
 //! - [`run`] runs a tool's command in this process and keeps what it printed.
 //! - [`server`] is the MCP server `ath mcp serve` runs.
 
+pub mod access;
 pub mod catalog;
+pub mod commands;
 pub mod confirm;
 pub mod run;
 pub mod server;
+pub mod settings;
 
 use std::ffi::OsString;
 
@@ -37,13 +40,13 @@ pub fn serve_main(words: &[OsString]) -> i32 {
             return 1;
         }
     };
-    let file = args.value("file").filter(|file| !file.is_empty());
-    let record = crate::cli::runtime::resolve_path(&cwd, file.unwrap_or(crate::cli::runtime::DEFAULT_FILENAME));
+    let file =
+        args.value("file").filter(|file| !file.is_empty()).map(|file| crate::cli::runtime::resolve_path(&cwd, file));
     let app = args.value("app").filter(|app| !app.is_empty()).map(str::to_string);
     let env = std::env::vars_os()
         .map(|(key, value)| (key.to_string_lossy().into_owned(), value.to_string_lossy().into_owned()))
         .collect();
-    match server::serve(record, app, env) {
+    match server::serve(file, cwd, app, env) {
         Ok(()) => 0,
         Err(error) => {
             eprintln!("ath: {error}");

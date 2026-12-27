@@ -80,6 +80,7 @@ pub fn handler(path: &[&str]) -> Handler {
         ["backtest"] => model::backtest,
         ["share"] => model::share,
         ["grade"] => write::grade,
+        ["mcp", "access"] => crate::mcp::commands::access,
         ["mcp", "serve"] => mcp_serve,
         _ => not_connected,
     }
@@ -141,6 +142,7 @@ pub const CONNECTED: &[&[&str]] = &[
     &["backtest"],
     &["share"],
     &["grade"],
+    &["mcp", "access"],
     &["mcp", "serve"],
 ];
 

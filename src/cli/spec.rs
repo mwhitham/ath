@@ -318,9 +318,31 @@ pub const MCP: CommandSpec = CommandSpec {
     group: Some(GROUP_SET_UP),
     arguments: &[],
     options: &[],
-    subcommands: &[MCP_SERVE],
+    subcommands: &[MCP_ACCESS, MCP_SERVE],
     action: false,
     examples: Some(include_str!("examples/mcp.txt")),
+};
+
+pub const MCP_ACCESS: CommandSpec = CommandSpec {
+    name: "access",
+    description:
+        "show or change what your AI apps may see and do: full access, read only, or only the kinds of data you choose",
+    group: None,
+    arguments: &[optional("app", "change one app, such as codex; without it, every app you set up")],
+    options: &[
+        value("access", "--access <level>", "full, read-only, or choose; without it, you are asked at a terminal"),
+        value(
+            "share",
+            "--share <category>",
+            "a kind of data the apps may read, such as completed_workouts, with --access choose",
+        )
+        .repeatable(),
+        flag("changes", "--changes", "with --access choose, let the apps also add and change records of those kinds"),
+        flag("json", "--json", "print every app's settings as JSON, for an agent or a script"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
 };
 
 pub const MCP_SERVE: CommandSpec = CommandSpec {

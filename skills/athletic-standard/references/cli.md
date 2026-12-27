@@ -20,6 +20,7 @@ is offered, it shows the write and writes nothing.
 - [ath key clear](#ath-key-clear) — delete a saved AI gateway key from your computer's password store
 - [ath models](#ath-models) — list the AI models your gateway offers that can reason through a prediction, or save the one ath predict uses
 - [ath mcp](#ath-mcp) — use your record from an AI app, such as Claude Code, Codex, Claude, or ChatGPT, through MCP, the Model Context Protocol AI apps use to call other programs
+- [ath mcp access](#ath-mcp-access) — show or change what your AI apps may see and do: full access, read only, or only the kinds of data you choose
 - [ath mcp serve](#ath-mcp-serve) — run the connector for one AI app; the app starts it and talks to it, so you do not run it yourself
 - [ath import](#ath-import) — add data from an Apple Health, WHOOP, Oura, Garmin, or Strava export, or restore a package from ath export; shows a preview, then writes with --yes
 - [ath connect](#ath-connect) — connect to a provider, such as Polar or WHOOP, with your own developer app or key, so ath pull can read your data; or list the providers
@@ -374,12 +375,15 @@ use your record from an AI app, such as Claude Code, Codex, Claude, or ChatGPT,
 through MCP, the Model Context Protocol AI apps use to call other programs
 
 Options:
-  -h, --help       show this help
+  -h, --help              show this help
 
 Commands:
-  serve [options]  run the connector for one AI app; the app starts it and talks
-                   to it, so you do not run it yourself
-  help [command]   show the help for a command
+  access [options] [app]  show or change what your AI apps may see and do: full
+                          access, read only, or only the kinds of data you
+                          choose
+  serve [options]         run the connector for one AI app; the app starts it
+                          and talks to it, so you do not run it yourself
+  help [command]          show the help for a command
 
 Examples:
 
@@ -389,6 +393,30 @@ Examples:
 The connector lets an AI app use every ath command from a chat, and gives the
 app each command's real result. An app you set up starts ath mcp serve itself.
 Nothing leaves your computer except what the app sends to its own AI model.
+```
+
+## ath mcp access
+
+```
+Usage: ath mcp access [options] [app]
+
+show or change what your AI apps may see and do: full access, read only, or only
+the kinds of data you choose
+
+Arguments:
+  app                 change one app, such as codex; without it, every app you
+                      set up
+
+Options:
+  --access <level>    full, read-only, or choose; without it, you are asked at a
+                      terminal
+  --share <category>  a kind of data the apps may read, such as
+                      completed_workouts, with --access choose (default: [])
+  --changes           with --access choose, let the apps also add and change
+                      records of those kinds
+  --json              print every app's settings as JSON, for an agent or a
+                      script
+  -h, --help          show this help
 ```
 
 ## ath mcp serve

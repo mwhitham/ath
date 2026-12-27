@@ -24,7 +24,7 @@ The steps follow spec section 19.
 | 1 | The tool table and the generated tool list | done |
 | 2 | `ath mcp serve`: reads, results, errors, protocol | done |
 | 3 | Saving: result slot, `preview`, typed confirmation | done |
-| 4 | Access levels and the settings file | not started |
+| 4 | Access levels and the settings file | done |
 | 5 | Secret and sign-in pages, files and photos | not started |
 | 6 | `ath mcp install`, `status`, `access`, `remove`, browser menu, updates | not started |
 | 7 | Hosted connector: sign-in, approval, pages, host copy | not started |
@@ -57,6 +57,23 @@ The steps follow spec section 19.
   -- -D warnings` clean; `cargo test`: 1,160 passed, 0 failed, 18 ignored.
 - `link` and `delete` take no `--agent` option, so the records they change name the
   athlete, as on the terminal.
+
+## Part B, step 4
+
+- `src/mcp/settings.rs` keeps each app's record and access in `mcp.json` in the
+  settings folder, written in one step and readable only by its owner.
+- `src/mcp/access.rs` lists each level's tools. With chosen data it filters every
+  record in a result with the core filter, counts only visible records for `stats`,
+  refuses a series, recording, or calculation that read a hidden record, checks what
+  `log` would add, and puts back the hidden parts of a `correct` (D374). The summary
+  line shows a `--data` value as `<data>`, so a change never echoes hidden parts.
+- `ath mcp access` shows or changes the access, and refuses a category that is never
+  shared with an app.
+- New tests in `tests/mcp_serve.rs`: read only, chosen data (a hidden record looks
+  like a missing one, counts, and a refused series), a correction and its preview
+  that keep a hidden description, and `ath mcp access`.
+- Checks on macOS at this step: `cargo fmt --check` and `cargo clippy --all-targets
+  -- -D warnings` clean; `cargo test`: 1,168 passed, 0 failed, 18 ignored.
 
 # Part A notes
 

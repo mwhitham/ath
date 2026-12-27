@@ -1,7 +1,7 @@
 //! The MCP server `ath mcp serve` runs (spec sections 12.3 and 12.10).
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use rmcp::model::{
@@ -13,9 +13,11 @@ use rmcp::{ErrorData, RoleServer, ServerHandler};
 
 use crate::json::{Map, Value};
 
+use super::access;
 use super::catalog::{self, Kind, ToolSpec, Typed, TOOLS};
 use super::confirm::{self, Answer};
 use super::run::{self, Call, Mode, Ran};
+use super::settings::{self, Access};
 
 /// What the server tells an AI app about itself.
 pub const INSTRUCTIONS: &str = "Athletic Standard keeps one athlete's training and recovery record. \
@@ -32,6 +34,8 @@ pub struct Connector {
     record: PathBuf,
     app: Option<String>,
     env: BTreeMap<String, String>,
+    /// What the athlete let this app see and do (spec section 13).
+    access: Access,
     tools: Arc<Vec<Tool>>,
     /// Seals a confirmation form's request between the two calls (spec
     /// section 12.5).
@@ -39,31 +43,76 @@ pub struct Connector {
 }
 
 impl Connector {
-    pub fn new(record: PathBuf, app: Option<String>, env: BTreeMap<String, String>) -> Connector {
-        Connector { record, app, env, tools: Arc::new(tool_list(false)), codec: Arc::new(confirm::new_codec()) }
+    /// The connector for `app` on `record`, with the access its settings give.
+    /// An app with no settings was set up by hand, and has full access, as the
+    /// terminal does.
+    pub fn new(record: PathBuf, app: Option<String>, env: BTreeMap<String, String>, access: Access) -> Connector {
+        let tools = tool_list(false, &access);
+        Connector { record, app, env, access, tools: Arc::new(tools), codec: Arc::new(confirm::new_codec()) }
     }
 
-    /// Run one call's command on a blocking thread.
-    async fn run(&self, call: Owned) -> Result<Ran, ErrorData> {
+    /// Run one call on a blocking thread.
+    async fn execute(&self, call: Owned) -> Result<Executed, String> {
         let record = self.record.clone();
         let env = self.env.clone();
-        tokio::task::spawn_blocking(move || {
-            let mut services = run::services();
-            services.agent_version = call.agent_version.clone();
-            let borrowed = Call {
-                tool: call.tool,
-                inputs: &call.inputs,
-                record: &record,
-                mode: call.mode,
-                hosted: false,
-                confirmation: call.confirmation.clone(),
-                agent: call.agent.clone(),
-            };
-            run::run(&borrowed, &env, &[], services)
-        })
-        .await
-        .map_err(|error| ErrorData::internal_error(error.to_string(), None))?
-        .map_err(|message| ErrorData::invalid_params(message, None))
+        let access = self.access.clone();
+        tokio::task::spawn_blocking(move || execute(&call, &record, &env, &access))
+            .await
+            .map_err(|error| error.to_string())?
+    }
+}
+
+/// What one call produced: the command's output, and the result as the app
+/// may see it.
+pub struct Executed {
+    pub ran: Ran,
+    pub value: Option<Value>,
+}
+
+/// Run one call: check it against the access, run the command, and filter what
+/// it returned.
+fn execute(call: &Owned, record: &Path, env: &BTreeMap<String, String>, access: &Access) -> Result<Executed, String> {
+    let mut inputs = call.inputs.clone();
+    access::before(access, call.tool, &mut inputs, record)?;
+    let services = || {
+        let mut services = run::services();
+        services.agent_version = call.agent_version.clone();
+        services
+    };
+    let run_in = |mode: Mode, inputs: &Map<String, Value>| {
+        let borrowed = Call {
+            tool: call.tool,
+            inputs,
+            record,
+            mode,
+            hosted: false,
+            confirmation: call.confirmation.clone(),
+            agent: call.agent.clone(),
+        };
+        run::run(&borrowed, env, &[], services())
+    };
+    // With chosen data, `log` checks what it would add before it saves.
+    if call.tool.path == ["log"] && access.description().is_some() && call.mode != Mode::Run {
+        let preview = run_in(Mode::Preview, &inputs)?;
+        if preview.status == 0 {
+            if let Some(planned) = parse(&preview.stdout) {
+                access::check_planned(access, &planned)?;
+            }
+        }
+    }
+    let ran = run_in(call.mode, &inputs)?;
+    let value = match value_of(call.mode, &ran) {
+        Some(value) if ran.status == 0 => Some(access::after(access, call.tool, &inputs, value, record)?),
+        other => other,
+    };
+    Ok(Executed { ran, value })
+}
+
+/// The result a command printed or reported.
+fn value_of(mode: Mode, ran: &Ran) -> Option<Value> {
+    match (mode, &ran.outcome) {
+        (Mode::Save, Some(outcome)) => Some(outcome.clone()),
+        _ => parse(&ran.stdout),
     }
 }
 
@@ -94,10 +143,14 @@ fn needs_typed(tool: &ToolSpec, inputs: &Map<String, Value>) -> bool {
     }
 }
 
-/// The tools an AI app sees, in a fixed order: the commands, then `preview`.
-pub fn tool_list(hosted: bool) -> Vec<Tool> {
-    let mut tools: Vec<Tool> = TOOLS.iter().map(|tool| definition(tool, hosted)).collect();
-    tools.push(preview_definition());
+/// The tools an AI app with this access sees, in a fixed order: the commands,
+/// then `preview`.
+pub fn tool_list(hosted: bool, access: &Access) -> Vec<Tool> {
+    let mut tools: Vec<Tool> =
+        TOOLS.iter().filter(|tool| access::allows(access, tool)).map(|tool| definition(tool, hosted)).collect();
+    if access::allows_preview(access) {
+        tools.push(preview_definition(access));
+    }
     tools
 }
 
@@ -126,9 +179,12 @@ fn definition(tool: &ToolSpec, hosted: bool) -> Tool {
     definition
 }
 
-fn preview_definition() -> Tool {
-    let saving: Vec<Value> =
-        TOOLS.iter().filter(|tool| tool.kind == Kind::Save).map(|tool| Value::String(tool.name())).collect();
+fn preview_definition(access: &Access) -> Tool {
+    let saving: Vec<Value> = TOOLS
+        .iter()
+        .filter(|tool| tool.kind == Kind::Save && access::allows(access, tool))
+        .map(|tool| Value::String(tool.name()))
+        .collect();
     let schema = serde_json::json!({
         "type": "object",
         "properties": {
@@ -187,22 +243,25 @@ impl ServerHandler for Connector {
             let mode = if tool.kind == Kind::Save { Mode::Save } else { Mode::Run };
             (tool, inputs, mode)
         };
+        let listed = if mode == Mode::Preview { access::allows_preview(&self.access) } else { true };
+        if !listed || !access::allows(&self.access, tool) {
+            let message = access::not_allowed(&tool.name(), self.app.as_deref());
+            return Ok(CallToolResult::error(vec![ContentBlock::text(message)]).into());
+        }
         let client = context.client_info();
         let agent = self.app.clone().or_else(|| client.as_ref().map(|client| client.name.clone()));
         let agent_version = client.map(|client| client.version).filter(|version| is_version(version));
         let mut call = Owned { tool, inputs, mode, confirmation: None, agent, agent_version };
         if mode == Mode::Save && needs_typed(tool, &call.inputs) {
-            let preview = match self.run(Owned { mode: Mode::Preview, ..call.clone() }).await {
-                Ok(ran) => ran,
-                Err(error) => {
-                    return Ok(CallToolResult::error(vec![ContentBlock::text(error.message.to_string())]).into())
-                }
+            let preview = match self.execute(Owned { mode: Mode::Preview, ..call.clone() }).await {
+                Ok(executed) => executed,
+                Err(message) => return Ok(CallToolResult::error(vec![ContentBlock::text(message)]).into()),
             };
-            if preview.status != 0 {
-                return Ok(result(tool, Mode::Preview, &preview).into());
+            if preview.ran.status != 0 {
+                return Ok(result(Mode::Preview, &preview).into());
             }
-            let terminal = preview.shown.replace(" --json", "");
-            let Some(expected) = parse(&preview.stdout).and_then(|value| confirm::expected_id(tool, &value)) else {
+            let terminal = preview.ran.shown.replace(" --json", "");
+            let Some(expected) = preview.value.as_ref().and_then(|value| confirm::expected_id(tool, value)) else {
                 return Ok(CallToolResult::error(vec![ContentBlock::text(
                     "The preview named no ID to confirm, so nothing was changed.",
                 )])
@@ -236,9 +295,9 @@ impl ServerHandler for Connector {
                 Answer::Ask(input_required) => return Ok(CallToolResponse::InputRequired(input_required)),
             }
         }
-        Ok(match self.run(call).await {
-            Ok(ran) => result(tool, mode, &ran),
-            Err(error) => CallToolResult::error(vec![ContentBlock::text(error.message.to_string())]),
+        Ok(match self.execute(call).await {
+            Ok(executed) => result(mode, &executed),
+            Err(message) => CallToolResult::error(vec![ContentBlock::text(message)]),
         }
         .into())
     }
@@ -246,12 +305,9 @@ impl ServerHandler for Connector {
 
 /// The tool result for what the command printed and reported: one summary line
 /// and the result as JSON text, and the same result as structured content.
-pub fn result(tool: &ToolSpec, mode: Mode, ran: &Ran) -> CallToolResult {
-    let printed = parse(&ran.stdout);
-    let value = match (mode, &ran.outcome) {
-        (Mode::Save, Some(outcome)) => Some(outcome.clone()),
-        _ => printed,
-    };
+pub fn result(mode: Mode, executed: &Executed) -> CallToolResult {
+    let ran = &executed.ran;
+    let value = executed.value.clone();
     let failed = ran.status != 0;
     let message = ran.stderr.lines().filter(|line| !line.trim().is_empty()).collect::<Vec<_>>().join("\n");
     let summary = match (failed, mode) {
@@ -268,7 +324,7 @@ pub fn result(tool: &ToolSpec, mode: Mode, ran: &Ran) -> CallToolResult {
             wrapped.insert("result".into(), other);
             Some(Value::Object(wrapped))
         }
-        None if !ran.stdout.trim().is_empty() => {
+        None if !ran.stdout.trim().is_empty() && executed.value.is_none() && !failed => {
             let mut wrapped = Map::new();
             wrapped.insert("output".into(), Value::String(ran.stdout.trim_end().to_string()));
             Some(Value::Object(wrapped))
@@ -278,7 +334,6 @@ pub fn result(tool: &ToolSpec, mode: Mode, ran: &Ran) -> CallToolResult {
     if let Some(structured) = &structured {
         content.push(ContentBlock::text(crate::json::to_pretty(structured)));
     }
-    let _ = tool;
     let mut result = if failed { CallToolResult::error(content) } else { CallToolResult::success(content) };
     result.structured_content = structured;
     result
@@ -295,12 +350,25 @@ fn parse(stdout: &str) -> Option<Value> {
 
 /// Run the connector on this process's standard input and output until the AI
 /// app closes them.
-pub fn serve(record: PathBuf, app: Option<String>, env: BTreeMap<String, String>) -> Result<(), String> {
+/// The record is `file` when given, else the one the app's settings name, else
+/// `athlete.ath.sqlite` in `cwd`.
+pub fn serve(
+    file: Option<PathBuf>,
+    cwd: PathBuf,
+    app: Option<String>,
+    env: BTreeMap<String, String>,
+) -> Result<(), String> {
     use rmcp::ServiceExt;
     let runtime =
         tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|error| error.to_string())?;
+    let settings = settings::load(&env)?;
+    let found = app.as_deref().and_then(|app| settings.apps.get(app)).cloned();
+    let access = found.as_ref().map_or(Access::Full, |found| found.access.clone());
+    let record = file
+        .or_else(|| found.map(|found| found.record))
+        .unwrap_or_else(|| cwd.join(crate::cli::runtime::DEFAULT_FILENAME));
     runtime.block_on(async move {
-        let connector = Connector::new(record, app, env);
+        let connector = Connector::new(record, app, env, access);
         let service = connector.serve(rmcp::transport::stdio()).await.map_err(|error| error.to_string())?;
         service.waiting().await.map_err(|error| error.to_string())?;
         Ok(())
