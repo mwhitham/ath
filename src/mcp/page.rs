@@ -156,8 +156,11 @@ impl Page {
                 None
             }
             "POST" => {
+                // A browser may send `Origin: null` for a form on this page; the
+                // random form value and `Sec-Fetch-Site` still guard the form,
+                // and a form from another site names that site.
                 let origin = format!("http://{host}");
-                let same_origin = request.header("origin").is_none_or(|value| value == origin)
+                let same_origin = request.header("origin").is_none_or(|value| value == origin || value == "null")
                     && request.header("sec-fetch-site").is_none_or(|value| value == "same-origin");
                 let form = Form::parse(&String::from_utf8_lossy(&request.body));
                 if !same_origin || form.get("nonce") != Some(self.nonce.as_str()) {
@@ -257,7 +260,7 @@ fn reply(mut stream: &TcpStream, status: &str, body: &str) {
     let _ = write!(
         stream,
         "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\
-         Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\n\
+         Cache-Control: no-store\r\nReferrer-Policy: same-origin\r\nX-Frame-Options: DENY\r\n\
          Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'\r\n\
          Connection: close\r\n\r\n{body}",
         body.len()
@@ -447,6 +450,55 @@ mod slow {
             )
             .unwrap();
         client.join().unwrap();
+        assert_eq!(value, "yes");
+    }
+}
+
+#[cfg(test)]
+mod browsers {
+    use super::*;
+
+    /// Send a form the way a browser does: with `Origin: null` or the page's own
+    /// origin, and `Sec-Fetch-Site`.
+    fn post(address: &str, origin: &str, site: &str, body: &str) -> String {
+        let rest = address.trim_start_matches("http://");
+        let (host, path) = rest.split_once('/').unwrap();
+        let mut stream = TcpStream::connect(host).unwrap();
+        let origin = origin.replace("<page>", &format!("http://{host}"));
+        write!(
+            stream,
+            "POST /{path} HTTP/1.1\r\nHost: {host}\r\nOrigin: {origin}\r\nSec-Fetch-Site: {site}\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+        let mut reply = String::new();
+        stream.read_to_string(&mut reply).unwrap();
+        reply
+    }
+
+    #[test]
+    fn a_form_a_browser_sends_is_taken_and_a_form_from_another_site_is_not() {
+        let page = Page::open().unwrap();
+        let address = page.address();
+        let nonce = page.nonce.clone();
+        let client = std::thread::spawn(move || {
+            let body = format!("nonce={nonce}&answer=yes");
+            let foreign = post(&address, "https://evil.example", "cross-site", &body);
+            assert!(foreign.starts_with("HTTP/1.1 403"), "{foreign}");
+            let framed = post(&address, "null", "cross-site", &body);
+            assert!(framed.starts_with("HTTP/1.1 403"), "a null origin from another site is refused: {framed}");
+            post(&address, "null", "same-origin", &body)
+        });
+        let value = page
+            .serve(
+                Duration::from_secs(60),
+                |_| String::new(),
+                |form| Ok((form.get("answer").unwrap().to_string(), "Done".to_string())),
+            )
+            .unwrap();
+        let reply = client.join().unwrap();
+        assert!(reply.contains("Done"), "{reply}");
+        assert!(reply.contains("Referrer-Policy: same-origin"), "{reply}");
         assert_eq!(value, "yes");
     }
 }
