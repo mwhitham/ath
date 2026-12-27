@@ -11,8 +11,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::access::{self, AccessDescription, AccessOperation, Class, Filter, RecordLookup};
+use crate::calculate::RecordKind;
 use crate::json::{Map, Value};
-use crate::model::{RecordType, RecordingQuantity};
+use crate::model::{PointMeasurementType, RecordType, RecordingQuantity, SeriesQuantity};
 use crate::store::{OpenOptions, Store};
 
 use super::catalog::{Kind, ToolSpec};
@@ -159,7 +160,94 @@ pub fn check_read(access: &Access, tool: &ToolSpec, inputs: &Map<String, Value>)
             ));
         }
     }
+    if let ["calculate"] = tool.path {
+        // A calculation reads every current record of its quantities in the
+        // range, and the receipt lists only the first 1,000. So every class
+        // the quantities can have must be shared before it runs.
+        let kind = match text("record_kind") {
+            None => RecordKind::Measurement,
+            Some(name) => match RecordKind::parse(name) {
+                Some(kind) => kind,
+                None => return Ok(()),
+            },
+        };
+        for quantity in [text("quantity"), text("other_quantity")].into_iter().flatten() {
+            // The command refuses a measurement quantity it does not know.
+            let Some(classes) = calculation_classes(kind, quantity) else { continue };
+            if let Some(class) = classes.into_iter().find(|class| !reads(*class)) {
+                return Err(match class.category() {
+                    Some(category) => {
+                        format!("a calculation over {quantity} reads {category} data, which this app is not given")
+                    }
+                    None => format!(
+                        "a calculation over {quantity} reads data Athletic Standard has not classified, which is never shared"
+                    ),
+                });
+            }
+        }
+    }
     Ok(())
+}
+
+/// Every class the records a range calculation reads for one quantity can
+/// have, or `None` for a measurement quantity the command does not know.
+fn calculation_classes(kind: RecordKind, quantity: &str) -> Option<Vec<Class>> {
+    use crate::access::names;
+    match kind {
+        RecordKind::Measurement => {
+            // Point measurements and samples of the quantity, such as a daily
+            // hrv_sdnn and the beat-to-beat one.
+            let point = PointMeasurementType::parse(quantity).map(access::point_quantity_class);
+            let sample = SeriesQuantity::parse(quantity).map(access::series_quantity_class);
+            let classes: Vec<Class> = [point, sample].into_iter().flatten().collect();
+            (!classes.is_empty()).then_some(classes)
+        }
+        RecordKind::ProviderScore => Some(vec![names::provider_score_class(quantity)]),
+        RecordKind::ProviderSummary => Some(vec![names::provider_summary_class(quantity)]),
+        RecordKind::SessionSummary => {
+            // A summary a sleep or a workout reported: each session, and the
+            // summary of that name on it. A name only one type classifies is
+            // checked on each input after the run (see `session_summaries_shown`).
+            let mut classes = Vec::new();
+            for record_type in SESSION_TYPES {
+                let main = access::record_class(record_type, &Value::Null);
+                let class = access::source_summary_class(record_type, quantity, main);
+                if class != Class::Unclassified {
+                    classes.extend([main, class]);
+                }
+            }
+            Some(if classes.is_empty() { vec![Class::Unclassified] } else { classes })
+        }
+    }
+}
+
+/// The record types whose reported summaries a calculation reads.
+const SESSION_TYPES: [RecordType; 2] = [RecordType::SleepSession, RecordType::WorkoutSession];
+
+/// Whether the app may read the summary a session-summary calculation read
+/// from each of its inputs. An input whose type does not classify the summary
+/// name is hidden. When the receipt lists only some inputs, the rest are
+/// shared only when both session types classify the name.
+fn session_summaries_shown(store: &Store, filter: &Filter<'_>, inputs: &Map<String, Value>, result: &Value) -> bool {
+    if inputs.get("record_kind").and_then(Value::as_str) != Some(RecordKind::SessionSummary.as_str()) {
+        return true;
+    }
+    let quantity = inputs.get("quantity").and_then(Value::as_str).unwrap_or_default();
+    let class_on = |record_type: RecordType, data: &Value| {
+        access::source_summary_class(record_type, quantity, access::record_class(record_type, data))
+    };
+    let truncated = result.pointer("/input/references_truncated").and_then(Value::as_bool).unwrap_or(true);
+    if truncated && SESSION_TYPES.iter().any(|record_type| class_on(*record_type, &Value::Null) == Class::Unclassified)
+    {
+        return false;
+    }
+    let listed = result.pointer("/input/record_references").and_then(Value::as_array).into_iter().flatten();
+    listed.filter_map(|reference| reference.get("record_id").and_then(Value::as_str)).all(|id| {
+        store.get_record(id).ok().flatten().is_some_and(|input| {
+            let data = input.data.to_value();
+            filter.reads(class_on(input.record_type(), &data), None)
+        })
+    })
 }
 
 /// Check, and where needed change, a call's inputs before it runs with chosen
@@ -290,7 +378,8 @@ pub fn after(
             let mut read = Vec::new();
             references(&result, &mut read);
             let hidden = read.iter().any(|id| !filter.sees(id))
-                || (tool.path == ["recordings"] && !recordings_shown(&store, &filter, &result));
+                || (tool.path == ["recordings"] && !recordings_shown(&store, &filter, &result))
+                || (tool.path == ["calculate"] && !session_summaries_shown(&store, &filter, inputs, &result));
             if hidden {
                 return Err(format!(
                     "{} reads data this app may not see, so its result is not shared. The athlete can share more with `ath mcp access`. For a hosted connector, the athlete can withdraw this app on the host's account page, then ask in the chat again and choose new access.",

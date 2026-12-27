@@ -392,3 +392,78 @@ fn recordings_with_chosen_data_need_every_category_their_readings_can_be_in() {
     assert!(!failed(&power), "{power}");
     assert_eq!(power["structuredContent"]["recordings"][0]["workout_session_id"], WORKOUT, "{power}");
 }
+
+/// Step counts every five minutes for three and a half days, more than a
+/// calculation receipt lists, and a heart rate at noon on three of the days.
+fn add_steps_and_heart_rate(record: &Path) {
+    use athleticstandard::model::time::{format_utc_millis, parse_utc_timestamp};
+    use athleticstandard::model::{RecordActor, RecordData, RecordType};
+    use athleticstandard::store::{Changes, NewRecord, OpenOptions, Store};
+    let sample = |quantity: &str, at: String, value: f64, unit: &str| {
+        let data = json!({ "source_id": "01890f3e-e7d3-7cc0-88c8-000000000003", "received_at": "2026-08-09T12:00:00.000Z",
+            "received_at_basis": "import_time", "quantity": quantity, "recorded_at": at,
+            "input_timestamp": { "timestamp_text": at, "utc_offset_text": "Z",
+                "utc_offset_meaning": "documented_recording_offset", "timestamp_basis": "source_instant" },
+            "value": { "standard_value": value, "standard_unit": unit, "input_value": value, "input_unit": unit } });
+        let data = athleticstandard::json::parse(&data.to_string()).unwrap();
+        NewRecord::new(RecordData::decode(RecordType::MeasurementSample, &data).unwrap(), RecordActor::Athlete)
+    };
+    let start = parse_utc_timestamp("2026-08-05T00:00:00.000Z").unwrap();
+    let mut creates: Vec<NewRecord> = (0..1_005)
+        .map(|index| sample("steps", format_utc_millis(start + index * 300_000), (index % 40) as f64, "count"))
+        .collect();
+    for day in 0..3 {
+        let noon = format_utc_millis(start + day * 86_400_000 + 43_200_000);
+        creates.push(sample("heart_rate", noon, 60.0 + day as f64, "bpm"));
+    }
+    let mut store = Store::open(record, OpenOptions { read_only: false, allow_outdated_schema: false }).unwrap();
+    store.apply(Changes { creates, ..Changes::default() }).unwrap();
+}
+
+/// A calculation over August in UTC, so no saved time zone is read.
+fn over_august(operation: &str, quantity: &str, other: Option<&str>) -> Value {
+    let mut inputs = json!({ "operation": operation, "quantity": quantity, "from": "2026-08-01", "to": "2026-08-31", "timezone": "UTC" });
+    if let Some(other) = other {
+        inputs["other_quantity"] = json!(other);
+    }
+    inputs
+}
+
+#[test]
+fn a_calculation_with_chosen_data_needs_every_category_it_can_read() {
+    let (_folder, record) = demo();
+    add_steps_and_heart_rate(&record);
+    let correlation = over_august("correlation", "steps", Some("heart_rate"));
+    let full = read(&record, &Access::Full, "calculate", correlation.clone());
+    assert_eq!(full["structuredContent"]["input"]["references_truncated"], true, "{full}");
+    assert!(full.to_string().contains("paired_dates"), "{full}");
+
+    // Steps are daily_activity, and heart rate samples are continuous_heart.
+    // The first thousand inputs the receipt lists are all steps.
+    let activity = chosen(&["daily_activity"], false);
+    let refused = read(&record, &activity, "calculate", correlation);
+    assert!(failed(&refused), "the heart rate days reach the app: {refused}");
+    assert!(!refused.to_string().contains("2026-08-05"), "{refused}");
+    // The refusal is the same when there is nothing to read.
+    let mut empty = over_august("correlation", "steps", Some("heart_rate"));
+    empty["from"] = json!("2020-01-01");
+    empty["to"] = json!("2020-01-31");
+    assert_eq!(read(&record, &activity, "calculate", empty), refused);
+    for hidden in [over_august("summary", "heart_rate", None), over_august("coverage", "hrv_sdnn", None)] {
+        let result = read(&record, &activity, "calculate", hidden.clone());
+        assert!(failed(&result), "{hidden}: {result}");
+    }
+    // A sleep's average heart rate is daily_heart, beside the sleep itself.
+    let sessions = json!({ "operation": "provider-period-summary", "record_kind": "session-summary",
+        "quantity": "average_heart_rate", "period_type": "oura_sleep_day" });
+    let sleep = read(&record, &chosen(&["daily_sleep", "completed_workouts"], false), "calculate", sessions);
+    assert!(failed(&sleep) && sleep.to_string().contains("daily_heart"), "{sleep}");
+
+    // Steps alone read only what the app may see, however many there are.
+    let steps = read(&record, &activity, "calculate", over_august("summary", "steps", None));
+    assert!(!failed(&steps), "{steps}");
+    assert_eq!(steps["structuredContent"]["input"]["record_count"], 1_005, "{steps}");
+    let both = chosen(&["daily_activity", "continuous_heart"], false);
+    let shared = read(&record, &both, "calculate", over_august("correlation", "steps", Some("heart_rate")));
+    assert!(!failed(&shared) && shared.to_string().contains("paired_dates"), "{shared}");
+}
