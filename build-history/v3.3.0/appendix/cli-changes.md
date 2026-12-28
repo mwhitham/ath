@@ -95,3 +95,14 @@ Tests: `tests/mcp_install.rs` and `src/mcp/settings.rs`.
   `env`, uses `claude mcp add-json`, so the keys stay.
 
 Tests: `tests/mcp_serve.rs`, `tests/mcp_install.rs`, and `tests/mcp_files.rs`.
+
+## 8. `ath predict` names the agent that asks
+
+`ath predict` takes `--agent <name>`, as `ath log` and `ath correct` do. The saved
+prediction names that agent, with the version the connector gives, as its author
+and in its revision. Without it, the author is `ath-terminal`, as before. The
+connector gives every saving tool the AI app's name (spec section 12.8), so a
+prediction saved from chat names the app; its tool does not offer `agent` as an
+input.
+
+Tests: `tests/prediction.rs` and `src/mcp/run.rs`.

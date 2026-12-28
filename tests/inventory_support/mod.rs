@@ -149,6 +149,8 @@ const CHANGES: &[Change] = &[
     },
     // build-history/v3.3.0/appendix/cli-changes.md, change 1.
     Change { path: "", usage: None, arguments: None, added_options: &[], added_commands: &["mcp"] },
+    // build-history/v3.3.0/appendix/cli-changes.md, change 8.
+    Change { path: "predict", usage: None, arguments: None, added_options: &["--agent <name>"], added_commands: &[] },
 ];
 
 fn flags(options: &Value) -> Vec<String> {

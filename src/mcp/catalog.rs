@@ -329,7 +329,7 @@ pub fn input(path: &[&str], id: &str) -> Input {
         (_, "confirm_erasure" | "confirm_migration" | "confirm_revision_align") => Input::Hidden,
         // The AI app is named at install, and a model must not choose where a
         // provider key is sent.
-        (["log"] | ["correct"], "agent") => Input::Hidden,
+        (["log"] | ["correct"] | ["predict"], "agent") => Input::Hidden,
         // `--date` reads one Garmin day the 2.1.0 way and writes it at once,
         // even in a preview, so a tool call never takes it. `from` and `to`
         // set to the same day read that day, with a preview.

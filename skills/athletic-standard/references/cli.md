@@ -1566,6 +1566,8 @@ Options:
                      exact UTC time; ath hides everything after it
   --timezone <name>  the time zone for an --as-of day, such as America/Chicago
   --file <path>      use a record file other than the one in this folder
+  --agent <name>     the name of the AI agent asking for the prediction; without
+                     it, ath-terminal
   -y, --yes          save the prediction without asking
   --dry-run          show the prediction, and save nothing
   --json             print the evidence as JSON for your AI agent to predict

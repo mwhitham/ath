@@ -430,6 +430,17 @@ mod tests {
         assert!(words(&call("apply", &asked, Mode::Preview)).unwrap_err().contains("no input named save"));
     }
 
+    /// A prediction saved through the connector names the AI app as its
+    /// agent, as `log` and `correct` do (spec section 12.8).
+    #[test]
+    fn a_saved_prediction_names_the_app() {
+        let given = inputs(serde_json::json!({ "benchmark": "fran" }));
+        let saved = words(&call("predict", &given, Mode::Save)).unwrap();
+        assert!(saved.windows(2).any(|pair| pair == ["--agent", "codex"]), "{saved:?}");
+        let asked = inputs(serde_json::json!({ "benchmark": "fran", "agent": "someone-else" }));
+        assert!(words(&call("predict", &asked, Mode::Save)).unwrap_err().contains("no input named agent"));
+    }
+
     /// `ath pull --date` writes the day at once, even without `--yes`, so a
     /// tool call cannot give it: its preview would save before the athlete
     /// agreed. `from` and `to` on the same day read that day with a preview.

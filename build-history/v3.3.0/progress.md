@@ -363,6 +363,14 @@ rejected 3. Fixed so far, each with a test where one could show it:
 
 All 44 findings of the final review are fixed, or recorded above as questions.
 
+## The author of a prediction saved through the connector
+
+`ath predict` takes `--agent`, as `log` and `correct` do, and the connector gives it
+the AI app's name and version. A prediction saved from chat names that app as its
+agent, with the model named apart (spec section 12.8); typed at a terminal, it is
+still `ath-terminal`. Tests check the record and its revision, and that the
+connector passes the app's name.
+
 ## Part B, step 6 review
 
 A review of step 6 by area (page security, app settings files, Windows and Linux,

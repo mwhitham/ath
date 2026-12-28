@@ -987,6 +987,7 @@ pub const PREDICT: CommandSpec = CommandSpec {
         value("as_of", "--as-of <time>", "predict as of an earlier day, such as 2026-01-31, or an exact UTC time; ath hides everything after it"),
         value("timezone", "--timezone <name>", "the time zone for an --as-of day, such as America/Chicago"),
         value("file", "--file <path>", "use a record file other than the one in this folder"),
+        value("agent", "--agent <name>", "the name of the AI agent asking for the prediction; without it, ath-terminal"),
         flag("yes", "-y, --yes", "save the prediction without asking"),
         flag("dry_run", "--dry-run", "show the prediction, and save nothing"),
         flag("json", "--json", "print the evidence as JSON for your AI agent to predict from; no model or key is needed"),
