@@ -98,12 +98,22 @@ fn address(limits: &Limits, request: &Request) -> Option<String> {
     request.extensions().get::<ConnectInfo<SocketAddr>>().map(|info| info.0.ip().to_string())
 }
 
+/// How much of a body sent in chunks the host reads before it refuses it, and
+/// for how long.
+const CHUNKED_READ_BYTES: usize = 64 * 1024;
+const CHUNKED_READ_TIME: Duration = Duration::from_secs(2);
+
 /// Count every request by its address, and give `Retry-After` with a 429.
 pub(crate) async fn per_address(State(state): State<Shared>, request: Request, next: Next) -> Response {
     // The byte limits count `Content-Length`, so a body sent without one, in
-    // chunks, is refused before it is read.
+    // chunks, is refused. A small body is read to its end first, so the client
+    // finishes writing and then reads the refusal: a connection closed with
+    // unread data is reset, and the client may never see the answer. A larger
+    // or slower body is not read further.
     let chunked = request.headers().contains_key(header::TRANSFER_ENCODING);
     if chunked && !request.headers().contains_key(header::CONTENT_LENGTH) {
+        let body = request.into_body();
+        let _ = tokio::time::timeout(CHUNKED_READ_TIME, axum::body::to_bytes(body, CHUNKED_READ_BYTES)).await;
         return ApiError::new(
             StatusCode::LENGTH_REQUIRED,
             "invalid",

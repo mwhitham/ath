@@ -261,9 +261,9 @@ fn limits_count_requests_and_bytes_per_person_and_per_address() {
             other => panic!("{other:?}"),
         };
     assert_eq!(refused, 429, "more bytes than the minute allows");
-    // A body sent in chunks has no length to count, so it is refused. The
-    // host answers before it reads the body, so the client can find the
-    // connection closed while it still writes; it then tries again.
+    // A body sent in chunks has no length to count, so it is refused. The host
+    // reads a small body to its end first, so the client reads the answer. The
+    // loop still tries again if a busy computer closes the connection early.
     let mut answered = None;
     for _ in 0..10 {
         match ureq::put(&format!("{url}/v1/athletes/ath_00000000000000000000000000000000/package"))
