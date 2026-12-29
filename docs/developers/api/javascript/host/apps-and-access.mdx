@@ -15,7 +15,8 @@ import type { HostApp, HostAccessReview, HostAccessLog } from "athleticstandard"
 
 ## HostApp
 
-An app the athlete has used with one record.
+An app on one record's list: an app the athlete has used with
+the record, or one the athlete approved ahead, before the app first opened it.
 
 ### Properties
 
@@ -41,7 +42,8 @@ Whether the app may still use the record.
 connected_at: string;
 ```
 
-When the app connected to the record, as a UTC time.
+When the app joined the record's list, by its first use or by an approval
+ahead, or when it was last connected again, as a UTC time.
 
 **`last_used_at`**
 
@@ -49,7 +51,9 @@ When the app connected to the record, as a UTC time.
 last_used_at: string;
 ```
 
-When the app last used the record. The host updates it at most once an hour.
+When the app last used the record. The host updates it at most once an
+hour. For an app with `used` false, the same as `connected_at`: when the
+app joined the list, or was last connected again.
 
 **`disconnected_at`**
 
@@ -106,6 +110,16 @@ approved_at?: string;
 ```
 
 When the athlete approved, as a UTC time.
+
+**`used?`**
+
+```ts
+used?: boolean;
+```
+
+False for an app the athlete approved ahead that has not used this record
+yet. Such an app never counts as the athlete's last way in. Hosts before
+version 3.3.0 leave it out, and every app they list has used the record.
 
 ## HostAccessReview
 

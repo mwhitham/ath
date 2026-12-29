@@ -114,7 +114,8 @@ CREATE TABLE IF NOT EXISTS transfers (
 /// shape, app approvals, service grants, the access log, guardians, notices, and
 /// review dates (D339–D347). Step 3 is 3.3.0's: computer links, chat app
 /// approvals and consents, and page sign-ins for the hosted connector (spec
-/// section 16).
+/// section 16), and when each app first used its record, for apps the athlete
+/// approves before their first use.
 pub const DIRECTORY_STEP: i64 = 3;
 
 const STEP_2: &str = "
@@ -197,7 +198,15 @@ UPDATE app_connections SET main = 1, approved_at = connected_at;
 /// Step 3. A record is named by its database ID, which a record keeps in both
 /// homes: on the athlete's computer and in a copy on the host (D380). An approval
 /// or a link for one record never reaches another one, such as a replaced file.
+///
+/// `first_used_at` stays empty for an app the athlete approved ahead until the
+/// app's own first request for the record. Only a main app that has used the
+/// record counts as the owner's way in, so a mistyped client ID can never stand
+/// in for it. Every app row made before this step was made by the app's own
+/// request, so each one counts as used from when it connected.
 const STEP_3: &str = "
+ALTER TABLE app_connections ADD COLUMN first_used_at TEXT;
+UPDATE app_connections SET first_used_at = connected_at;
 CREATE TABLE IF NOT EXISTS computer_links (
   link_id TEXT PRIMARY KEY,
   principal_id TEXT NOT NULL REFERENCES principals (principal_id),
@@ -348,14 +357,23 @@ impl Grant {
     }
 }
 
-/// An app the owner has used with one record (D270, D343). The app that creates a
-/// record, and every app connected before 3.2.0, is a main app with the whole
-/// record. Another app reads only what the athlete approved.
+/// An app of the owner's on one record's list (D270, D343): an app the owner has
+/// used with the record, or one the athlete approved ahead, before its first use.
+/// The app that creates a record, and every app connected before 3.2.0, is a main
+/// app with the whole record. Another app reads only what the athlete approved.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct AppConnection {
     pub client_id: String,
+    /// When the app joined the list, by its first use or by an approval ahead,
+    /// or when it was last connected again.
     pub connected_at: String,
+    /// The app's last use. For an app that has not used the record yet, the same
+    /// as `connected_at`: when the app joined the list, or was last connected
+    /// again. Released clients read this field as a required time (D348).
     pub last_used_at: String,
+    /// The app's first own request for the record, or `None` for an app approved
+    /// ahead that has not made one yet.
+    pub first_used_at: Option<String>,
     pub disconnected_at: Option<String>,
     pub main: bool,
     /// What the athlete approved, or `None` while nothing is approved.
@@ -367,6 +385,11 @@ pub struct AppConnection {
 }
 
 impl AppConnection {
+    /// Whether the app has made its own request for this record.
+    pub fn used(&self) -> bool {
+        self.first_used_at.is_some()
+    }
+
     /// The access description of this app for its owner: the whole record for
     /// a main app, otherwise what was approved.
     pub fn description(&self) -> AccessDescription {
@@ -392,15 +415,56 @@ pub enum AppStanding {
 
 /// The result of disconnecting an app.
 pub enum Disconnection {
-    Done(AppConnection),
-    /// The app is the record's only connected app; disconnecting it would lock the
-    /// owner out.
+    Done(Box<AppConnection>),
+    /// The app is the record's only connected main app that has used it;
+    /// disconnecting it would lock the owner out.
     LastApp,
     Unknown,
 }
 
+/// The result of marking an app as a main app, or of removing the mark.
+pub enum MainChange {
+    Done(Box<AppConnection>),
+    /// The app is the record's only connected main app that has used it, so it
+    /// keeps the mark and the owner keeps a way in.
+    LastApp,
+    /// The app is disconnected. The athlete must connect it again before it can
+    /// be marked.
+    Disconnected,
+    /// The record already holds [`UNUSED_APPS_PER_RECORD`] apps that have not
+    /// used it.
+    TooManyUnused,
+    /// Removing the mark from an app that is not on the record's list.
+    Unknown,
+}
+
+/// The result of approving what an app may see and do.
+pub enum Approval {
+    Done(Box<AppConnection>),
+    /// The record already holds [`UNUSED_APPS_PER_RECORD`] apps that have not
+    /// used it.
+    TooManyUnused,
+}
+
 /// How often an app's last use is written: at most once in this many seconds.
 const LAST_USED_GAP: i64 = 3600;
+
+/// The most apps one record may list that have never used it, connected or not.
+/// An approval ahead takes any client ID a controller types, so without a limit
+/// one controller could fill the directory with apps that never sign in.
+pub const UNUSED_APPS_PER_RECORD: i64 = 20;
+
+/// The longest client ID the host takes for an app approved ahead, in
+/// characters. Sign-in providers give far shorter IDs.
+pub const CLIENT_ID_LIMIT: usize = 255;
+
+/// SQL that is true when record `?1` has a connected main app other than `?2`
+/// that has used the record. Only such an app counts as the owner's way in: an
+/// app approved ahead may never sign in, for example when its client ID was
+/// mistyped (D270, D343).
+const ANOTHER_WAY_IN: &str = "EXISTS (SELECT 1 FROM app_connections AS other
+    WHERE other.resource_id = ?1 AND other.client_id <> ?2 AND other.main = 1
+      AND other.disconnected_at IS NULL AND other.first_used_at IS NOT NULL)";
 
 /// An offer an athlete made: a code a coach accepts with a named app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -421,6 +485,14 @@ pub fn valid_resource_id(id: &str) -> bool {
     id.len() == 36
         && id.starts_with("ath_")
         && id[4..].bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+/// True for text that can be an app's client ID: 1 to [`CLIENT_ID_LIMIT`]
+/// characters, with no control characters and no spaces at either end. The host
+/// checks a client ID the athlete approves ahead, because no sign-in has shown
+/// that such an app exists.
+pub fn valid_client_id(id: &str) -> bool {
+    !id.is_empty() && id.chars().count() <= CLIENT_ID_LIMIT && id.trim() == id && !id.chars().any(char::is_control)
 }
 
 pub fn now() -> String {
@@ -502,14 +574,14 @@ fn athlete(row: &Row) -> Athlete {
 }
 
 const ATHLETE_COLUMNS: &str = "resource_id, owner_principal_id, display_name, state, created_at";
-const APP_COLUMNS: &str =
-    "client_id, connected_at, last_used_at, disconnected_at, main, access, requested, requested_at, approved_at";
+const APP_COLUMNS: &str = "client_id, connected_at, last_used_at, disconnected_at, main, access, requested, requested_at, approved_at, first_used_at";
 
 fn app_connection(row: &Row) -> AppConnection {
     AppConnection {
         client_id: get_text(row, 0),
         connected_at: get_text(row, 1),
         last_used_at: get_text(row, 2),
+        first_used_at: get_opt(row, 9),
         disconnected_at: get_opt(row, 3),
         main: get_bool(row, 4),
         access: get_opt(row, 5).map(|text| parse_access(&text)),
@@ -556,7 +628,7 @@ impl Directory {
     /// after another. Step 2 converts every grant to the new shape with the same
     /// reach and an all-history window, and makes every app connected so far a
     /// main app (D339, D343). Step 3 adds the connector's tables, which start
-    /// empty.
+    /// empty, and marks every app on a record's list as used.
     async fn upgrade(&self) -> DbResult<()> {
         let step = self.step().await?;
         if step >= DIRECTORY_STEP {
@@ -706,34 +778,46 @@ impl Directory {
     }
 
     /// How the owner's app `client_id` stands with `resource_id` (D270, D343). An app
-    /// is recorded on its first use. It is a main app when the record has no
-    /// connected main app yet, such as the app that creates the record; otherwise
-    /// it reads only what the athlete approves. A disconnected app is refused.
+    /// joins the record's list on its first use, unless the athlete approved it
+    /// ahead. A new app is a main app when the record has no connected main app
+    /// that has used it, such as the app that creates the record; otherwise it
+    /// reads only what the athlete approves. A disconnected app is refused. The
+    /// first request of an app approved ahead marks it as used.
     pub async fn app_standing(&self, resource_id: &str, client_id: &str) -> DbResult<AppStanding> {
         let now = now();
         if self.app(resource_id, client_id).await?.is_none() {
+            // An approval ahead may make the same row at the same moment. Either
+            // row stays, and the update below marks it as used.
             self.db
                 .execute(
-                    "INSERT INTO app_connections (resource_id, client_id, connected_at, last_used_at, main, approved_at)
-                     SELECT ?1, ?2, ?3, ?3,
-                            CASE WHEN EXISTS (SELECT 1 FROM app_connections AS other
-                                              WHERE other.resource_id = ?1 AND other.main = 1
-                                                AND other.disconnected_at IS NULL) THEN 0 ELSE 1 END,
-                            CASE WHEN EXISTS (SELECT 1 FROM app_connections AS other
-                                              WHERE other.resource_id = ?1 AND other.main = 1
-                                                AND other.disconnected_at IS NULL) THEN NULL ELSE ?3 END
-                     ON CONFLICT (resource_id, client_id) DO NOTHING",
+                    &format!(
+                        "INSERT INTO app_connections (resource_id, client_id, connected_at, last_used_at, first_used_at, main, approved_at)
+                         SELECT ?1, ?2, ?3, ?3, ?3,
+                                CASE WHEN {ANOTHER_WAY_IN} THEN 0 ELSE 1 END,
+                                CASE WHEN {ANOTHER_WAY_IN} THEN NULL ELSE ?3 END
+                         ON CONFLICT (resource_id, client_id) DO NOTHING"
+                    ),
                     vec![t(resource_id), t(client_id), t(&now)],
                 )
                 .await?;
         }
-        let Some(app) = self.app(resource_id, client_id).await? else {
+        let Some(mut app) = self.app(resource_id, client_id).await? else {
             return Err(DbError("app connection was not stored".into()));
         };
         if app.disconnected_at.is_some() {
             return Ok(AppStanding::Disconnected);
         }
-        if app.last_used_at < later(-LAST_USED_GAP) {
+        if !app.used() {
+            self.db
+                .execute(
+                    "UPDATE app_connections SET first_used_at = ?3, last_used_at = ?3
+                     WHERE resource_id = ?1 AND client_id = ?2 AND first_used_at IS NULL AND disconnected_at IS NULL",
+                    vec![t(resource_id), t(client_id), t(&now)],
+                )
+                .await?;
+            app.first_used_at = Some(now.clone());
+            app.last_used_at = now;
+        } else if app.last_used_at < later(-LAST_USED_GAP) {
             self.db
                 .execute(
                     "UPDATE app_connections SET last_used_at = ?3
@@ -745,34 +829,83 @@ impl Directory {
         Ok(if app.main { AppStanding::Main(app) } else { AppStanding::Limited(app) })
     }
 
-    /// Mark an app as a main app, or remove the mark. The last connected main app
-    /// keeps it, so the owner is never locked out. `None` for an app this record
-    /// never used; `Some(false)` when the change would remove the last main app.
-    pub async fn set_app_main(&self, resource_id: &str, client_id: &str, main: bool) -> DbResult<Option<bool>> {
-        if self.app(resource_id, client_id).await?.is_none() {
-            return Ok(None);
-        }
-        let changed = if main {
+    /// Put an app the record has never listed on its list, approved ahead by the
+    /// athlete before the app's first use. The row is connected, with `main` and
+    /// `access` as given, and `first_used_at` stays empty until the app's own first
+    /// request. `connected_at` and `last_used_at` are the time of this approval,
+    /// because released clients read `last_used_at` as a required time (D348). A
+    /// later approval leaves both as they are. The limit check and the insert are one
+    /// statement, so two approvals at once cannot pass the limit. When the record
+    /// already lists the app, also by a row the app made itself at the same
+    /// moment, that row stays as it is, and the caller's update applies to it.
+    /// False when the record holds no row for the app afterwards, because the
+    /// limit was reached.
+    async fn list_app_ahead(
+        &self,
+        resource_id: &str,
+        client_id: &str,
+        now: &str,
+        main: bool,
+        access: Option<&[CategoryPermission]>,
+    ) -> DbResult<bool> {
+        self.db
+            .execute(
+                "INSERT INTO app_connections (resource_id, client_id, connected_at, last_used_at, main, access, approved_at)
+                 SELECT ?1, ?2, ?3, ?3, ?4, ?5, ?3
+                 WHERE (SELECT count(*) FROM app_connections
+                        WHERE resource_id = ?1 AND first_used_at IS NULL) < ?6
+                 ON CONFLICT (resource_id, client_id) DO NOTHING",
+                vec![
+                    t(resource_id),
+                    t(client_id),
+                    t(now),
+                    SqlValue::Integer(i64::from(main)),
+                    access.map(|access| t(&access_text(access))).unwrap_or(SqlValue::Null),
+                    SqlValue::Integer(UNUSED_APPS_PER_RECORD),
+                ],
+            )
+            .await?;
+        Ok(self.app(resource_id, client_id).await?.is_some())
+    }
+
+    /// Mark an app as a main app, or remove the mark. An app the record has never
+    /// listed is listed first, approved ahead, so its first use gets the whole
+    /// record. The last connected main app that has used the record keeps its
+    /// mark, so the owner is never locked out. An app that has not used the record
+    /// never counts as that way in, because it may never sign in.
+    pub async fn set_app_main(&self, resource_id: &str, client_id: &str, main: bool) -> DbResult<MainChange> {
+        let now = now();
+        if main {
+            if !self.list_app_ahead(resource_id, client_id, &now, true, None).await? {
+                return Ok(MainChange::TooManyUnused);
+            }
             self.db
                 .execute(
                     "UPDATE app_connections SET main = 1, approved_at = ?3
                      WHERE resource_id = ?1 AND client_id = ?2 AND disconnected_at IS NULL",
-                    vec![t(resource_id), t(client_id), t(&now())],
+                    vec![t(resource_id), t(client_id), t(&now)],
                 )
-                .await?
+                .await?;
         } else {
+            // One statement checks that another way in stays, so two changes at
+            // the same moment cannot both remove one.
             self.db
                 .execute(
-                    "UPDATE app_connections SET main = 0
-                     WHERE resource_id = ?1 AND client_id = ?2
-                       AND EXISTS (SELECT 1 FROM app_connections AS other
-                                   WHERE other.resource_id = ?1 AND other.client_id <> ?2
-                                     AND other.main = 1 AND other.disconnected_at IS NULL)",
+                    &format!(
+                        "UPDATE app_connections SET main = 0
+                         WHERE resource_id = ?1 AND client_id = ?2
+                           AND (main = 0 OR disconnected_at IS NOT NULL OR first_used_at IS NULL OR {ANOTHER_WAY_IN})"
+                    ),
                     vec![t(resource_id), t(client_id)],
                 )
-                .await?
-        };
-        Ok(Some(changed == 1 || self.app(resource_id, client_id).await?.is_some_and(|app| app.main == main)))
+                .await?;
+        }
+        Ok(match self.app(resource_id, client_id).await? {
+            None => MainChange::Unknown,
+            Some(app) if app.main == main => MainChange::Done(Box::new(app)),
+            Some(app) if app.disconnected_at.is_some() => MainChange::Disconnected,
+            Some(_) => MainChange::LastApp,
+        })
     }
 
     /// Record what an app asks for (D343). It takes effect only when approved.
@@ -793,21 +926,29 @@ impl Directory {
     }
 
     /// Approve what an app may see and do: the athlete's choice, which may trim
-    /// the request (D343).
+    /// the request (D343). An app the record has never listed is listed first,
+    /// approved ahead, so its first use reads what the athlete chose.
     pub async fn approve_app(
         &self,
         resource_id: &str,
         client_id: &str,
         access: &[CategoryPermission],
-    ) -> DbResult<Option<AppConnection>> {
+    ) -> DbResult<Approval> {
+        let now = now();
+        if !self.list_app_ahead(resource_id, client_id, &now, false, Some(access)).await? {
+            return Ok(Approval::TooManyUnused);
+        }
         self.db
             .execute(
                 "UPDATE app_connections SET access = ?3, approved_at = ?4
                  WHERE resource_id = ?1 AND client_id = ?2",
-                vec![t(resource_id), t(client_id), t(&access_text(access)), t(&now())],
+                vec![t(resource_id), t(client_id), t(&access_text(access)), t(&now)],
             )
             .await?;
-        self.app(resource_id, client_id).await
+        match self.app(resource_id, client_id).await? {
+            Some(app) => Ok(Approval::Done(Box::new(app))),
+            None => Err(DbError("app connection was not stored".into())),
+        }
     }
 
     pub async fn app(&self, resource_id: &str, client_id: &str) -> DbResult<Option<AppConnection>> {
@@ -821,7 +962,8 @@ impl Directory {
         Ok(rows.first().map(app_connection))
     }
 
-    /// Every app the owner has used with this record, connected or not.
+    /// Every app on this record's list, connected or not: each app the owner has
+    /// used with it, and each one approved ahead, in the order they joined.
     pub async fn apps(&self, resource_id: &str) -> DbResult<Vec<AppConnection>> {
         let rows = self
             .db
@@ -835,28 +977,31 @@ impl Directory {
         Ok(rows.iter().map(app_connection).collect())
     }
 
-    /// Disconnect an app from a record. One statement checks that another main app
-    /// stays connected when this one is a main app, so two disconnections at once
-    /// cannot lock the owner out. Repeating a disconnection succeeds.
+    /// Disconnect an app from a record. When this app is a main app that has used
+    /// the record, one statement checks that another such app stays connected, so
+    /// two disconnections at once cannot lock the owner out. A main app that has
+    /// not used the record never counts as the way in that stays. Repeating a
+    /// disconnection succeeds.
     pub async fn disconnect_app(&self, resource_id: &str, client_id: &str) -> DbResult<Disconnection> {
         self.db
             .execute(
-                "UPDATE app_connections SET disconnected_at = ?3
-                 WHERE resource_id = ?1 AND client_id = ?2 AND disconnected_at IS NULL
-                   AND (main = 0 OR EXISTS (SELECT 1 FROM app_connections AS other
-                               WHERE other.resource_id = ?1 AND other.client_id <> ?2
-                                 AND other.main = 1 AND other.disconnected_at IS NULL))",
+                &format!(
+                    "UPDATE app_connections SET disconnected_at = ?3
+                     WHERE resource_id = ?1 AND client_id = ?2 AND disconnected_at IS NULL
+                       AND (main = 0 OR first_used_at IS NULL OR {ANOTHER_WAY_IN})"
+                ),
                 vec![t(resource_id), t(client_id), t(&now())],
             )
             .await?;
         Ok(match self.app(resource_id, client_id).await? {
             None => Disconnection::Unknown,
-            Some(app) if app.disconnected_at.is_some() => Disconnection::Done(app),
+            Some(app) if app.disconnected_at.is_some() => Disconnection::Done(Box::new(app)),
             Some(_) => Disconnection::LastApp,
         })
     }
 
-    /// Connect a disconnected app again. `None` for an app this record has never used.
+    /// Connect a disconnected app again. `None` for an app that is not on the
+    /// record's list.
     pub async fn reconnect_app(&self, resource_id: &str, client_id: &str) -> DbResult<Option<AppConnection>> {
         let now = now();
         self.db
@@ -1778,4 +1923,35 @@ pub struct Transfer {
     pub manifest_digest: Option<String>,
     pub activation_hash: Option<String>,
     pub state: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The format check for a client ID that the athlete approves ahead. A route
+    /// never gets empty text, because a web address with an empty segment there
+    /// matches no route, so this test covers the empty text.
+    #[test]
+    fn a_client_id_has_one_to_the_longest_length_and_no_control_characters_or_outer_spaces() {
+        // The limit counts characters, not bytes.
+        let (longest, longest_accented) = ("a".repeat(CLIENT_ID_LIMIT), "é".repeat(CLIENT_ID_LIMIT));
+        for good in ["phone-app", "client_01ABC", "a", "two words", longest.as_str(), longest_accented.as_str()] {
+            assert!(valid_client_id(good), "{good:?}");
+        }
+        let too_long = "a".repeat(CLIENT_ID_LIMIT + 1);
+        for bad in [
+            "",
+            " ",
+            "phone-app ",
+            " phone-app",
+            "phone\tapp",
+            "phone-app\t",
+            "phone\napp",
+            "phone\u{7f}app",
+            too_long.as_str(),
+        ] {
+            assert!(!valid_client_id(bad), "{bad:?}");
+        }
+    }
 }

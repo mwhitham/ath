@@ -349,8 +349,9 @@ pub(crate) async fn relation(state: &AppState, caller: &Caller, resource_id: &st
     }
 }
 
-/// How the owner's app stands with this record (D270, D343). An app is recorded
-/// on its first use.
+/// How the owner's app stands with this record (D270, D343). An app joins the
+/// record's list on its first use, unless the athlete approved it ahead. Its first
+/// use marks it as used.
 pub(crate) async fn owner_app(state: &AppState, caller: &Caller, resource_id: &str) -> ApiResult<AppStanding> {
     state
         .directory
@@ -1731,7 +1732,8 @@ fn grant_restricted(grant: &Grant) -> Vec<access_rules::Category> {
 
 // ---- Owner: apps (D270, D343) ------------------------------------------------------------
 
-/// The apps the owner has used with this record. Coach apps are listed with grants.
+/// The apps on this record's list: each app the owner has used with it, and each
+/// app approved ahead that has not used it yet. Coach apps are listed with grants.
 pub(crate) async fn list_apps(
     State(state): State<Shared>,
     caller: Caller,
@@ -1743,8 +1745,8 @@ pub(crate) async fn list_apps(
 }
 
 /// Disconnect one app: mark it, then raise the access epoch, so an owner write from
-/// that app that is already waiting fails (D270). Another main app must stay
-/// connected.
+/// that app that is already waiting fails (D270). The last connected main app that
+/// has used the record stays connected, so the owner keeps a way in.
 pub(crate) async fn disconnect_app(
     State(state): State<Shared>,
     caller: Caller,
@@ -1755,7 +1757,7 @@ pub(crate) async fn disconnect_app(
         Disconnection::Done(app) => app,
         Disconnection::LastApp => {
             return Err(ApiError::refused(
-                "This is the only main app connected to this record. Make another app a main app before disconnecting this one",
+                "This is the only connected main app that has used this record. Make another app a main app, and use that app with this record once, before disconnecting this one",
             ))
         }
         Disconnection::Unknown => return Err(ApiError::not_found()),

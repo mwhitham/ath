@@ -827,12 +827,17 @@ model_object! {
 }
 
 model_object! {
-    /// An app the owner has used with one record (D270).
+    /// An app on one record's list (D270): an app the owner has used with the
+    /// record, or one the athlete approved ahead, before its first use.
     pub struct AppView {
         client_id: String,
         state: String = one_of(APP_STATES),
+        /// When the app joined the list, by its first use or by an approval
+        /// ahead, or when it was last connected again.
         connected_at: String = utc_timestamp(),
-        /// Updated at most once an hour.
+        /// Updated at most once an hour. For an app with `used` false, the same
+        /// as `connected_at`: when the app joined the list, or was last
+        /// connected again.
         last_used_at: String = utc_timestamp(),
         disconnected_at: Option<String> = nullable(utc_timestamp()),
         /// True for the app that made the request.
@@ -845,6 +850,11 @@ model_object! {
         requested?: Vec<CategoryPermission>,
         requested_at?: String = utc_timestamp(),
         approved_at?: String = utc_timestamp(),
+        /// False for an app the athlete approved ahead that has not used this
+        /// record yet. Such an app never counts as the owner's last way in.
+        /// Hosts before 3.3.0 leave it out, and every app they list has used
+        /// the record.
+        used?: bool,
     }
 }
 
@@ -862,6 +872,7 @@ impl AppView {
             requested: app.requested.clone(),
             requested_at: app.requested_at.clone(),
             approved_at: app.approved_at.clone(),
+            used: Some(app.used()),
         }
     }
 }

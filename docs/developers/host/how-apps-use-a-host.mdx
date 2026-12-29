@@ -61,7 +61,7 @@ The routes for chat apps have their own sign-in, as [Chat apps and linked comput
 
 The token names a person and the app it was issued to. [`GET /v1/me`](/api-reference/discovery/get-me) returns both, and the records the person owns. The host gives each caller one role for each record:
 
-- **Owner**: the athlete, through a main app. The owner gets the whole record. The first app the athlete uses with a record, usually the app that creates it, becomes its first main app.
+- **Owner**: the athlete, through a main app. The owner gets the whole record. The first app the athlete uses with a record, usually the app that creates it, becomes its first main app. From a main app, the athlete can make another app a main app, also before that app first opens the record.
 - **App**: the athlete, through any other app. The app gets only the data categories the athlete approved for it.
 - **Coach**: a person with a grant, through the app the grant names. The coach gets only the categories in the grant.
 - **Service**: a program the host lists as a service, such as a sync service. It adds measured data in its categories, and reads nothing but data freshness.

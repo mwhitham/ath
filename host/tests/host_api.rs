@@ -458,6 +458,48 @@ fn remote_mode_an_athlete_disconnects_one_app() {
     app_disconnection(&remote_hosts(1).hosts[0]);
 }
 
+// ---- One athlete, a second app approved ahead ---------------------------------------
+
+/// The athlete marks a second app as a main app from the first one, before the
+/// second app opens the record. The second app's first sync then gets the whole
+/// record, with no refusal and no trip back to the first app.
+fn app_approved_ahead(host: &Host) {
+    let phone = token("athlete-1", ATHLETE_APP);
+    let id = create_athlete(host, &phone);
+    let note = json!({ "record_type": "athlete_report", "data": report("From the phone.") });
+    assert_eq!(call("POST", &athlete_url(host, &id, "/records"), &phone, Some(note), Some("p-1")).status, 201);
+
+    let made = call("PUT", &athlete_url(host, &id, &format!("/apps/{TRAINING_APP}/main")), &phone, None, None);
+    assert_eq!(made.status, 200, "{}", made.json);
+    assert_eq!(
+        (made.json["main"].as_bool(), made.json["this_app"].as_bool(), made.json["used"].as_bool()),
+        (Some(true), Some(false), Some(false)),
+        "{}",
+        made.json
+    );
+    let used = |client: &str| {
+        let apps = call("GET", &athlete_url(host, &id, "/apps"), &phone, None, None);
+        apps.json["apps"].as_array().unwrap().iter().find(|app| app["client_id"] == client).unwrap()["used"].clone()
+    };
+    assert_eq!((used(ATHLETE_APP), used(TRAINING_APP)), (json!(true), json!(false)));
+
+    let watch = token("athlete-1", TRAINING_APP);
+    let export = call("GET", &athlete_url(host, &id, "/export"), &watch, None, None);
+    assert_eq!(export.status, 200, "not app_limited: {}", export.json);
+    assert!(export.bytes.starts_with(b"PK"), "a zip of the whole record");
+    assert_eq!(used(TRAINING_APP), json!(true));
+}
+
+#[test]
+fn directory_mode_an_athlete_approves_a_second_app_ahead() {
+    app_approved_ahead(&directory_host().hosts[0]);
+}
+
+#[test]
+fn remote_mode_an_athlete_approves_a_second_app_ahead() {
+    app_approved_ahead(&remote_hosts(1).hosts[0]);
+}
+
 // ---- Step 7: several host copies share one record --------------------------------
 
 #[test]

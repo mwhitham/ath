@@ -114,11 +114,37 @@ The first app the athlete uses with a record becomes its first main app, with th
 
 The athlete can make another app a main app with [`PUT /v1/athletes/{id}/apps/{client_id}/main`](/api-reference/apps/make-main-app), and remove the mark with [`DELETE /v1/athletes/{id}/apps/{client_id}/main`](/api-reference/apps/remove-main-app). [`DELETE /v1/athletes/{id}/apps/{client_id}`](/api-reference/apps/disconnect-app) disconnects an app, and [`PUT /v1/athletes/{id}/apps/{client_id}`](/api-reference/apps/connect-app) connects it again from another app.
 
-The record always keeps one connected main app, so the athlete never loses their way in. Disconnecting the last one fails:
+A main app's reads are the athlete's own, so the access log does not list them. [Review access](/developers/host/review-access#read-the-access-log) shows the log.
 
-```text
-422 refused This is the only main app connected to this record. Make another app a main app before disconnecting this one
+### Approve an app before it opens the record
+
+The athlete can also set up a new app from a main app before the new app first opens the record. They name the new app by its client ID, the name the host's sign-in provider gave that app:
+
+- [`PUT /v1/athletes/{id}/apps/{client_id}/main`](/api-reference/apps/make-main-app) makes it a main app. Its first sign-in then gets the whole record.
+- [`PUT /v1/athletes/{id}/apps/{client_id}/access`](/api-reference/apps/approve-app) approves data categories for it. Its first sign-in then reads only those.
+
+Until the new app makes its own first request, the app list shows it with `used: false`. Its `last_used_at` is then the same as `connected_at`: when the app joined the list, or was last connected again.
+
+The host refuses a client ID that can never be one of the athlete's apps:
+
+- A client ID the host does not accept gets `404 not_found`. That means a client ID missing from `allowed_clients` when the list is not empty, or text that cannot be a client ID.
+- A service, or the host's own pages, gets `422 refused`.
+
+A record lists at most 20 apps that have not used it yet. One more gets `422 refused`. A disconnected app that has not used the record still counts.
+
+These routes are for apps that use the host API. A chat app on a hosted connector is approved on the host's approval page instead. [Chat apps and linked computers](/developers/host/how-apps-use-a-host#chat-apps-and-linked-computers) lists that page.
+
+### Keep a way in
+
+The record always keeps one connected main app that has used it, so the athlete never loses their way in. A main app approved ahead does not count until it has used the record. It may never sign in, for example when its client ID was mistyped.
+
+Removing the mark from the last one fails:
+
+```text wrap
+422 refused This is the only connected main app that has used this record. Make another app a main app, and use that app with this record once, before removing this mark
 ```
+
+Disconnecting the last one fails with `422 refused` too.
 
 A disconnected app gets `403 app_disconnected` on its next request, and cannot connect itself again. To stop an app from signing anyone in at all, remove it at the sign-in provider too.
 
@@ -169,6 +195,16 @@ Garmin's terms allow a personal key only for the account holder's own use, so a 
 **`400 invalid`: `sync-service is not a service this host knows`.** The client ID is not in `service_clients`. Add it, and restart the host.
 
 **`403 app_limited`.** These routes need a main app. Make the app a main app from a main app.
+
+**`404 not_found`: `This host does not accept sign-ins from … so it cannot be approved`.** The app is not in the host's `allowed_clients`. Check the client ID. If it is right, the operator adds it to `allowed_clients` and restarts the host.
+
+**`404 not_found`: `No app can have this client ID`.** The text is empty, longer than 255 characters, holds a control character, or starts or ends with a space. Copy the client ID again from the sign-in provider.
+
+**`422 refused`: `… is a service`.** The client ID is in `service_clients`. Give a service a service grant instead.
+
+**`422 refused`: `This record already lists 20 apps that have never used it`.** Open the record in the new app first, then approve it. An app that has used the record no longer counts. Disconnecting an app that has not used the record does not make room, because a disconnected app still counts.
+
+**`422 refused`: `This app is disconnected from this record`.** Connect the app again with `PUT /v1/athletes/{id}/apps/{client_id}`, then make it a main app.
 
 ## Related pages
 

@@ -296,7 +296,8 @@ public struct HostClient: Sendable {
         return (data, http.value(forHTTPHeaderField: "x-manifest-digest"))
     }
 
-    /// The apps the owner has used with a record.
+    /// The apps on a record's list: each app the owner has used with it, and each
+    /// app approved ahead that has not used it yet.
     public func apps(athleteID: String) async throws -> [ConnectedApp] {
         struct Reply: Decodable { let apps: [ConnectedApp] }
         let reply: Reply = try await send("GET", ["v1", "athletes", athleteID, "apps"])
@@ -304,7 +305,9 @@ public struct HostClient: Sendable {
     }
 
     /// Disconnect an app from a record (D270). Its next request for the record gets
-    /// `appDisconnected`. The last connected app cannot be disconnected.
+    /// `appDisconnected`. The last connected main app that has used the record
+    /// cannot be disconnected: the host answers `refused`. A main app approved
+    /// ahead that has not used the record does not count.
     public func disconnectApp(athleteID: String, clientID: String) async throws -> ConnectedApp {
         struct Reply: Decodable { let app: ConnectedApp }
         let reply: Reply = try await send("DELETE", ["v1", "athletes", athleteID, "apps", clientID])
@@ -330,7 +333,9 @@ public struct HostClient: Sendable {
     }
 
     /// Approve what an app may see and do, from a main app. The approval may trim
-    /// what the app asked for, which `apps(athleteID:)` lists as `requested`.
+    /// what the app asked for, which `apps(athleteID:)` lists as `requested`. The
+    /// app need not have opened the record yet: approved ahead, its first sign-in
+    /// reads what the athlete chose.
     /// `restrictedCategories(permissions:)` names the categories the athlete must
     /// confirm first; pass them as `confirmedRestricted` once the athlete has
     /// confirmed each one. The host refuses an approval without them.
@@ -348,13 +353,16 @@ public struct HostClient: Sendable {
     }
 
     /// Make an app a main app, from a main app. A main app has the whole record.
+    /// The app need not have opened the record yet: marked ahead, its first
+    /// sign-in gets the whole record.
     public func makeMainApp(athleteID: String, clientID: String) async throws -> ConnectedApp {
         try await send("PUT", ["v1", "athletes", athleteID, "apps", clientID, "main"])
     }
 
     /// Remove the main-app mark from an app, from a main app. The app keeps only
-    /// what the athlete approved for it. The last connected main app keeps its
-    /// mark: the host answers `refused`.
+    /// what the athlete approved for it. The last connected main app that has
+    /// used the record keeps its mark: the host answers `refused`. A main app
+    /// approved ahead that has not used the record does not count.
     public func removeMainApp(athleteID: String, clientID: String) async throws -> ConnectedApp {
         try await send("DELETE", ["v1", "athletes", athleteID, "apps", clientID, "main"])
     }

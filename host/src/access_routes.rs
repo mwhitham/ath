@@ -23,7 +23,7 @@ use crate::api::{
     idempotency_key, log_reads, not_moving, owner, receipt, relation, shown_records, with_default_window,
     write_with_receipt, AppState, Caller, Relation, Shared, StoreLookup,
 };
-use crate::directory::{now, AppConnection, Grant};
+use crate::directory::{now, valid_client_id, Approval, Grant, MainChange, CLIENT_ID_LIMIT, UNUSED_APPS_PER_RECORD};
 use crate::error::{ApiError, ApiResult};
 use crate::shapes::{self, AppView, GrantView, WriteResult};
 
@@ -138,7 +138,7 @@ pub(crate) async fn complete_review(
             state.directory.disconnect_app(&id, client_id).await.map_err(directory_error)?
         {
             return Err(ApiError::refused(format!(
-                "{client_id} is the only main app connected to this record, so it stays connected"
+                "{client_id} is the only connected main app that has used this record, so it stays connected"
             )));
         }
         changed = true;
@@ -313,7 +313,63 @@ pub(crate) async fn request_app_access(
     Ok(Json(AppView::new(&app, &caller.client_id)))
 }
 
-/// Approve what an app may see and do (D343).
+/// The checks for an app the record does not list yet, before the athlete
+/// approves it ahead of its first use. No sign-in has shown that the app exists,
+/// so the host refuses what it never treats as one of the athlete's apps.
+///
+/// Text that cannot be a client ID, and a client ID this host does not accept,
+/// get `404 not_found`. Every app route already answers 404 for an app the host
+/// cannot know, as it does for a malformed athlete ID. A client the host knows to
+/// be something else, a service or its own pages, gets `422 refused`, because a
+/// rule refuses it.
+async fn check_app_ahead(state: &AppState, id: &str, client_id: &str) -> ApiResult<()> {
+    if state.directory.app(id, client_id).await.map_err(directory_error)?.is_some() {
+        return Ok(());
+    }
+    if !valid_client_id(client_id) {
+        return Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            format!(
+                "No app can have this client ID. A client ID is 1 to {CLIENT_ID_LIMIT} characters, with no control characters and no spaces at either end"
+            ),
+        ));
+    }
+    let sign_in = &state.config.sign_in;
+    // A service is never an owner (D344), so it is never one of the athlete's apps.
+    if sign_in.service_clients.iter().any(|service| service == client_id) {
+        return Err(ApiError::refused(format!(
+            "{client_id} is a service. A service adds data with a service grant, and is never one of the athlete's apps"
+        )));
+    }
+    // The host's own pages sign the athlete in to approve chat apps, and never
+    // open a record as an app.
+    if state.config.connector.as_ref().is_some_and(|connector| connector.pages_client_id == client_id) {
+        return Err(ApiError::refused(format!(
+            "{client_id} is the client ID of this host's own sign-in pages. The pages never open a record as an app"
+        )));
+    }
+    if !sign_in.allowed_clients.is_empty() && !sign_in.allowed_clients.iter().any(|allowed| allowed == client_id) {
+        return Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            format!(
+                "This host does not accept sign-ins from {client_id}, so it cannot be approved. The host's operator lists the apps it accepts"
+            ),
+        ));
+    }
+    Ok(())
+}
+
+fn too_many_unused() -> ApiError {
+    ApiError::refused(format!(
+        "This record already lists {UNUSED_APPS_PER_RECORD} apps that have never used it, the most it can hold. Open the record in the new app first, then approve the app"
+    ))
+}
+
+/// Approve what an app may see and do (D343). The app may not have used the
+/// record yet: the athlete can approve it ahead, so its first use reads what the
+/// athlete chose.
 pub(crate) async fn approve_app(
     State(state): State<Shared>,
     caller: Caller,
@@ -324,32 +380,41 @@ pub(crate) async fn approve_app(
     let request: shapes::AppApprovalRequest = body_json(&body)?;
     let access = access_rules::merge_permissions(with_default_window(request.access.clone()));
     check_access(RecipientKind::App, &access, None, request.confirm_restricted.as_deref().unwrap_or_default())?;
-    let app = state
-        .directory
-        .approve_app(&id, &client_id, &access)
-        .await
-        .map_err(directory_error)?
-        .ok_or_else(ApiError::not_found)?;
+    check_app_ahead(&state, &id, &client_id).await?;
+    let app = match state.directory.approve_app(&id, &client_id, &access).await.map_err(directory_error)? {
+        Approval::Done(app) => app,
+        Approval::TooManyUnused => return Err(too_many_unused()),
+    };
     state.storage.raise_access_epoch(&id).await?;
     Ok(Json(AppView::new(&app, &caller.client_id)))
 }
 
+/// Mark an app as a main app, or remove the mark (D343). Marking works ahead
+/// too, for an app that has not used the record yet, so its first use gets the
+/// whole record.
 async fn set_main(state: &AppState, caller: &Caller, id: &str, client_id: &str, main: bool) -> ApiResult<AppView> {
     controller(state, caller, id).await?;
-    match state.directory.set_app_main(id, client_id, main).await.map_err(directory_error)? {
-        None => return Err(ApiError::not_found()),
-        Some(false) => {
+    if main {
+        check_app_ahead(state, id, client_id).await?;
+    }
+    let app = match state.directory.set_app_main(id, client_id, main).await.map_err(directory_error)? {
+        MainChange::Done(app) => app,
+        MainChange::Unknown => return Err(ApiError::not_found()),
+        MainChange::LastApp => {
             return Err(ApiError::refused(
-                "This is the only main app connected to this record. Make another app a main app first",
+                "This is the only connected main app that has used this record. Make another app a main app, and use that app with this record once, before removing this mark",
             ))
         }
-        Some(true) => {}
-    }
+        MainChange::Disconnected => {
+            return Err(ApiError::refused(
+                "This app is disconnected from this record. Connect it again first, then make it a main app",
+            ))
+        }
+        MainChange::TooManyUnused => return Err(too_many_unused()),
+    };
     if !main {
         state.storage.raise_access_epoch(id).await?;
     }
-    let app: AppConnection =
-        state.directory.app(id, client_id).await.map_err(directory_error)?.ok_or_else(ApiError::not_found)?;
     Ok(AppView::new(&app, &caller.client_id))
 }
 

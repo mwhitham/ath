@@ -447,15 +447,19 @@ public struct ChangesPage: Decodable, Sendable {
     public let changes: [Change]
 }
 
-/// An app the owner used with a record (D270, D343).
+/// An app on a record's list (D270, D343): an app the owner used with the
+/// record, or one the athlete approved ahead, before the app first opened it.
 public struct ConnectedApp: Decodable, Sendable, Equatable {
     public let clientID: String
     /// `connected` or `disconnected`.
     public let state: String
     /// True for the app that made the request.
     public let thisApp: Bool
+    /// When the app joined the record's list, by its first use or by an approval
+    /// ahead, or when it was last connected again.
     public let connectedAt: String
-    /// The host updates it at most once an hour.
+    /// The host updates it at most once an hour. For an app approved ahead that
+    /// has not used the record yet, the same as `connectedAt`.
     public let lastUsedAt: String
     public let disconnectedAt: String?
     /// True for a main app, which has the whole record (D343). Nil from a host

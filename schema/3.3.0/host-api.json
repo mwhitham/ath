@@ -2595,7 +2595,7 @@
           "apps"
         ],
         "summary": "List apps",
-        "description": "List the apps the owner has used with this record.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
+        "description": "List the apps on this record's list: each app the owner has used with the record, and each app approved ahead that has not used it yet, which has `used` false.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -2644,7 +2644,7 @@
           "apps"
         ],
         "summary": "Disconnect an app",
-        "description": "Disconnect an app from this record. The app's next request gets `403 app_disconnected`. The last connected app cannot be disconnected.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
+        "description": "Disconnect an app from this record. The app's next request gets `403 app_disconnected`. The last connected main app that has used the record cannot be disconnected. A main app approved ahead that has not used the record does not count, so it never stands in for the owner's way in.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -2852,7 +2852,7 @@
           "apps"
         ],
         "summary": "Approve an app's access",
-        "description": "Approve what an app may see and do. The approval may trim what the app asked for (D343).\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
+        "description": "Approve what an app may see and do. The approval may trim what the app asked for (D343). The athlete may also approve an app ahead, before the app first opens the record, so its first sign-in reads what the athlete chose. This route is for apps that use the host API; chat apps on the hosted connector are approved on the host's approval page. For an app the record does not list yet, a client ID the host does not accept gets `404`, and a service or the host's own pages gets `422 refused`. A record lists at most 20 apps that have not used it, and one more gets `422 refused`. A disconnected app that has not used the record still counts.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -2936,7 +2936,7 @@
           "apps"
         ],
         "summary": "Give main-app status",
-        "description": "Mark an app as a main app, which gets the whole record (D343).\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
+        "description": "Mark an app as a main app, which gets the whole record (D343). The athlete may do this ahead, before the app first opens the record, so its first sign-in gets the whole record. This route is for apps that use the host API; chat apps on the hosted connector are approved on the host's approval page. For an app the record does not list yet, a client ID the host does not accept gets `404`, and a service or the host's own pages gets `422 refused`. A record lists at most 20 apps that have not used it, and one more gets `422 refused`. A disconnected app that has not used the record still counts. A disconnected app that is not a main app gets `422 refused` until it is connected again. A disconnected main app is answered unchanged, with `state` `disconnected`.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -3002,7 +3002,7 @@
           "apps"
         ],
         "summary": "Remove main-app status",
-        "description": "Remove the main-app mark from an app. The last connected main app keeps its mark.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
+        "description": "Remove the main-app mark from an app. The last connected main app that has used the record keeps its mark. A main app approved ahead that has not used the record does not count, so it never stands in for the owner's way in.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -6784,6 +6784,9 @@
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
             "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+          },
+          "used": {
+            "type": "boolean"
           }
         },
         "required": [

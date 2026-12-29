@@ -70,12 +70,12 @@ OAuth is the standard way an app gets permission to call a server for a person. 
 
 ## Apps, sharing, and access
 
-- `apps(athleteID:)` in Swift, `apps(athleteId)` in Kotlin: The apps the owner used with a record, with what each asked for and was approved for.
+- `apps(athleteID:)` in Swift, `apps(athleteId)` in Kotlin: The apps on a record's list, with what each asked for and was approved for. The list holds each app the owner used with the record, and each app approved ahead that has not used it yet.
 - `requestAppAccess(athleteID:access:)` in Swift, `requestAppAccess(athleteId, access)` in Kotlin: An app that is not a main app asks the athlete for categories.
-- `approveApp(athleteID:clientID:access:confirmedRestricted:)` in Swift, `approveApp(athleteId, clientId, access, confirmedRestricted)` in Kotlin: Approves what an app may see and do, from a main app. The approval may trim the request.
-- `makeMainApp(athleteID:clientID:)` in Swift, `makeMainApp(athleteId, clientId)` in Kotlin: Gives an app the whole record, from a main app.
-- `removeMainApp(athleteID:clientID:)` in Swift, `removeMainApp(athleteId, clientId)` in Kotlin: Takes the main-app mark away. The last main app keeps its mark.
-- `disconnectApp(athleteID:clientID:)` in Swift, `disconnectApp(athleteId, clientId)` in Kotlin: Disconnects an app from a record. The last connected app cannot be disconnected.
+- `approveApp(athleteID:clientID:access:confirmedRestricted:)` in Swift, `approveApp(athleteId, clientId, access, confirmedRestricted)` in Kotlin: Approves what an app may see and do, from a main app. The approval may trim the request. It also works ahead, for an app that has not opened the record yet.
+- `makeMainApp(athleteID:clientID:)` in Swift, `makeMainApp(athleteId, clientId)` in Kotlin: Gives an app the whole record, from a main app. It also works ahead, so the new app's first sign-in gets the whole record.
+- `removeMainApp(athleteID:clientID:)` in Swift, `removeMainApp(athleteId, clientId)` in Kotlin: Takes the main-app mark away. The last connected main app that has used the record keeps its mark.
+- `disconnectApp(athleteID:clientID:)` in Swift, `disconnectApp(athleteId, clientId)` in Kotlin: Disconnects an app from a record. The last connected main app that has used the record cannot be disconnected.
 - `connectApp(athleteID:clientID:)` in Swift, `connectApp(athleteId, clientId)` in Kotlin: Connects a disconnected app again, from an app that is still connected.
 - `myAccess(athleteID:)` in Swift, `myAccess(athleteId)` in Kotlin: What the caller may see and do with a record.
 - `freshness(athleteID:)` in Swift, `freshness(athleteId)` in Kotlin: When each category the caller may see last arrived, and how each provider connection stands.
@@ -115,7 +115,7 @@ OAuth is the standard way an app gets permission to call a server for a person. 
 - `AthleteInfo`: One record's state and the caller's role in it, such as `owner` or `app`.
 - `ChangesPage`: The changes between two database revisions, and whether the list is complete.
 - `ChangesPage.Change` in Swift, `Change` in Kotlin: One change: the database revision, the record, its revision, and the kind of change.
-- `ConnectedApp`: An app the owner used with a record: its state, whether it is a main app, and what it asked for and was approved for.
+- `ConnectedApp`: An app on a record's list: its state, whether it is a main app, and what it asked for and was approved for. The host's reply also says whether the app has used the record, as `used`, which this library does not read yet.
 - `MyAccess`: What the caller may see and do with one record.
 - `Freshness`: When each category last arrived, and how each provider connection stands. It names no devices.
 - `Freshness.CategoryArrival`: When one category last arrived.

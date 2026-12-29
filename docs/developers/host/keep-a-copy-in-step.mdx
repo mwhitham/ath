@@ -25,7 +25,7 @@ A record that changed on both copies is a conflict. The host refuses it, and the
 
 <Steps>
   <Step title="Connect a new local copy">
-    `ath` must be a main app for the record, an app that can reach the whole record. If the athlete created the record in another app, they first make `ath` a main app there, as [Share with coaches and apps](/developers/host/share-with-coaches-and-apps#approve-apps-and-choose-main-apps) shows.
+    `ath` must be a main app for the record, an app that can reach the whole record. If the athlete created the record in another app, they first make `ath` a main app there. They name `ath` by the client ID the host's sign-in provider gave it. This works before `ath` has opened the record. [Share with coaches and apps](/developers/host/share-with-coaches-and-apps#approve-an-app-before-it-opens-the-record) shows how.
 
     In an empty folder, run [`ath host connect`](/cli/host) with the host's address and the client ID the host's sign-in provider gave `ath`:
 

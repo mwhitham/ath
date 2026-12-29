@@ -374,6 +374,9 @@ fn existing_grants_convert_with_the_same_reach() {
     assert!(grants[0].access.iter().all(|permission| permission.window_start.is_none()), "all history");
     let apps = runtime().block_on(directory.apps(resource)).unwrap();
     assert!(apps.iter().all(|app| app.main), "every connected app keeps the whole record");
+    // Every app listed before step 3 made its row with its own request.
+    assert!(!apps.is_empty());
+    assert!(apps.iter().all(|app| app.first_used_at.as_deref() == Some(app.connected_at.as_str())), "{apps:?}");
     // Opening again changes nothing.
     drop(directory);
     let db = ath_host::db::Db::open_local(&path).unwrap();
@@ -562,6 +565,367 @@ fn an_app_reads_what_the_athlete_approved_and_a_main_app_has_everything() {
     assert_eq!(call("DELETE", &url(&host, &id, &format!("/apps/{ATHLETE_APP}/main")), &app, None, None).status, 200);
     let last = call("DELETE", &url(&host, &id, &format!("/apps/{TRAINING_APP}/main")), &app, None, None);
     assert_eq!(last.status, 422, "{}", last.json);
+}
+
+// ---- Apps approved ahead ---------------------------------------------------------------
+
+/// The entry for `client_id` in the record's app list, as `owner` sees it.
+fn listed_app(host: &Host, id: &str, owner: &str, client_id: &str) -> Value {
+    let apps = call("GET", &url(host, id, "/apps"), owner, None, None);
+    assert_eq!(apps.status, 200, "{}", apps.json);
+    apps.json["apps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|app| app["client_id"] == client_id)
+        .cloned()
+        .unwrap_or_else(|| panic!("{client_id} is not listed: {}", apps.json))
+}
+
+fn make_main(host: &Host, id: &str, caller: &str, client_id: &str) -> Reply {
+    call("PUT", &url(host, id, &format!("/apps/{client_id}/main")), caller, None, None)
+}
+
+fn approve(host: &Host, id: &str, caller: &str, client_id: &str, access: Value) -> Reply {
+    call("PUT", &url(host, id, &format!("/apps/{client_id}/access")), caller, Some(json!({ "access": access })), None)
+}
+
+fn code(reply: &Reply) -> (u16, Option<&str>) {
+    (reply.status, reply.json["error"]["code"].as_str())
+}
+
+/// The athlete marks a new app as a main app from the app they already use,
+/// before the new app first opens the record. Its first use gets the whole
+/// record, and the list shows it as not used until then.
+#[test]
+fn an_app_approved_ahead_as_a_main_app_gets_the_whole_record_on_first_use() {
+    let host = directory_host();
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = seeded(&host, &owner);
+    let made = make_main(&host, &id, &owner, "phone-app");
+    assert_eq!(made.status, 200, "{}", made.json);
+    assert_eq!(
+        (made.json["main"].as_bool(), made.json["this_app"].as_bool(), made.json["used"].as_bool()),
+        (Some(true), Some(false), Some(false)),
+        "{}",
+        made.json
+    );
+    assert_eq!(made.json["state"], "connected");
+    assert_eq!(made.json["last_used_at"], made.json["connected_at"], "an unused app's last use is when it joined");
+    assert_eq!(made.json["connected_at"], made.json["approved_at"]);
+    // A second approval moves the approval time and leaves the other two.
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    let again = make_main(&host, &id, &owner, "phone-app");
+    assert!(again.json["approved_at"].as_str() > made.json["approved_at"].as_str(), "{}", again.json);
+    assert_eq!(
+        (&again.json["connected_at"], &again.json["last_used_at"]),
+        (&made.json["connected_at"], &made.json["connected_at"])
+    );
+    assert_eq!(listed_app(&host, &id, &owner, "phone-app")["used"], false);
+    assert_eq!(listed_app(&host, &id, &owner, ATHLETE_APP)["used"], true);
+    let review = call("GET", &url(&host, &id, "/access-review"), &owner, None, None);
+    let reviewed: Vec<(&str, bool)> = review.json["apps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|app| (app["client_id"].as_str().unwrap(), app["used"].as_bool().unwrap()))
+        .collect();
+    assert_eq!(reviewed, vec![(ATHLETE_APP, true), ("phone-app", false)], "{}", review.json);
+
+    // Connecting an unused app again moves its last use with its connection.
+    assert_eq!(make_main(&host, &id, &owner, "tablet-app").status, 200);
+    assert_eq!(call("DELETE", &url(&host, &id, "/apps/tablet-app"), &owner, None, None).status, 200);
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    let reconnected = call("PUT", &url(&host, &id, "/apps/tablet-app"), &owner, None, None);
+    assert_eq!(reconnected.status, 200, "{}", reconnected.json);
+    let tablet = &reconnected.json["app"];
+    assert_eq!((tablet["used"].as_bool(), tablet["state"].as_str()), (Some(false), Some("connected")), "{tablet}");
+    assert_eq!(tablet["last_used_at"], tablet["connected_at"], "{tablet}");
+    assert!(tablet["connected_at"].as_str() > tablet["approved_at"].as_str(), "{tablet}");
+
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    let phone = token("athlete-1", "phone-app");
+    let export = call("GET", &url(&host, &id, "/export"), &phone, None, None);
+    assert_eq!(export.status, 200, "the first use is not app_limited: {}", export.json);
+    let summary = call("GET", &url(&host, &id, ""), &phone, None, None);
+    assert_eq!(summary.json["role"], "owner", "{}", summary.json);
+    let used = listed_app(&host, &id, &owner, "phone-app");
+    assert_eq!((used["used"].as_bool(), used["main"].as_bool()), (Some(true), Some(true)), "{used}");
+    assert!(used["last_used_at"].as_str() > used["approved_at"].as_str(), "{used}");
+}
+
+/// The athlete approves some categories for a new app ahead, and the app's first
+/// use reads only those.
+#[test]
+fn an_app_approved_ahead_for_some_categories_reads_only_those() {
+    let host = directory_host();
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = seeded(&host, &owner);
+    let approved = approve(&host, &id, &owner, "rowing-app", json!([read("completed_workouts", "summary")]));
+    assert_eq!(approved.status, 200, "{}", approved.json);
+    assert_eq!((approved.json["main"].as_bool(), approved.json["used"].as_bool()), (Some(false), Some(false)));
+    let rowing = token("athlete-1", "rowing-app");
+    let shared = call("GET", &url(&host, &id, "/shared/records"), &rowing, None, None);
+    assert_eq!(shared.status, 200, "{}", shared.json);
+    let types: Vec<&str> = shared.json["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|record| record["record_type"].as_str().unwrap())
+        .collect();
+    assert_eq!(types, vec!["workout_session"], "{}", shared.json);
+    assert_eq!(code(&call("GET", &url(&host, &id, "/export"), &rowing, None, None)), (403, Some("app_limited")));
+    assert_eq!(listed_app(&host, &id, &owner, "rowing-app")["used"], true);
+}
+
+/// Only the athlete through a main app, or a guardian with control, approves an
+/// app ahead.
+#[test]
+fn only_a_main_app_or_a_guardian_approves_an_app_ahead() {
+    let host = directory_host();
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = create_athlete(&host, &owner);
+    let limited = token("athlete-1", TRAINING_APP);
+    assert_eq!(code(&make_main(&host, &id, &limited, "phone-app")), (403, Some("app_limited")));
+    let access = json!([read("completed_workouts", "summary")]);
+    assert_eq!(code(&approve(&host, &id, &limited, "phone-app", access.clone())), (403, Some("app_limited")));
+    let stranger = token("athlete-2", ATHLETE_APP);
+    assert_eq!(make_main(&host, &id, &stranger, "phone-app").status, 404);
+    assert!(
+        !call("GET", &url(&host, &id, "/apps"), &owner, None, None).json.to_string().contains("phone-app"),
+        "nothing was listed"
+    );
+
+    // A guardian with control approves ahead for a young athlete.
+    let birth = (chrono::Utc::now() - chrono::Duration::days(15 * 365)).format("%Y-%m-%d").to_string();
+    let invited =
+        call("POST", &url(&host, &id, "/guardian-invitations"), &owner, Some(json!({ "birth_date": birth })), None);
+    assert_eq!(invited.status, 201, "{}", invited.json);
+    let guardian = token("parent-1", ATHLETE_APP);
+    let accepted = call(
+        "POST",
+        &format!("{}/v1/guardian-invitations/accept", host.url),
+        &guardian,
+        Some(json!({ "code": invited.json["code"] })),
+        None,
+    );
+    assert_eq!(accepted.status, 200, "{}", accepted.json);
+    let made = make_main(&host, &id, &guardian, "school-app");
+    assert_eq!((made.status, made.json["main"].as_bool()), (200, Some(true)), "{}", made.json);
+    assert_eq!(approve(&host, &id, &guardian, "club-app", access).status, 200);
+    let school = token("athlete-1", "school-app");
+    assert_eq!(call("GET", &url(&host, &id, "/export"), &school, None, None).status, 200);
+}
+
+/// The host refuses to approve ahead what it never treats as one of the
+/// athlete's apps: a service, the host's own pages, and an app it does not
+/// accept sign-ins from.
+#[test]
+fn approving_ahead_refuses_what_is_not_an_app() {
+    let mut config = config(&temporary("ath-host-access-"), Mode::Directory, &key_server());
+    config.sign_in.allowed_clients = vec![ATHLETE_APP.into(), "listed-app".into()];
+    config.operator = Some(ath_host::config::Operator {
+        name: "The test operator".into(),
+        contact: "operator@example.org".into(),
+        services: vec![ath_host::config::DataService {
+            name: "This test machine".into(),
+            purpose: "stores the records".into(),
+        }],
+    });
+    config.connector = Some(ath_host::config::ConnectorConfig {
+        pages_client_id: PAGES_APP.into(),
+        pages_client_secret_env: None,
+        computer_client_id: Some(COMPUTER_APP.into()),
+        scopes: ath_host::config::ConnectorConfig::default_scopes(),
+        test_photo_server: None,
+    });
+    let host = host(config);
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = create_athlete(&host, &owner);
+    let access = json!([read("completed_workouts", "summary")]);
+    let owned = |reply: Reply| (reply.status, reply.json["error"]["code"].as_str().unwrap_or_default().to_string());
+    let both = |client: &str| {
+        (owned(make_main(&host, &id, &owner, client)), owned(approve(&host, &id, &owner, client, access.clone())))
+    };
+    let refused = (422, "refused".to_string());
+    let not_found = (404, "not_found".to_string());
+    assert_eq!(both(SERVICE_APP), (refused.clone(), refused.clone()));
+    let service = make_main(&host, &id, &owner, SERVICE_APP);
+    assert!(service.json["error"]["message"].as_str().unwrap().contains("is a service"), "{}", service.json);
+    assert_eq!(both(PAGES_APP), (refused.clone(), refused));
+    assert_eq!(both("unlisted-app"), (not_found.clone(), not_found.clone()));
+    let unlisted = make_main(&host, &id, &owner, "unlisted-app");
+    assert!(unlisted.json["error"]["message"].as_str().unwrap().contains("does not accept"), "{}", unlisted.json);
+    let listed = call("GET", &url(&host, &id, "/apps"), &owner, None, None);
+    assert_eq!(listed.json["apps"].as_array().unwrap().len(), 1, "only the athlete's own app: {}", listed.json);
+    // An app the host accepts is approved ahead.
+    let made = make_main(&host, &id, &owner, "listed-app");
+    assert_eq!((made.status, made.json["used"].as_bool()), (200, Some(false)), "{}", made.json);
+}
+
+/// Most hosts accept sign-ins from any app, so `allowed_clients` is empty. On
+/// such a host the format check alone refuses text that cannot be a client ID:
+/// too long, with a control character, or with a space at either end. An ID of
+/// the longest length is still accepted.
+#[test]
+fn approving_ahead_refuses_text_that_cannot_be_a_client_id() {
+    let host = directory_host();
+    assert!(host.state.config.sign_in.allowed_clients.is_empty(), "this host accepts any app");
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = create_athlete(&host, &owner);
+    let access = json!([read("completed_workouts", "summary")]);
+    let limit = ath_host::directory::CLIENT_ID_LIMIT;
+    let long = "a".repeat(limit + 1);
+    for malformed in ["%20spaced-app", "spaced-app%20", "control%01app", "tab%09app", long.as_str()] {
+        for reply in [make_main(&host, &id, &owner, malformed), approve(&host, &id, &owner, malformed, access.clone())]
+        {
+            assert_eq!(code(&reply), (404, Some("not_found")), "{malformed}: {}", reply.json);
+            let message = reply.json["error"]["message"].as_str().unwrap();
+            assert!(message.contains("No app can have this client ID"), "{malformed}: {message}");
+        }
+    }
+    let listed = call("GET", &url(&host, &id, "/apps"), &owner, None, None);
+    assert_eq!(listed.json["apps"].as_array().unwrap().len(), 1, "only the athlete's own app: {}", listed.json);
+
+    let longest = "a".repeat(limit);
+    let made = make_main(&host, &id, &owner, &longest);
+    assert_eq!(made.status, 200, "{}", made.json);
+    assert_eq!((made.json["client_id"].as_str(), made.json["used"].as_bool()), (Some(longest.as_str()), Some(false)));
+}
+
+/// A main app approved ahead may never sign in, for example when its client ID
+/// was mistyped, so it never counts as the athlete's last way in (D270, D343).
+#[test]
+fn an_app_approved_ahead_never_counts_as_the_last_way_in() {
+    let host = directory_host();
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = create_athlete(&host, &owner);
+    assert_eq!(make_main(&host, &id, &owner, "mistyped-app").status, 200);
+    let unmark = call("DELETE", &url(&host, &id, &format!("/apps/{ATHLETE_APP}/main")), &owner, None, None);
+    assert_eq!(code(&unmark), (422, Some("refused")), "{}", unmark.json);
+    assert!(unmark.json["error"]["message"].as_str().unwrap().contains("has used this record"), "{}", unmark.json);
+    let disconnect = call("DELETE", &url(&host, &id, &format!("/apps/{ATHLETE_APP}")), &owner, None, None);
+    assert_eq!(code(&disconnect), (422, Some("refused")), "{}", disconnect.json);
+    let message = disconnect.json["error"]["message"].as_str().unwrap();
+    assert!(message.contains("has used this record") && message.contains("before disconnecting"), "{message}");
+    let review = call(
+        "POST",
+        &url(&host, &id, "/access-review"),
+        &owner,
+        Some(json!({ "disconnect_apps": [ATHLETE_APP] })),
+        None,
+    );
+    assert_eq!(code(&review), (422, Some("refused")), "{}", review.json);
+    assert_eq!(call("GET", &url(&host, &id, "/export"), &owner, None, None).status, 200, "the athlete keeps a way in");
+
+    // An unused main app's mark and connection go freely.
+    assert_eq!(make_main(&host, &id, &owner, "spare-app").status, 200);
+    let spare = call("DELETE", &url(&host, &id, "/apps/spare-app"), &owner, None, None);
+    assert_eq!(spare.status, 200, "{}", spare.json);
+    let unmarked = call("DELETE", &url(&host, &id, "/apps/mistyped-app/main"), &owner, None, None);
+    assert_eq!((unmarked.status, unmarked.json["main"].as_bool()), (200, Some(false)), "{}", unmarked.json);
+    let gone = call("DELETE", &url(&host, &id, "/apps/mistyped-app"), &owner, None, None);
+    assert_eq!(gone.status, 200, "{}", gone.json);
+    // A disconnected app that is not a main app is connected again first.
+    let again = make_main(&host, &id, &owner, "mistyped-app");
+    assert_eq!(code(&again), (422, Some("refused")), "{}", again.json);
+    assert!(again.json["error"]["message"].as_str().unwrap().contains("disconnected"), "{}", again.json);
+    // A disconnected main app is answered unchanged, and stays disconnected.
+    let spare_again = make_main(&host, &id, &owner, "spare-app");
+    assert_eq!(spare_again.status, 200, "{}", spare_again.json);
+    assert_eq!(
+        (spare_again.json["main"].as_bool(), spare_again.json["state"].as_str()),
+        (Some(true), Some("disconnected")),
+        "{}",
+        spare_again.json
+    );
+    assert_eq!(spare_again.json["approved_at"], spare.json["app"]["approved_at"], "nothing changed");
+
+    // Once a second main app has used the record, the first one's mark can go.
+    assert_eq!(make_main(&host, &id, &owner, TRAINING_APP).status, 200);
+    let still = call("DELETE", &url(&host, &id, &format!("/apps/{ATHLETE_APP}/main")), &owner, None, None);
+    assert_eq!(still.status, 422, "{}", still.json);
+    let training = token("athlete-1", TRAINING_APP);
+    assert_eq!(call("GET", &url(&host, &id, ""), &training, None, None).status, 200);
+    let removed = call("DELETE", &url(&host, &id, &format!("/apps/{ATHLETE_APP}/main")), &training, None, None);
+    assert_eq!((removed.status, removed.json["main"].as_bool()), (200, Some(false)), "{}", removed.json);
+}
+
+/// A record lists at most a fixed number of apps that have never used it, so a
+/// controller cannot fill the directory with client IDs no app signs in with.
+#[test]
+fn a_record_lists_a_limited_number_of_apps_that_have_not_used_it() {
+    let host = directory_host();
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = create_athlete(&host, &owner);
+    let limit = ath_host::directory::UNUSED_APPS_PER_RECORD;
+    let access = json!([read("completed_workouts", "summary")]);
+    for number in 0..limit {
+        let client = format!("waiting-app-{number}");
+        let reply = if number % 2 == 0 {
+            make_main(&host, &id, &owner, &client)
+        } else {
+            approve(&host, &id, &owner, &client, access.clone())
+        };
+        assert_eq!(reply.status, 200, "{client}: {}", reply.json);
+    }
+    let over = make_main(&host, &id, &owner, "one-more-app");
+    assert_eq!(code(&over), (422, Some("refused")), "{}", over.json);
+    assert!(over.json["error"]["message"].as_str().unwrap().contains(&limit.to_string()), "{}", over.json);
+    assert_eq!(code(&approve(&host, &id, &owner, "one-more-app", access.clone())), (422, Some("refused")));
+    // A listed app can still be changed.
+    assert_eq!(make_main(&host, &id, &owner, "waiting-app-1").status, 200);
+    // A disconnected app that never used the record still counts.
+    assert_eq!(call("DELETE", &url(&host, &id, "/apps/waiting-app-0"), &owner, None, None).status, 200);
+    assert_eq!(make_main(&host, &id, &owner, "one-more-app").status, 422);
+    // An app that uses the record no longer counts.
+    let waiting = token("athlete-1", "waiting-app-2");
+    assert_eq!(call("GET", &url(&host, &id, ""), &waiting, None, None).status, 200);
+    let now_room = make_main(&host, &id, &owner, "one-more-app");
+    assert_eq!(now_room.status, 200, "{}", now_room.json);
+    // Apps that sign in themselves are never limited.
+    let own = token("athlete-1", "another-own-app");
+    assert_eq!(call("GET", &url(&host, &id, ""), &own, None, None).status, 200);
+}
+
+/// An approval ahead and the app's own first request can make the app's row at
+/// the same moment. In either order, the app ends as a main app that has used
+/// the record.
+#[test]
+fn an_approval_ahead_at_the_moment_of_the_apps_first_use_ends_main_and_used() {
+    let host = directory_host();
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = create_athlete(&host, &owner);
+    let directory = &host.state.directory;
+    // The app's own request makes the row first, as a limited app.
+    let standing = runtime().block_on(directory.app_standing(&id, "first-app")).unwrap();
+    assert!(matches!(standing, ath_host::directory::AppStanding::Limited(_)));
+    let changed = runtime().block_on(directory.set_app_main(&id, "first-app", true)).unwrap();
+    let ath_host::directory::MainChange::Done(app) = changed else { panic!("not marked") };
+    assert!(app.main && app.used(), "{app:?}");
+    // The approval makes the row first.
+    let changed = runtime().block_on(directory.set_app_main(&id, "second-app", true)).unwrap();
+    let ath_host::directory::MainChange::Done(app) = changed else { panic!("not marked") };
+    assert!(app.main && !app.used(), "{app:?}");
+    let standing = runtime().block_on(directory.app_standing(&id, "second-app")).unwrap();
+    let ath_host::directory::AppStanding::Main(app) = standing else { panic!("not a main app") };
+    assert!(app.used(), "{app:?}");
+    assert!(runtime().block_on(directory.app(&id, "second-app")).unwrap().unwrap().used());
+
+    // Both at once, over the API, several times.
+    for round in 0..8 {
+        let client = format!("racing-app-{round}");
+        let app_token = token("athlete-1", &client);
+        let (approval_url, record_url) = (url(&host, &id, &format!("/apps/{client}/main")), url(&host, &id, ""));
+        let approval = {
+            let owner = owner.clone();
+            std::thread::spawn(move || call("PUT", &approval_url, &owner, None, None).status)
+        };
+        let first_use = std::thread::spawn(move || call("GET", &record_url, &app_token, None, None).status);
+        assert_eq!((approval.join().unwrap(), first_use.join().unwrap()), (200, 200), "{client}");
+        let app = listed_app(&host, &id, &owner, &client);
+        assert_eq!((app["main"].as_bool(), app["used"].as_bool()), (Some(true), Some(true)), "{app}");
+    }
 }
 
 /// An app that cannot read a part of the profile keeps it when it changes the

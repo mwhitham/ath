@@ -109,15 +109,22 @@ data class AthleteInfo(
 data class Change(val databaseRevision: Long, val recordId: String, val recordRevision: Long, val kind: String)
 data class ChangesPage(val from: Long, val to: Long, val complete: Boolean, val changes: List<Change>)
 
-/** An app the owner used with a record (D270, D343). */
+/**
+ * An app on a record's list (D270, D343): an app the owner used with the record, or one
+ * the athlete approved ahead, before the app first opened it.
+ */
 data class ConnectedApp(
     val clientId: String,
     /** `connected` or `disconnected`. */
     val state: String,
     /** True for the app that made the request. */
     val thisApp: Boolean,
+    /**
+     * When the app joined the record's list, by its first use or by an approval ahead, or
+     * when it was last connected again.
+     */
     val connectedAt: String,
-    /** The host updates it at most once an hour. */
+    /** The host updates it at most once an hour. For an app approved ahead that has not used the record yet, the same as [connectedAt]. */
     val lastUsedAt: String,
     val disconnectedAt: String?,
     /**
@@ -375,12 +382,21 @@ class HostClient(
     fun export(athleteId: String): ByteArray =
         send("GET", listOf("v1", "athletes", athleteId, "export"), accept = "application/zip")
 
+    /**
+     * The apps on a record's list: each app the owner has used with it, and each app
+     * approved ahead that has not used it yet.
+     */
     fun apps(athleteId: String): List<ConnectedApp> {
         val list = JSONObject(send("GET", listOf("v1", "athletes", athleteId, "apps")).text()).getJSONArray("apps")
         return List(list.length()) { app(list.getJSONObject(it)) }
     }
 
-    /** Disconnect an app from a record (D270). Its next request gets `app_disconnected`. */
+    /**
+     * Disconnect an app from a record (D270). Its next request gets `app_disconnected`. The
+     * last connected main app that has used the record cannot be disconnected: the host
+     * answers `refused`. A main app approved ahead that has not used the record does not
+     * count.
+     */
     fun disconnectApp(athleteId: String, clientId: String): ConnectedApp =
         app(JSONObject(send("DELETE", listOf("v1", "athletes", athleteId, "apps", clientId)).text()).getJSONObject("app"))
 
@@ -403,6 +419,8 @@ class HostClient(
      * the app asked for, which [apps] lists as `requested`. `restrictedCategories` names
      * the categories the athlete must confirm first; pass them as [confirmedRestricted]
      * once the athlete has confirmed each one. The host refuses an approval without them.
+     * The app need not have opened the record yet: approved ahead, its first sign-in reads
+     * what the athlete chose.
      */
     fun approveApp(
         athleteId: String,
@@ -418,14 +436,19 @@ class HostClient(
         return app(JSONObject(send("PUT", path, body = joined(fields)).text()))
     }
 
-    /** Make an app a main app, from a main app. A main app has the whole record. */
+    /**
+     * Make an app a main app, from a main app. A main app has the whole record. The app
+     * need not have opened the record yet: marked ahead, its first sign-in gets the whole
+     * record.
+     */
     fun makeMainApp(athleteId: String, clientId: String): ConnectedApp =
         app(JSONObject(send("PUT", listOf("v1", "athletes", athleteId, "apps", clientId, "main")).text()))
 
     /**
      * Remove the main-app mark from an app, from a main app. The app keeps only what the
-     * athlete approved for it. The last connected main app keeps its mark: the host
-     * answers `refused`.
+     * athlete approved for it. The last connected main app that has used the record keeps
+     * its mark: the host answers `refused`. A main app approved ahead that has not used the
+     * record does not count.
      */
     fun removeMainApp(athleteId: String, clientId: String): ConnectedApp =
         app(JSONObject(send("DELETE", listOf("v1", "athletes", athleteId, "apps", clientId, "main")).text()))
