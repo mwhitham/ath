@@ -28,7 +28,7 @@ The host makes these checks on every token. If any check fails, the request gets
 | How it was signed | Accepts only key-pair signatures: RS256, RS384, RS512, PS256, PS384, PS512, ES256, ES384, and EdDSA. It refuses a token signed with a shared secret, such as HS256. |
 | The signing key | Reads the provider's public keys from `jwks_uri`, and picks the one the token names in its `kid` field, the key ID. A token with no `kid` is accepted only when the provider publishes exactly one key. |
 | Who issued it | The token's `iss` must equal `sign_in.issuer`, character for character. |
-| Who it is for | The token's `aud` must contain `sign_in.audience`. `aud` can be one value or a list. |
+| Who it is for | The token's `aud` must contain `sign_in.audience` or the host's `public_url`. `aud` can be one value or a list. |
 | When it ends | The token's `exp` must be in the future. The host allows 30 seconds for clocks that differ. |
 | Who signed in | The token must have a `sub`, the provider's ID for the person. |
 | Which app | The token must name the app it was issued to, in `azp`, or in `client_id` when there is no `azp`. When `sign_in.allowed_clients` is not empty, the app must be in it. |
@@ -57,6 +57,8 @@ If you change provider or issuer later, everyone arrives as a new person. The ho
     Apps ask for such a token by sending `resource=<public_url>` when they sign a person in. This is the standard way to name the server a token is for.
 
     If your provider ignores `resource`, set a default audience for the apps instead. Most providers call this setting an API, a resource, or an audience.
+
+    WorkOS works differently. It gives every app registered by hand a fixed audience, its environment's client ID, so `audience` is set to that value. [Sign in with WorkOS](/developers/host/sign-in-with-workos) shows how.
   </Step>
   <Step title="Make tokens name the app">
     Check that your provider's access tokens have `azp` or `client_id`, set to the app's client ID. The host refuses a token that names no app. Each app's client ID matters: athletes share data with a coach through one named app.
@@ -76,7 +78,7 @@ If you change provider or issuer later, everyone arrives as a new person. The ho
     ```
 
     - `issuer` (required): the provider's issuer, exactly as in the `iss` of its tokens.
-    - `audience` (required): the value `aud` must contain. Use your `public_url`.
+    - `audience` (required): an audience the host API takes, beside `public_url`. A token's `aud` must contain one of the two. Use your `public_url`, unless your provider writes a fixed audience, as WorkOS does.
     - `jwks_uri` (optional): where to read the provider's public keys. Without it, the host reads the address from `<issuer>/.well-known/openid-configuration`.
     - `allowed_clients` (optional, empty by default): the client IDs of the apps the host accepts. When the list is empty, the host accepts any app your provider issued a token to.
     - `service_clients` (optional, empty by default): the client IDs of services, such as a sync service. See [Invite people and apps](/developers/host/invite-people-and-apps).
@@ -153,7 +155,7 @@ Each message below comes back in the `message` field of a `401 sign_in_required`
 
 **`The access token was refused: InvalidIssuer`.** The token's `iss` differs from `issuer`. Look for a missing or extra `/` at the end.
 
-**`The access token was refused: InvalidAudience`.** The token's `aud` does not contain `audience`. The app did not ask for a token for the host, or the provider ignored the request. Set a default audience at the provider.
+**`The access token was refused: InvalidAudience`.** The token's `aud` contains neither `audience` nor `public_url`. The app did not ask for a token for the host, or the provider ignored the request. Set a default audience at the provider.
 
 **`The access token does not name the app it was issued to`.** The token has neither `azp` nor `client_id`. Add one at the provider, often with a claim mapper, a provider setting that adds a field to tokens.
 

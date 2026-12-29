@@ -153,7 +153,7 @@ async fn idempotent(State(state): State<Shared>, request: Request, next: Next) -
     let (Some(key), Some(token), true, false) = (key, token, changes, excluded) else {
         return next.run(request).await;
     };
-    let Ok(verified) = state.verifier.verify(&token).await else {
+    let Ok(verified) = state.verifier.verify(&token, state.config.host_resource()).await else {
         return next.run(request).await;
     };
     let Ok(principal) = state.directory.principal(&verified.issuer, &verified.subject, verified.name.as_deref()).await
@@ -239,7 +239,7 @@ impl FromRequestParts<Shared> for Caller {
             .and_then(|value| value.to_str().ok())
             .and_then(bearer_token)
             .ok_or_else(|| ApiError::sign_in_required("Sign in and send the access token as a Bearer token"))?;
-        let verified = state.verifier.verify(token.trim()).await?;
+        let verified = state.verifier.verify(token.trim(), state.config.host_resource()).await?;
         let principal = state
             .directory
             .principal(&verified.issuer, &verified.subject, verified.name.as_deref())
@@ -644,9 +644,12 @@ fn staged_upload(state: &AppState, resource_id: &str, upload_id: &str) -> ApiRes
 
 // ---- Discovery -------------------------------------------------------------------
 
+/// `GET /.well-known/oauth-protected-resource`: the host API's resource and its
+/// sign-in provider. Apps ask the provider for a token for this resource, so the
+/// host API takes a token whose audience is exactly this value.
 pub(crate) async fn protected_resource(State(state): State<Shared>) -> Json<shapes::ProtectedResource> {
     Json(shapes::ProtectedResource {
-        resource: state.config.public_url.clone(),
+        resource: state.config.host_resource().to_string(),
         authorization_servers: vec![state.verifier.issuer().to_string()],
         bearer_methods_supported: vec!["header".to_string()],
         resource_name: "Athletic Standard host".to_string(),

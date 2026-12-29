@@ -167,13 +167,18 @@ fn yes() -> bool {
 pub struct SignInConfig {
     /// The OpenID Connect issuer, exactly as it appears in tokens (D260).
     pub issuer: String,
-    /// The audience tokens for this API must name.
+    /// The audience a token for this API may name. The host API also takes a
+    /// token for the host's own resource, `public_url`. With most providers this
+    /// is `public_url` too. With WorkOS it is the environment's client ID,
+    /// because WorkOS gives every app registered by hand that audience.
     pub audience: String,
     /// Where to read signing keys. When absent, the issuer's discovery document says.
     #[serde(default)]
     pub jwks_uri: Option<String>,
-    /// Client IDs this host accepts. When empty, any client the provider issued a
-    /// token to is accepted; grants still name the client.
+    /// Client IDs this host API accepts. When empty, any client the provider
+    /// issued a token to is accepted; grants still name the client. When the
+    /// audience names a whole provider environment, as WorkOS's client ID does,
+    /// this list is what keeps the environment's other apps out.
     #[serde(default)]
     pub allowed_clients: Vec<String>,
     /// Client IDs that are services, such as a sync service (D344). A token issued
@@ -312,6 +317,14 @@ impl Config {
     /// The public address without a trailing slash.
     pub fn public_base(&self) -> &str {
         self.public_url.trim_end_matches('/')
+    }
+
+    /// The host API's resource: `public_url` exactly as the protected-resource
+    /// metadata publishes it (RFC 9728). Apps that read the metadata ask the
+    /// provider for a token for this resource, so the host API takes it as an
+    /// audience beside `sign_in.audience`, and the host's own pages ask for it.
+    pub fn host_resource(&self) -> &str {
+        &self.public_url
     }
 
     /// The hosted connector's address, which is also the audience of a chat

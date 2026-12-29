@@ -867,10 +867,19 @@ fn websocket_base(base: &str) -> String {
     }
 }
 
-/// Check, when the host starts, that a connector has what its pages show.
+/// Check, when the host starts, that a connector has what its pages show, and
+/// that its tokens stay apart from the host API's.
 pub fn check_config(config: &crate::config::Config) -> Result<(), String> {
     if config.connector.is_some() && config.operator.is_none() {
         return Err("the connector needs the operator settings: name, contact, and every service that handles athletes' data, which the consent page shows".to_string());
+    }
+    // `sign_in.audience` may be any value, such as WorkOS's environment client
+    // ID, so it could name the `/mcp` address by mistake. Then a chat app's
+    // token would work on the host API too, and the two kinds of token must
+    // never stand in for each other (D389).
+    let connector_resource = config.connector_resource();
+    if config.connector.is_some() && config.sign_in.audience.trim_end_matches('/') == connector_resource {
+        return Err(format!("sign_in.audience is the connector's address, {connector_resource}, so a chat app's token would also work on the host API. Set it to public_url, or with WorkOS to the environment's client ID"));
     }
     Ok(())
 }

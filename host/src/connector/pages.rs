@@ -242,6 +242,9 @@ pub(crate) async fn sign_in(State(state): State<Shared>, Query(query): Query<Sig
     }
     let challenge = base64(&Sha256::digest(verifier.as_bytes()), true);
     let callback = format!("{}/account/callback", state.config.public_base());
+    // The pages ask for the host's own published resource, an address, and never
+    // for `sign_in.audience`: on a WorkOS host that is the environment's client
+    // ID, which is not an address a provider takes as a `resource`.
     let Ok(address) = url::Url::parse_with_params(
         authorize,
         [
@@ -252,7 +255,7 @@ pub(crate) async fn sign_in(State(state): State<Shared>, Query(query): Query<Sig
             ("state", code.as_str()),
             ("code_challenge", challenge.as_str()),
             ("code_challenge_method", "S256"),
-            ("resource", state.config.sign_in.audience.as_str()),
+            ("resource", state.config.host_resource()),
         ],
     ) else {
         return failed("the provider's authorization_endpoint is not an address");
@@ -370,7 +373,8 @@ pub(crate) async fn callback(
     };
     let callback = format!("{}/account/callback", state.config.public_base());
     let client = connector.pages_client_id.clone();
-    let audience = state.config.sign_in.audience.clone();
+    // The same resource as at sign-in.
+    let resource = state.config.host_resource().to_string();
     let code = code.clone();
     let verifier = pending.verifier.clone();
     let exchanged = tokio::task::spawn_blocking(move || {
@@ -382,7 +386,7 @@ pub(crate) async fn callback(
                 ("redirect_uri", &callback),
                 ("client_id", &client),
                 ("code_verifier", &verifier),
-                ("resource", &audience),
+                ("resource", &resource),
             ],
             &client,
             secret.as_deref(),
@@ -408,7 +412,11 @@ pub(crate) async fn callback(
             "The sign-in provider sent no access token.",
         );
     };
-    let verified = match state.verifier.verify_pages(access_token, &connector.pages_client_id).await {
+    let verified = match state
+        .verifier
+        .verify_pages(access_token, state.config.host_resource(), &connector.pages_client_id)
+        .await
+    {
         Ok(verified) if !verified.service => verified,
         Ok(_) => {
             return message(StatusCode::FORBIDDEN, "Sign-in did not finish", "A service cannot sign in to these pages.")

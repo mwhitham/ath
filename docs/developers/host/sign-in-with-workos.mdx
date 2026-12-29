@@ -1,10 +1,12 @@
 ---
 title: "Sign in with WorkOS"
 description: "Set up WorkOS AuthKit so people sign in to ath-host, chat apps reach its hosted connector, and computers link to it, with the settings each needs."
-keywords: ["WorkOS", "AuthKit", "WorkOS Connect", "OAuth application", "Resource Indicator", "sign_in", "ath-host sign-in", "hosted connector", "Claude connector", "ChatGPT connector", "ath mcp link", "check-sign-in"]
+keywords: ["WorkOS", "AuthKit", "WorkOS Connect", "OAuth application", "M2M application", "Resource Indicator", "environment client ID", "audience", "allowed_clients", "sign_in", "ath-host sign-in", "hosted connector", "Claude connector", "ChatGPT connector", "ath mcp link", "check-sign-in"]
 ---
 
 This guide sets up WorkOS AuthKit, a sign-in service that WorkOS runs, as the sign-in provider for `ath-host`, the Athletic Standard host program. When you finish, people sign in with an AuthKit account. The host then accepts the access tokens WorkOS gives their apps. A second part sets up the hosted connector, so chat apps such as Claude and ChatGPT reach athletes' records, and computers link to the host.
+
+Every step is a setting in the WorkOS dashboard or in the host's configuration file.
 
 <Note>
   These settings follow WorkOS's own documentation. No one has yet tried them with a live WorkOS account. Check each one in your WorkOS dashboard, and test with a real sign-in before you invite athletes.
@@ -13,44 +15,78 @@ This guide sets up WorkOS AuthKit, a sign-in service that WorkOS runs, as the si
 ## Before you start
 
 - A WorkOS account with AuthKit turned on. Your AuthKit domain is shown in the WorkOS dashboard, such as `example.authkit.app`.
+- The WorkOS environment the host uses, such as Production. An environment is one set of apps, settings, and sign-ins in WorkOS, with its own client ID. Do every step in the same environment.
 - Your host's `public_url`, such as `https://records.example.org`.
 - [Sign in with another provider](/developers/host/sign-in-with-another-provider) explains what the host checks in each token. This page applies those checks to WorkOS.
+
+## How WorkOS chooses a token's audience
+
+A token's audience is its `aud` field, which names the server the token is for. Apps ask for an audience with `resource`, a value in the sign-in request. WorkOS answers in one of two ways:
+
+- **Apps you register by hand** get your environment's client ID as the audience, whatever `resource` they send. These are `ath`, phone apps, coach apps, the host's own pages, the app for linked computers, and every service.
+- **Apps that register themselves**, such as Claude and ChatGPT, get the address they ask for, when it is a Resource Indicator: an address you list in the WorkOS dashboard as one a token may be for. An app that asks for no address gets the Resource Indicator you set as the default.
+
+So the host API takes two audiences. One is `sign_in.audience`, which you set to your environment's client ID. The other is your `public_url`, which an app that registers itself asks for. The hosted connector at `<public_url>/mcp` takes only tokens whose audience is `<public_url>/mcp`. The host API refuses those tokens.
 
 ## Settings for the host
 
 | Host setting | Value for WorkOS |
 | --- | --- |
-| `issuer` | Your AuthKit domain as an address, such as `https://example.authkit.app`. |
-| `jwks_uri` | `https://<AuthKit domain>/oauth2/jwks`. Set it: WorkOS publishes its keys at this address. |
-| `audience` | Your `public_url`. WorkOS puts it in the token's `aud`, the field that names the server the token is for, once you add it as a Resource Indicator. The steps show how. |
-| `allowed_clients` | The client IDs of the apps you register, or an empty list to accept every app. |
+| `issuer` | Your AuthKit domain as an address, starting with `https://`. |
+| `jwks_uri` | Your AuthKit domain as an address, followed by `/oauth2/jwks`. Set it: WorkOS publishes its keys there. |
+| `audience` | Your environment's client ID. The steps show where to find it. |
+| `allowed_clients` | The client ID of every app and service that uses the host API. Do not leave it empty. The warning below says why. |
+| `service_clients` | The client IDs of your services, such as a sync service. Leave it out if you run none. |
+
+<Warning>
+  When `audience` is your environment's client ID, a token shows only that it came from your WorkOS environment, not that it is meant for this host. `allowed_clients` is what keeps out the other apps in the same environment. When the list is empty, the host API accepts a token from any app in the environment. That includes apps you made for other services, and any tool that registered itself.
+</Warning>
 
 The host also reads which app a token was issued to. Most providers name the app in the token's `azp` field. WorkOS sends no `azp` and names the app in `client_id`, so the host reads `client_id`.
 
-WorkOS can also issue tokens for AI agents from the same issuer, marked with `sub_profile` set to `ai_agent`. The host does not read `sub_profile`, so it treats such a token like any other.
+WorkOS can also issue tokens for AI agents from the same issuer, marked with `sub_profile` set to `ai_agent`. The host does not read `sub_profile`, so such a token must pass the same checks as any other token, including `allowed_clients`.
 
 ## Steps
 
 <Steps>
-  <Step title="Add the host as a Resource Indicator">
-    A Resource Indicator tells WorkOS which server a token is for. In the WorkOS dashboard, add your `public_url` as a Resource Indicator.
+  <Step title="Add the host's addresses as Resource Indicators, and set the default">
+    In the WorkOS dashboard, add two Resource Indicators:
 
-    Then open the menu next to it and choose **Set as default**. Tokens then name the host even when an app does not ask for it.
+    - Your `public_url`, such as `https://records.example.org`. An app that registers itself asks for it to reach the host API. `ath`, phone apps, and the host's own pages send it too, and WorkOS ignores it for them.
+    - `<public_url>/mcp`, such as `https://records.example.org/mcp`. This is the hosted connector's address.
 
-    Without a Resource Indicator, `aud` holds your environment's client ID, and the host refuses the token.
+    Then open the menu next to `<public_url>/mcp` and choose **Set as default**. A chat app that asks for no address then still gets a token for the connector.
+
+    Without a default, an app that asks for no address gets your environment's client ID, which the host API also takes. Then only `allowed_clients` keeps it out. So add `<public_url>/mcp` and set it as the default, even if you do not run the connector.
+
+    Do not make `public_url` the default, because then an app that asks for no address would get a token for the host API.
+  </Step>
+  <Step title="Find your environment's client ID">
+    In the WorkOS dashboard, open the **Applications** page. Find the application marked **Default**, and copy its **Client ID**, such as `client_01EXAMPLEENVIRONMENT`.
+
+    This is your environment's client ID. WorkOS puts it in the `aud` of every token for an app you register by hand, and of every service's token. It goes in `sign_in.audience`.
   </Step>
   <Step title="Register each app">
-    Register each app that signs people in to the host as an [OAuth](/reference/help/glossary#o) application in WorkOS. WorkOS gives each one a client ID, the app's public name.
+    Register each app that signs people in to the host as an [OAuth](/reference/help/glossary#o) application in WorkOS. WorkOS gives each one a client ID, the app's public name. Every app that uses the host API goes in `allowed_clients`.
 
     - Mark apps that run on a person's device as **Public** when you create them: phone apps, desktop apps, and command-line tools such as `ath`. A public app keeps no client secret. WorkOS requires it to use Proof Key for Code Exchange (PKCE), a one-time secret that protects the sign-in.
     - Apps send people to `https://<AuthKit domain>/oauth2/authorize` to sign in.
 
     [Invite people and apps](/developers/host/invite-people-and-apps) says what each kind of app needs, including the `ath` command.
   </Step>
-  <Step title="Let AI tools register themselves">
-    AI tools that follow the Model Context Protocol (MCP) can register themselves as apps when they first connect. To allow this, turn on Client ID Metadata Documents in the WorkOS dashboard, under **Connect**, then **Configuration**. A Client ID Metadata Document is a page at the tool's own address that describes the tool. For older tools, also turn on Dynamic Client Registration, the older way for tools to register.
+  <Step title="Register each service">
+    A service is a program that signs in as itself, not as a person, such as a sync service that adds athletes' data from providers. Register each one as a machine-to-machine (M2M) application, WorkOS's name for an app that signs in with its own client ID and client secret.
 
-    These tools arrive with client IDs you did not register. For the host's API, add them to `allowed_clients`, or leave the list empty. The hosted connector, at `<public_url>/mcp`, does not check `allowed_clients`, so you do not add chat apps to it. Skip this step if no AI tool will connect.
+    WorkOS gives a service's token your environment's client ID as its audience, and the service's client ID as its `sub`. That is what the host needs from a service. Put its client ID in both `service_clients` and `allowed_clients`, or skip this step if you run no service.
+  </Step>
+  <Step title="Let AI tools register themselves">
+    AI tools that follow the Model Context Protocol (MCP) can register themselves as apps when they first connect. To allow this, turn on Client ID Metadata Documents in the WorkOS dashboard, under **Connect**, then **Configuration**. A Client ID Metadata Document is a page at the tool's own address that describes the tool.
+
+    For older tools, also turn on Dynamic Client Registration, the older way for tools to register. A tool that reads the host's sign-in details asks for your `public_url`, so its token works on the host API. Its client ID must still be in `allowed_clients`.
+
+    With a Client ID Metadata Document, the client ID is that page's address, so you can list it before the tool connects. With Dynamic Client Registration, WorkOS makes the client ID when the tool registers, so you add it afterwards.
+
+    The hosted connector, at `<public_url>/mcp`, does not check `allowed_clients`, so you do not add chat apps to it. Skip this step if no AI tool will connect.
   </Step>
   <Step title="Write the sign-in settings">
     Put your values in the `sign_in` part of the configuration file:
@@ -59,9 +95,15 @@ WorkOS can also issue tokens for AI agents from the same issuer, marked with `su
     {
       "sign_in": {
         "issuer": "https://example.authkit.app",
-        "audience": "https://records.example.org",
+        "audience": "client_01EXAMPLEENVIRONMENT",
         "jwks_uri": "https://example.authkit.app/oauth2/jwks",
-        "allowed_clients": ["client_01EXAMPLEATHLETEAPP", "client_01EXAMPLECOACHAPP", "client_01EXAMPLEATHCLI"]
+        "allowed_clients": [
+          "client_01EXAMPLEATHLETEAPP",
+          "client_01EXAMPLECOACHAPP",
+          "client_01EXAMPLEATHCLI",
+          "client_01EXAMPLESYNC"
+        ],
+        "service_clients": ["client_01EXAMPLESYNC"]
       }
     }
     ```
@@ -74,16 +116,15 @@ WorkOS can also issue tokens for AI agents from the same issuer, marked with `su
 
 The hosted connector lets chat apps reach athletes' records at `<public_url>/mcp`, and lets each athlete link a computer with `ath mcp link`. It needs three more things in WorkOS, and two more parts of the configuration file. Skip this part if you do not run the connector.
 
-<Steps>
-  <Step title="Add the connector as a second Resource Indicator">
-    In the WorkOS dashboard, add `<public_url>/mcp` as a Resource Indicator, such as `https://records.example.org/mcp`. Keep `public_url` as the default.
+In the first step of this guide, you made `<public_url>/mcp` the default Resource Indicator. A chat app asks for that address when it signs in, so its tokens have `<public_url>/mcp` as their audience. The host takes only those tokens there, and refuses them on its API.
 
-    A chat app asks for the connector's address when it signs in, so its tokens name `/mcp`. The host takes only those tokens there, and refuses them on its API.
-  </Step>
+<Steps>
   <Step title="Register an app for the host's own pages">
     The host's approval page and account page need an app of their own in WorkOS to sign athletes in. Register it as an OAuth app, with this redirect address: `<public_url>/account/callback`.
 
     Its client ID goes in `connector.pages_client_id`. If WorkOS gives it a client secret, put the secret in an environment variable, and name the variable in `connector.pages_client_secret_env`.
+
+    The pages ask WorkOS for a token for your `public_url`, and WorkOS gives them the environment's client ID instead. The pages take either audience. They do not check `allowed_clients`, so you do not add this app to it.
   </Step>
   <Step title="Register a public app for linked computers">
     `ath mcp link` signs a computer in with its own app. Register it as a **Public** app, as for the `ath` command in [Invite people and apps](/developers/host/invite-people-and-apps). Give it these two settings:
@@ -91,10 +132,10 @@ The hosted connector lets chat apps reach athletes' records at `<public_url>/mcp
     - The redirect address `http://127.0.0.1:<any port>/callback`. `ath mcp link` listens on a free port of the computer itself, called a loopback address, for the end of the sign-in.
     - The `offline_access` scope, so WorkOS gives the computer a refresh token. A refresh token lets the computer get new access tokens and stay linked after the first one expires.
 
-    Its client ID goes in `connector.computer_client_id`, and in `allowed_clients` when that list is not empty. The host links a computer only with a token issued to this app.
+    Its client ID goes in `connector.computer_client_id`, and in `allowed_clients`. The host links a computer only with a token issued to this app.
   </Step>
   <Step title="Let chat apps register themselves">
-    Claude registers with a Client ID Metadata Document. ChatGPT uses Dynamic Client Registration. Turn on both in the WorkOS dashboard, under **Connect**, then **Configuration**.
+    Claude registers with a Client ID Metadata Document. ChatGPT uses Dynamic Client Registration. Turn on both in the WorkOS dashboard, under **Connect**, then **Configuration**. If you turned them on for AI tools in the first part of this guide, they are already on.
   </Step>
   <Step title="Write the connector settings">
     Add `operator` and `connector` to the configuration file. The approval page shows `operator` to each athlete, so name every service that handles the data, WorkOS too:
@@ -116,13 +157,33 @@ The hosted connector lets chat apps reach athletes' records at `<public_url>/mcp
     }
     ```
 
+    Also add the linked-computer app's client ID, `client_01EXAMPLEATHLINK` in this example, to `sign_in.allowed_clients`. The host refuses `ath mcp link` without it.
+
     `connector.scopes` sets what a chat app asks WorkOS for. It is `openid`, `profile`, `email`, and `offline_access` unless you set it. Restart the host so it reads the new settings.
   </Step>
 </Steps>
 
 ## Check that it worked
 
-Sign in through one of your apps, and send its access token to the host:
+Sign in through one of your apps, and copy its access token into the variable `TOKEN`. First, read the token's middle part, which holds its fields. This command decodes it on your own computer:
+
+```bash
+python3 -c 'import sys, json, base64; part = sys.argv[1].split(".")[1]; print(json.dumps(json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))), indent=2))' "$TOKEN"
+```
+
+For an invented token from the `ath` command, it prints:
+
+```json
+{
+  "iss": "https://example.authkit.app",
+  "sub": "user_01EXAMPLEPERSON",
+  "aud": "client_01EXAMPLEENVIRONMENT",
+  "client_id": "client_01EXAMPLEATHCLI",
+  "exp": 1798761600
+}
+```
+
+`ath` is an app registered by hand, so `aud` must equal `audience` in your settings. `client_id` must be in `allowed_clients`. Then send the token to the host:
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8080/v1/me
@@ -132,13 +193,22 @@ The host answers with the person it sees and the app's client ID. [Sign in with 
 
 When you create the first owner with `ath-host setup`, use the same issuer as in `sign_in`, and the person's WorkOS user ID as `--subject`. The user ID is the `sub` of their access token.
 
-For the hosted connector, check what Claude or ChatGPT would refuse in WorkOS's settings:
+To check that Claude and ChatGPT can sign in to the hosted connector, run:
 
 ```bash
 ath-host check-sign-in --config /etc/ath-host/ath-host.json
 ```
 
-It prints `ok` or `problem` for each part, and ends with `Claude and ChatGPT can sign in through this provider.` when nothing would be refused.
+It prints `ok`, `advice`, or `problem` for each part. It ends with `Claude and ChatGPT can sign in through this provider.` when nothing would be refused. It recognizes WorkOS only when `issuer` ends in `authkit.app` or `workos.com`. If AuthKit uses your own domain, it gives no advice about the audience.
+
+## Change a host that uses public_url as the audience
+
+A WorkOS host whose `sign_in.audience` is its `public_url` refuses every token from an app registered by hand. Change it this way:
+
+1. In the WorkOS dashboard, add `<public_url>/mcp` as a Resource Indicator if it is not there, and set it as the default. Keep `public_url` as a Resource Indicator.
+2. Set `sign_in.audience` to your environment's client ID, and list every app and service that uses the host API in `allowed_clients`.
+3. Restart the host.
+4. Ask people to sign in again, and reconnect each chat app. A refresh token issued before the change keeps giving access tokens with the old audience.
 
 ## What can go wrong
 
@@ -148,7 +218,23 @@ It prints `ok` or `problem` for each part, and ends with `Claude and ChatGPT can
 The access token was refused: InvalidAudience
 ```
 
-The token's `aud`, the address it is for, is not your `public_url`. Add the Resource Indicator and set it as the default.
+The token's `aud` matches neither `audience` nor your `public_url`. An app registered by hand gets your environment's client ID, so set `audience` to it. A token for `<public_url>/mcp` is for the connector, and the host API never takes it.
+
+**The host will not start, because `sign_in.audience` is the connector's address.**
+
+```text wrap
+ath-host: sign_in.audience is the connector's address, https://records.example.org/mcp, so a chat app's token would also work on the host API. Set it to public_url, or with WorkOS to the environment's client ID
+```
+
+`audience` holds `<public_url>/mcp`, the Resource Indicator you set as the default. Set it to your environment's client ID from the **Applications** page instead.
+
+**`ath-host check-sign-in` gives advice about the audience.**
+
+```text wrap
+advice   sign_in.audience is the host's public_url, https://records.example.org. WorkOS gives apps registered by hand, such as ath, phone apps, and the host's own pages, the environment's client ID as their audience. So the host API refuses their tokens. Set sign_in.audience to that client ID: in the WorkOS dashboard, it is the Client ID of the application marked Default on the Applications page. Then list every app that uses the host API in allowed_clients.
+```
+
+The host refuses every app registered by hand until you do this.
 
 **The host refuses the token's issuer.**
 
@@ -164,11 +250,11 @@ The access token was refused: InvalidIssuer
 This host does not accept tokens issued to this app
 ```
 
-The app's client ID is not in `allowed_clients`. Add it, or leave the list empty.
+The app's client ID is not in `allowed_clients`. Add it, and restart the host. Do not empty the list instead: with WorkOS, an empty list lets in every app in your environment.
 
-**An AI tool signs in, but the host refuses it.** Self-registered tools have client IDs you did not choose. Leave `allowed_clients` empty, or add the tool's client ID. This applies to the host's API only, not to the connector.
+**An AI tool signs in, but the host API refuses it.** Self-registered tools have client IDs you did not choose. Add the tool's client ID to `allowed_clients`. If the host answers `InvalidAudience`, the tool asked for no address and got the connector's address as its audience. It must ask for your `public_url`. None of this applies to the connector.
 
-**A chat app's token is refused on `/mcp` with `invalid_token`.** The token does not name `<public_url>/mcp`. Add the connector's address as a Resource Indicator.
+**A chat app's token is refused on `/mcp` with `invalid_token`.** The token does not name `<public_url>/mcp`. Add the connector's address as a Resource Indicator, and set it as the default. A chat app that connected before you changed the default can keep its old audience, so reconnect it.
 
 **`ath mcp link` gets `403`.** The computer signed in with an app whose client ID is not the one in `connector.computer_client_id`. Check that the setting holds the client ID of the public app for linked computers.
 

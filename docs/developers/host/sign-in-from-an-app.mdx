@@ -114,7 +114,9 @@ On a phone, the iPhone and Android libraries do these steps for you. See [Sign i
 
     `openBrowser` is your app's way to open a web address in the system browser, such as the `open` package in Node.js. Use the system browser, not a web view inside your app, so the person can see they are on the provider's real page.
 
-    `resource` asks the provider for a token meant for this host. The host refuses a token meant for anything else. `offline_access` asks for a refresh token.
+    `resource` asks the provider for a token meant for this host. Some providers, such as WorkOS, ignore it for an app registered by hand. They write a fixed audience instead, which the operator puts in `sign_in.audience`.
+
+    The host API takes a token for either one, and refuses a token meant for anything else, such as the host's `/mcp` address. `offline_access` asks for a refresh token.
   </Step>
   <Step title="Trade the code for tokens">
     Send the code and the verifier to the provider's token address:
@@ -188,7 +190,11 @@ Call [`GET /v1/me`](/api-reference/discovery/get-me) with the token, as step 5 d
 
 The host answers every refused token with `401 sign_in_required`. The message says which check failed.
 
-**`The access token was refused: InvalidAudience`.** The token is meant for another address. Send `resource` set to the host's `resource` value, in both the sign-in address and the token request. Some providers ignore `resource` and set the audience in their own settings instead. The sign-in pages say how for each provider.
+**`The access token was refused: InvalidAudience`.** The token is meant for something else. Send `resource` set to the host's `resource` value, in both the sign-in address and the token request.
+
+Some providers ignore `resource`. Some set the audience in their own settings. Others, such as WorkOS, write a fixed audience, which the operator must put in `sign_in.audience`.
+
+Ask the operator to check `sign_in.audience`. The sign-in pages say how for each provider.
 
 **`The access token was refused: ExpiredSignature`.** The token ran out. Renew it with the refresh token. The host allows 30 seconds for clocks that differ.
 

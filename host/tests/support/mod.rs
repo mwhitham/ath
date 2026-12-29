@@ -510,6 +510,22 @@ pub struct ConnectorProvider {
     pub issuer: String,
     /// The client IDs chat apps registered.
     pub registered: Arc<Mutex<Vec<String>>>,
+    /// When set, `/token` gives this audience whatever `resource` the app
+    /// asked for, as WorkOS does for an app registered by hand: such an app
+    /// gets the environment's client ID.
+    pub hand_made_audience: Arc<Mutex<Option<String>>>,
+    /// Every `resource` an app asked for, in order.
+    pub asked: Arc<Mutex<Vec<Asked>>>,
+}
+
+/// One `resource` an app asked the connector's provider for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asked {
+    /// `authorize` or `token`.
+    pub step: &'static str,
+    pub client: String,
+    /// The `resource` value, or `None` when the app sent none.
+    pub resource: Option<String>,
 }
 
 pub fn connector_provider() -> ConnectorProvider {
@@ -530,6 +546,8 @@ pub fn connector_provider() -> ConnectorProvider {
         issuer: Arc<Mutex<String>>,
         codes: Arc<Mutex<HashMap<String, Issued>>>,
         registered: Arc<Mutex<Vec<String>>>,
+        hand_made_audience: Arc<Mutex<Option<String>>>,
+        asked: Arc<Mutex<Vec<Asked>>>,
     }
 
     fn base64_url(bytes: &[u8]) -> String {
@@ -578,6 +596,11 @@ pub fn connector_provider() -> ConnectorProvider {
         {
             return (StatusCode::BAD_REQUEST, "not a PKCE request").into_response();
         }
+        provider.asked.lock().unwrap().push(Asked {
+            step: "authorize",
+            client: client.clone(),
+            resource: field("resource"),
+        });
         let code = uuid::Uuid::new_v4().simple().to_string();
         let subject = field("login_hint").unwrap_or_else(|| "athlete-1".into());
         provider.codes.lock().unwrap().insert(
@@ -604,8 +627,14 @@ pub fn connector_provider() -> ConnectorProvider {
         {
             return (StatusCode::BAD_REQUEST, Json(json!({ "error": "invalid_grant" }))).into_response();
         }
+        provider.asked.lock().unwrap().push(Asked {
+            step: "token",
+            client: issued.client.clone(),
+            resource: form.get("resource").cloned(),
+        });
         let issuer = provider.issuer.lock().unwrap().clone();
-        let resource = form.get("resource").cloned().or(issued.resource).unwrap_or_default();
+        let hand_made = provider.hand_made_audience.lock().unwrap().clone();
+        let resource = hand_made.or(form.get("resource").cloned()).or(issued.resource).unwrap_or_default();
         let access = token_with(json!({
             "iss": issuer, "sub": issued.subject, "aud": resource, "client_id": issued.client,
             "name": issued.subject, "exp": far_future(),
@@ -629,6 +658,8 @@ pub fn connector_provider() -> ConnectorProvider {
         issuer: Arc::new(Mutex::new(String::new())),
         codes: Arc::new(Mutex::new(HashMap::new())),
         registered: Arc::new(Mutex::new(Vec::new())),
+        hand_made_audience: Arc::new(Mutex::new(None)),
+        asked: Arc::new(Mutex::new(Vec::new())),
     };
     let jwks = json!({ "keys": [{ "kty": "OKP", "crv": "Ed25519", "x": PUBLIC_X, "kid": "test-key", "alg": "EdDSA", "use": "sig" }] });
     let router = Router::new()
@@ -641,5 +672,10 @@ pub fn connector_provider() -> ConnectorProvider {
         .with_state(provider.clone());
     let issuer = format!("http://{}", serve(router));
     *provider.issuer.lock().unwrap() = issuer.clone();
-    ConnectorProvider { issuer, registered: provider.registered }
+    ConnectorProvider {
+        issuer,
+        registered: provider.registered,
+        hand_made_audience: provider.hand_made_audience,
+        asked: provider.asked,
+    }
 }

@@ -2,6 +2,11 @@
 //! say in plain English what Claude or ChatGPT would refuse (spec section
 //! 15.1). WorkOS AuthKit is the documented provider (D381); another OpenID
 //! provider works when it has the same parts.
+//!
+//! It also gives advice that is not a refusal: on a WorkOS host whose
+//! `sign_in.audience` is `public_url`, the host API refuses the tokens of every
+//! app registered by hand, because WorkOS gives them the environment's client ID
+//! as their audience.
 
 use std::time::Duration;
 
@@ -14,15 +19,33 @@ use crate::config::Config;
 pub struct Finding {
     /// False for something a chat app would refuse.
     pub ok: bool,
+    /// True for advice: nothing a chat app would refuse, but a setting that
+    /// makes the host refuse some apps. Advice is `ok`, so it never makes the
+    /// command fail.
+    pub advice: bool,
     pub text: String,
 }
 
 fn ok(text: impl Into<String>) -> Finding {
-    Finding { ok: true, text: text.into() }
+    Finding { ok: true, advice: false, text: text.into() }
 }
 
 fn problem(text: impl Into<String>) -> Finding {
-    Finding { ok: false, text: text.into() }
+    Finding { ok: false, advice: false, text: text.into() }
+}
+
+fn advice(text: impl Into<String>) -> Finding {
+    Finding { ok: true, advice: true, text: text.into() }
+}
+
+/// True when the issuer is WorkOS AuthKit: an `authkit.app` address, or an
+/// address of WorkOS's own. An AuthKit custom domain cannot be told from the
+/// address, so it gets no advice.
+pub fn is_workos(issuer: &str) -> bool {
+    let Some(host) = url::Url::parse(issuer).ok().and_then(|url| url.host_str().map(str::to_ascii_lowercase)) else {
+        return false;
+    };
+    host.ends_with(".authkit.app") || host == "workos.com" || host.ends_with(".workos.com")
 }
 
 /// Where a provider publishes its settings: the OpenID Connect address, and the
@@ -75,6 +98,15 @@ pub fn review(config: &Config, address: &str, settings: &Value) -> Vec<Finding> 
         )),
         None => problem("The settings name no issuer, so chat apps cannot check that they reached the right provider."),
     });
+    // WorkOS gives every app registered by hand, such as `ath`, a phone app, or
+    // the host's own pages, the environment's client ID as the audience. This
+    // is advice, not a problem: the setting is right for any other provider.
+    if is_workos(issuer) && config.sign_in.audience.trim_end_matches('/') == config.public_base() {
+        findings.push(advice(format!(
+            "sign_in.audience is the host's public_url, {}. WorkOS gives apps registered by hand, such as ath, phone apps, and the host's own pages, the environment's client ID as their audience. So the host API refuses their tokens. Set sign_in.audience to that client ID: in the WorkOS dashboard, it is the Client ID of the application marked Default on the Applications page. Then list every app that uses the host API in allowed_clients.",
+            config.public_url
+        )));
+    }
     if names(settings, "code_challenge_methods_supported").iter().any(|method| method == "S256") {
         findings.push(ok("PKCE with S256 is supported."));
     } else {
@@ -127,7 +159,7 @@ pub fn review(config: &Config, address: &str, settings: &Value) -> Vec<Finding> 
         Some(connector) => {
             let resource = config.connector_resource();
             findings.push(ok(format!(
-                "The host names {resource} as the connector's resource. Register it with the provider, so a chat app's token names it as its audience. In WorkOS, add it as a Resource Indicator."
+                "The host names {resource} as the connector's resource. Register it with the provider, so a chat app's token names it as its audience. In WorkOS, add it as a Resource Indicator and set it as the default."
             )));
             let published = names(settings, "scopes_supported");
             let missing: Vec<&String> =
@@ -157,7 +189,14 @@ pub fn check_sign_in(config: &Config) -> Vec<Finding> {
 pub fn render(findings: &[Finding]) -> String {
     let mut lines: Vec<String> = findings
         .iter()
-        .map(|finding| format!("{}  {}", if finding.ok { "ok     " } else { "problem" }, finding.text))
+        .map(|finding| {
+            let label = match (finding.ok, finding.advice) {
+                (false, _) => "problem",
+                (true, true) => "advice ",
+                (true, false) => "ok     ",
+            };
+            format!("{label}  {}", finding.text)
+        })
         .collect();
     let problems = findings.iter().filter(|finding| !finding.ok).count();
     lines.push(match problems {
@@ -183,5 +222,16 @@ mod tests {
             ]
         );
         assert_eq!(metadata_addresses("https://sign-in.example").len(), 2);
+    }
+
+    #[test]
+    fn workos_is_known_by_its_own_addresses() {
+        assert!(is_workos("https://invented-team.authkit.app"));
+        assert!(is_workos("https://Invented-Team.AuthKit.app/"));
+        assert!(is_workos("https://api.workos.com/user_management/client_01TESTENV"));
+        assert!(!is_workos("https://sign-in.example.org"));
+        assert!(!is_workos("https://authkit.app.example.org"));
+        assert!(!is_workos("https://notworkos.com"));
+        assert!(!is_workos("not an address"));
     }
 }

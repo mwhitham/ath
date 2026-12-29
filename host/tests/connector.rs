@@ -785,6 +785,228 @@ fn check_sign_in_names_what_a_chat_app_would_refuse() {
     assert!(check::render(&findings).contains("5 problems"), "{}", check::render(&findings));
 }
 
+/// The client ID of an invented WorkOS environment. WorkOS gives it as the
+/// audience to every app registered by hand and to every service.
+const ENVIRONMENT_CLIENT: &str = "client_01TESTENV";
+
+/// A connector host set up as for WorkOS: `sign_in.audience` is the
+/// environment's client ID, and the service may use the host API.
+fn workos_host() -> Connected {
+    connector_host_with(|config| {
+        config.sign_in.audience = ENVIRONMENT_CLIENT.into();
+        config.sign_in.allowed_clients.push(SERVICE_APP.into());
+    })
+}
+
+/// A token from the connector's provider with this audience, naming its app in
+/// `client_id`, as WorkOS does.
+fn token_with_audience(connected: &Connected, audience: &str, subject: &str, client: &str) -> String {
+    token_with(json!({
+        "iss": connected.provider.issuer, "sub": subject, "aud": audience, "client_id": client,
+        "name": subject, "exp": far_future(),
+    }))
+}
+
+/// The status `/mcp` answers a first message with this token.
+fn mcp_status(connected: &Connected, token: &str) -> u16 {
+    let greeting = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": { "name": "probe-chat", "version": "1.2.3" } } });
+    let request = ureq::post(&format!("{}/mcp", connected.host.url))
+        .set("Accept", "application/json, text/event-stream")
+        .set("Authorization", &format!("Bearer {token}"));
+    match request.send_json(greeting) {
+        Ok(response) => response.status(),
+        Err(ureq::Error::Status(status, _)) => status,
+        Err(error) => panic!("{error}"),
+    }
+}
+
+/// With WorkOS, the host API takes a token whose audience is the environment's
+/// client ID, as every app registered by hand gets, and a token for the host's
+/// own address, as an app that registers itself gets. It refuses a token for
+/// `/mcp` and any other audience. `/mcp` still takes only a token for `/mcp`.
+#[test]
+fn a_workos_host_api_takes_the_environment_client_id_and_its_own_address() {
+    let connected = workos_host();
+    let base = connected.host.url.clone();
+    let me = |token: &str| call("GET", &format!("{base}/v1/me"), token, None, None);
+
+    let hand_made = token_with_audience(&connected, ENVIRONMENT_CLIENT, "athlete-1", ATHLETE_APP);
+    let answer = me(&hand_made);
+    assert_eq!(answer.status, 200, "{}", answer.json);
+    assert_eq!(answer.json["client_id"], ATHLETE_APP);
+    let own_address = token_with_audience(&connected, &base, "athlete-1", ATHLETE_APP);
+    assert_eq!(me(&own_address).status, 200);
+
+    let mcp = token_with_audience(&connected, &format!("{base}/mcp"), "athlete-1", ATHLETE_APP);
+    let refused = me(&mcp);
+    assert_eq!(refused.status, 401);
+    assert!(refused.json["error"]["message"].as_str().unwrap().contains("InvalidAudience"), "{}", refused.json);
+    for other in ["client_01OTHERENV", AUDIENCE, "https://elsewhere.example"] {
+        let token = token_with_audience(&connected, other, "athlete-1", ATHLETE_APP);
+        assert_eq!(me(&token).status, 401, "a token for {other}");
+    }
+
+    // The audience names the whole WorkOS environment, so the app list keeps
+    // the environment's other apps out.
+    let other_app = token_with_audience(&connected, ENVIRONMENT_CLIENT, "athlete-1", "client_01OTHERAPP");
+    let refused = me(&other_app);
+    assert_eq!(refused.status, 401);
+    assert_eq!(refused.json["error"]["message"], "This host does not accept tokens issued to this app");
+
+    // A WorkOS service's token always has the environment's client ID as its
+    // audience and its own client ID as its subject.
+    let service = token_with_audience(&connected, ENVIRONMENT_CLIENT, SERVICE_APP, SERVICE_APP);
+    assert_eq!(me(&service).json["client_id"], SERVICE_APP);
+    let created = call("POST", &format!("{base}/v1/athletes"), &service, Some(json!({})), None);
+    assert_eq!(created.status, 403, "signed in as the service: {}", created.json);
+    assert_eq!(created.json["error"]["message"], "A service adds data to records; it never owns one");
+
+    // A computer links with the host API's audience too.
+    let computer = token_with_audience(&connected, ENVIRONMENT_CLIENT, "athlete-1", COMPUTER_APP);
+    assert_eq!(link_status(&connected, &computer), 101);
+
+    // `/mcp` refuses a host API token, and takes a token for `/mcp`.
+    let chat_app = token_with_audience(&connected, ENVIRONMENT_CLIENT, "athlete-1", "chat-app");
+    assert_eq!(mcp_status(&connected, &chat_app), 401);
+    assert_eq!(mcp_status(&connected, &own_address), 401);
+    assert_eq!(mcp_status(&connected, &connected.chat_token("athlete-1", "chat-app")), 200);
+}
+
+/// The host's own pages ask the provider for the host's own address, at
+/// sign-in and at the token step, never for `sign_in.audience`. They take a
+/// token for that address and one with the environment's client ID, as WorkOS
+/// gives the pages' app, and refuse a token for `/mcp`.
+#[test]
+fn the_host_pages_ask_for_the_host_address_and_take_both_audiences() {
+    let connected = workos_host();
+    let base = connected.host.url.clone();
+    let start = Browser::new("athlete-1").get(&format!("{base}/account/sign-in"));
+    let location = url::Url::parse(start.location.as_deref().expect("a redirect to the provider")).unwrap();
+    let resource = location.query_pairs().find(|(name, _)| name == "resource").map(|(_, value)| value.into_owned());
+    assert_eq!(resource.as_deref(), Some(base.as_str()));
+
+    let account = Browser::new("athlete-1").open(&format!("{base}/account"));
+    assert_eq!(account.status, 200, "{}", account.body);
+    assert!(account.body.contains("/account/export"), "{}", account.body);
+    let asked: Vec<Asked> =
+        connected.provider.asked.lock().unwrap().iter().filter(|asked| asked.client == PAGES_APP).cloned().collect();
+    assert!(asked.iter().any(|asked| asked.step == "authorize") && asked.iter().any(|asked| asked.step == "token"));
+    assert!(asked.iter().all(|asked| asked.resource.as_deref() == Some(base.as_str())), "{asked:?}");
+
+    // WorkOS ignores the resource for an app registered by hand.
+    *connected.provider.hand_made_audience.lock().unwrap() = Some(ENVIRONMENT_CLIENT.into());
+    let account = Browser::new("athlete-2").open(&format!("{base}/account"));
+    assert_eq!(account.status, 200, "{}", account.body);
+    assert!(account.body.contains("/account/export"), "{}", account.body);
+
+    *connected.provider.hand_made_audience.lock().unwrap() = Some(format!("{base}/mcp"));
+    let token_steps = || {
+        connected
+            .provider
+            .asked
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|asked| asked.client == PAGES_APP && asked.step == "token")
+            .count()
+    };
+    let before = token_steps();
+    let refused = Browser::new("athlete-3").open(&format!("{base}/account"));
+    assert_eq!(refused.status, 502, "{}", refused.body);
+    assert!(refused.body.contains("Sign-in did not finish"), "{}", refused.body);
+    // The code exchange worked, and the host refused the token it got. Without
+    // these checks, a failed exchange would also pass.
+    assert!(refused.body.contains("The host could not check the sign-in."), "{}", refused.body);
+    assert_eq!(token_steps(), before + 1, "the pages' code exchange reached the provider");
+}
+
+/// Settings for a connector host that never starts, for the checks that read
+/// only the settings.
+fn connector_settings(issuer: &str, audience: &str) -> ath_host::config::Config {
+    let mut config = config(&temporary("ath-host-settings-"), Mode::Directory, "http://127.0.0.1:9/jwks");
+    config.public_url = "https://records.example.org".into();
+    config.sign_in.issuer = issuer.into();
+    config.sign_in.audience = audience.into();
+    config.operator = Some(Operator {
+        name: "The test operator".into(),
+        contact: "operator@example.org".into(),
+        services: vec![DataService { name: "This test machine".into(), purpose: "stores the records".into() }],
+    });
+    config.connector = Some(ConnectorConfig {
+        pages_client_id: PAGES_APP.into(),
+        pages_client_secret_env: None,
+        computer_client_id: Some(COMPUTER_APP.into()),
+        scopes: ConnectorConfig::default_scopes(),
+        test_photo_server: None,
+    });
+    config
+}
+
+/// Settings a provider publishes with every part a chat app needs.
+fn complete_provider_settings(issuer: &str) -> Value {
+    json!({
+        "issuer": issuer,
+        "code_challenge_methods_supported": ["S256"],
+        "authorization_response_iss_parameter_supported": true,
+        "client_id_metadata_document_supported": true,
+        "registration_endpoint": format!("{issuer}/oauth2/register"),
+        "token_endpoint_auth_methods_supported": ["none"],
+        "grant_types_supported": ["authorization_code", "refresh_token"],
+        "scopes_supported": ["openid", "profile", "email", "offline_access"],
+    })
+}
+
+/// On a WorkOS host whose audience is `public_url`, `ath-host check-sign-in`
+/// advises the environment's client ID. The advice is not a problem, so the
+/// report still ends with the line that chat apps can sign in.
+#[test]
+fn check_sign_in_advises_the_environment_client_id_on_workos() {
+    use ath_host::connector::check;
+    let workos = "https://invented-team.authkit.app";
+    let address = format!("{workos}/.well-known/oauth-authorization-server");
+    let config = connector_settings(workos, "https://records.example.org/");
+    let findings = check::review(&config, &address, &complete_provider_settings(workos));
+    let advice: Vec<&check::Finding> = findings.iter().filter(|finding| finding.advice).collect();
+    assert_eq!(advice.len(), 1, "{}", check::render(&findings));
+    assert!(advice[0].ok);
+    assert!(advice[0].text.contains("Set sign_in.audience to that client ID"), "{}", advice[0].text);
+    assert!(advice[0].text.contains("allowed_clients"), "{}", advice[0].text);
+    let report = check::render(&findings);
+    assert!(report.contains("\nadvice   sign_in.audience is the host's public_url"), "{report}");
+    assert!(report.ends_with("Claude and ChatGPT can sign in through this provider."), "{report}");
+
+    let set_up = connector_settings(workos, ENVIRONMENT_CLIENT);
+    let findings = check::review(&set_up, &address, &complete_provider_settings(workos));
+    assert!(findings.iter().all(|finding| finding.ok && !finding.advice), "{}", check::render(&findings));
+
+    let other = "https://sign-in.example.org";
+    let elsewhere = connector_settings(other, "https://records.example.org");
+    let findings = check::review(
+        &elsewhere,
+        &format!("{other}/.well-known/openid-configuration"),
+        &complete_provider_settings(other),
+    );
+    assert!(findings.iter().all(|finding| finding.ok && !finding.advice), "{}", check::render(&findings));
+}
+
+/// A connector host refuses to start when `sign_in.audience` is the `/mcp`
+/// address, because a chat app's token would then work on the host API.
+#[test]
+fn a_connector_host_refuses_the_mcp_address_as_its_audience() {
+    use ath_host::connector::check_config;
+    for audience in ["https://records.example.org/mcp", "https://records.example.org/mcp/"] {
+        let error = check_config(&connector_settings("https://sign-in.example.org", audience)).unwrap_err();
+        assert!(error.contains("sign_in.audience is the connector's address"), "{error}");
+    }
+    assert!(check_config(&connector_settings("https://sign-in.example.org", ENVIRONMENT_CLIENT)).is_ok());
+    assert!(check_config(&connector_settings("https://sign-in.example.org", "https://records.example.org")).is_ok());
+    // Without the connector there is no `/mcp` address to mix up.
+    let mut without = connector_settings("https://sign-in.example.org", "https://records.example.org/mcp");
+    without.connector = None;
+    assert!(check_config(&without).is_ok());
+}
+
 // ---- The copy on the host ------------------------------------------------------------------------
 
 #[test]

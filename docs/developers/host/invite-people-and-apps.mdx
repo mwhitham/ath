@@ -97,7 +97,7 @@ Every access token names the app it was issued to, by its client ID. The host us
     }
     ```
 
-    When the list is empty, the host accepts any app your provider issued a token to. Removing an app from the list blocks it for everyone. To stop an app from signing a person in at all, also end its sessions at your provider.
+    When the list is empty, the host accepts any app your provider issued a token to. With WorkOS, that is every app in your WorkOS environment, so list your apps. Removing an app from the list blocks it for everyone. To stop an app from signing a person in at all, also end its sessions at your provider.
   </Step>
 </Steps>
 
@@ -107,7 +107,7 @@ Athletes keep a copy of their record on their own computer with [`ath host conne
 
 - **Redirect address:** `http://127.0.0.1/callback`, where the provider sends the browser after sign-in. Each time, `ath` waits on a free port that it picks, such as `http://127.0.0.1:52817/callback`. So your provider must accept any port on this address, which each provider allows in its own way.
 - **Scopes:** `ath` asks for the scopes, or kinds of access, `openid` and `offline_access`. `offline_access` lets it stay signed in, so a later sync does not open the browser.
-- **Audience:** `ath` asks for a token for your `public_url`, in the `resource` value of the sign-in request. If your provider ignores `resource`, its default audience, the address it writes into tokens, must still name the host.
+- **Audience:** `ath` asks for a token for your `public_url`, in the `resource` value of the sign-in request. If your provider ignores `resource`, the audience it writes into tokens must be `sign_in.audience`. WorkOS ignores it for `ath` and writes your environment's client ID. [Sign in with WorkOS](/developers/host/sign-in-with-workos) shows the settings for that.
 
 Add the client ID to `allowed_clients` if you use the list. Then give athletes your host's address and that client ID. They connect with:
 
