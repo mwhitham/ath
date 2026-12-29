@@ -200,10 +200,28 @@ pub fn classify_install_path(package_path: &str) -> InstallKind {
         || path.contains("/lib/node_modules/athleticstandard/")
         || path.ends_with("/npm/node_modules/athleticstandard")
         || path.contains("/npm/node_modules/athleticstandard/")
+        || has_npm_shim_beside(&path)
     {
         return InstallKind::Npm;
     }
     InstallKind::Local
+}
+
+/// Whether npm's `ath.cmd` sits beside the `node_modules` folder that holds
+/// this package. On Windows a global npm install puts the package in
+/// `<prefix>\node_modules` and its command shims, such as `ath.cmd`, in
+/// `<prefix>` itself, wherever the prefix is: `%APPDATA%\npm` by default, or
+/// the Node.js folder when nvm-windows or a changed `prefix` setting chose
+/// it. A copy installed for one project keeps its shims in
+/// `node_modules\.bin` instead, so it stays a local copy.
+fn has_npm_shim_beside(path: &str) -> bool {
+    const PACKAGE: &str = "/node_modules/athleticstandard";
+    let Some(at) = path.find(PACKAGE) else { return false };
+    let rest = &path[at + PACKAGE.len()..];
+    if !(rest.is_empty() || rest.starts_with('/')) || at == 0 {
+        return false;
+    }
+    Path::new(&path[..at]).join("ath.cmd").is_file()
 }
 
 /// Pick one classification from every path that might be this process.

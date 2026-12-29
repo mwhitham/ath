@@ -371,6 +371,15 @@ agent, with the model named apart (spec section 12.8); typed at a terminal, it i
 still `ath-terminal`. Tests check the record and its revision, and that the
 connector passes the app's name.
 
+## A global npm install on Windows in another folder
+
+On Windows, a global npm install outside `%APPDATA%\npm`, as nvm-windows or a
+changed `prefix` setting makes it, is recognized as global by npm's `ath.cmd`
+beside its `node_modules` folder. `ath --update` then updates it with npm, and
+`ath mcp install` treats it as installed. A project's copy, whose `ath.cmd` is in
+`node_modules\.bin`, stays a local copy. `tests/runtime_update.rs` checks both on
+an invented folder. Not checked: a real nvm-windows install.
+
 ## Part B, step 6 review
 
 A review of step 6 by area (page security, app settings files, Windows and Linux,
