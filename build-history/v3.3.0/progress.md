@@ -1,7 +1,7 @@
 # v3.3.0 progress
 
 Status: **in progress; not released.** The plan is [spec.md](spec.md), and the
-decisions are D370–D396 in [decisions.md](decisions.md).
+decisions are D370–D398 in [decisions.md](decisions.md).
 
 ## Part A. Profile fields and food targets
 
@@ -379,6 +379,31 @@ beside its `node_modules` folder. `ath --update` then updates it with npm, and
 `ath mcp install` treats it as installed. A project's copy, whose `ath.cmd` is in
 `node_modules\.bin`, stays a local copy. `tests/runtime_update.rs` checks both on
 an invented folder. Not checked: a real nvm-windows install.
+
+## WorkOS sign-in, and approving an app ahead
+
+- **WorkOS (D397).** WorkOS gives every app registered by hand, and every service, a
+  token whose audience is the environment's client ID, so a host set up as the guide
+  said refused all of them. The host API and the host's pages now take
+  `sign_in.audience` or the host's own `public_url`; the pages ask for `public_url`
+  as their resource; `/mcp` is unchanged. A host with the connector refuses to start
+  when `sign_in.audience` is the `/mcp` address. `ath-host check-sign-in` advises the
+  change on a WorkOS issuer. The WorkOS guide and five other host pages are
+  rewritten, and nothing depends on a request to WorkOS support. Not checked: a live
+  WorkOS account.
+- **Approving an app ahead (D398).** A main app can mark an app as a main app, or
+  approve its categories, before the app first opens the record. The directory's
+  step 3 records when each app first used the record, and only a main app that has
+  used it counts as the owner's way in, so an unused or mistyped app cannot lock the
+  owner out. Services, the host's pages app, client IDs outside `allowed_clients`,
+  and malformed IDs are refused, and a record lists at most 20 apps that never used
+  it. The app list gains an optional `used` field; the iPhone and Android libraries
+  do not read it yet.
+- A body sent in chunks is now read to its end, up to 64 KiB for 2 seconds, before
+  the host refuses it, so the client reads the refusal instead of finding the
+  connection reset.
+- Each fix was built, reviewed, and the review's findings checked a second time:
+  6 confirmed for WorkOS and 8 for approving ahead, all fixed.
 
 ## Part B, step 6 review
 

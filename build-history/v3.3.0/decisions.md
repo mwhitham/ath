@@ -640,3 +640,219 @@ Rejected alternatives:
 - Ship a second program, built as a Windows program, beside `ath.exe` in every
   package. Rejected because it adds a program to every release and package, for a
   window that the athlete can see and understand.
+
+## D397. A WorkOS host takes the environment's client ID as its API audience
+
+The host API takes a token whose audience is `sign_in.audience` or the host's own
+resource, which is `public_url` exactly as `/.well-known/oauth-protected-resource`
+publishes it. The host's own pages take the same two audiences. When they sign a
+person in, they ask for `public_url` as `resource`, at sign-in and at the token step,
+and never for `sign_in.audience`. `/mcp` takes only a token for `<public_url>/mcp`, as
+before.
+
+- On a WorkOS host, `sign_in.audience` is the environment's client ID: the Client ID
+  of the application marked Default on the WorkOS Applications page. With other
+  providers it stays `public_url`, so nothing changes for them.
+- On WorkOS, `allowed_clients` lists every app and service that uses the host API.
+  The guide says plainly that an empty list lets in every app in the WorkOS
+  environment. `service_clients` works as D344 says, because a WorkOS service's token
+  carries the environment's client ID as its audience and its own client ID as `sub`.
+- The WorkOS guide adds `public_url` and `<public_url>/mcp` as Resource Indicators and
+  makes `<public_url>/mcp` the default, even on a host without the connector. A chat
+  app that leaves out `resource` then still gets a token for `/mcp`. Without a
+  default, WorkOS gives an app that registers itself and names no resource the
+  environment's client ID, which the host API takes, so only `allowed_clients` would
+  keep it out. With the default, such an app never gets a token for the host API.
+- A host with the connector refuses to start when `sign_in.audience` is the `/mcp`
+  address, because a chat app's token would then work on the host API.
+- `ath-host check-sign-in` gives advice, not a problem, when the issuer is an
+  `authkit.app` or `workos.com` address and `sign_in.audience` equals `public_url`.
+  The advice says to set the audience to the environment's client ID and to list the
+  apps in `allowed_clients`. It does not change the command's exit status.
+
+WorkOS gives every app registered by hand a token whose audience is the environment's
+client ID. That covers `ath`, the phone apps, coach apps, the host's own pages, the
+app for linked computers, and every machine-to-machine service. WorkOS ignores
+`resource` for these apps, and it never uses the default Resource Indicator for them.
+Only apps that register themselves, with a client ID metadata document or dynamic
+registration, get the resource they ask for. WorkOS's pages say so: the AuthKit MCP
+page (https://workos.com/docs/authkit/mcp, sections "Configure MCP Server URL" and
+"Set a default Resource Indicator") and the token claims page
+(https://workos.com/docs/authkit/connect/token-claims), read on 29 December 2026.
+
+So with `sign_in.audience` set to `public_url`, as the guide said, a WorkOS host
+refused every token from an app registered by hand, and every service's token. The
+host's own pages also failed to sign anyone in. Every part of this fix is a setting
+in the WorkOS dashboard or in the host's configuration, so no operator depends on a
+request to WorkOS.
+
+The second audience, `public_url`, is what an app that registers itself gets when it
+follows the host's sign-in details. Without it, such an app could not reach the host
+API on a WorkOS host. `ath` never reads `sign_in.audience`: it checks that the
+published `resource` is the address it was given, and that stays `public_url`.
+
+This replaces the sentence in section 15.2 of the 3.3.0 spec: "So a host must publish
+its own `public_url` as its resource, and `sign_in.audience` must be the same
+address." The host must still publish `public_url` as its resource.
+
+This changes how D260 is met on WorkOS. The host still checks issuer, signature,
+expiry, intended API, and client. But on WorkOS the audience names the WorkOS
+environment, not this host alone, so a token for another service in the same
+environment has the same audience. `allowed_clients` does that part of the check: it
+keeps out the environment's other apps. Other limits still hold when the list is
+empty: on a record that has a main app, a new app arrives limited (D343), and a
+coach's grant works only through the app it names.
+
+D389 still holds. The environment's client ID and `public_url` both differ from the
+`/mcp` address, so a host API token is refused on `/mcp`, and a `/mcp` token is refused
+on the host API. The startup check keeps an operator from naming the `/mcp` address as
+`sign_in.audience` by mistake.
+
+No one has yet tried these settings with a live WorkOS account. The guide says so.
+The tests use an invented provider that gives the environment's client ID to apps
+registered by hand, as WorkOS's pages describe.
+
+Rejected alternatives:
+
+- Ask WorkOS support to bind apps registered by hand to a Resource Indicator, and keep
+  `sign_in.audience` as `public_url`. Rejected because every operator would depend on
+  a request to WorkOS support, which the project will not require. It also breaks
+  services: WorkOS says "The M2M audience is not configurable per application", so a
+  service's token always carries the environment's client ID. And WorkOS does not
+  convert existing authorizations when the binding is turned on, so everyone would
+  have to sign in again.
+- Keep `sign_in.audience` as `public_url` and change nothing else. Rejected because
+  WorkOS cannot give apps registered by hand that audience, so the host refuses all of
+  them, its own pages too.
+- Take only the environment's client ID on the host API. Rejected because an app that
+  registers itself asks for `public_url` and gets it, so it could never reach the host
+  API.
+- Make `public_url` the default Resource Indicator, as the guide said before. Rejected
+  because WorkOS never uses the default for apps registered by hand, so it helps none
+  of them. It would also give an app that names no resource a token for the host API,
+  and a chat app that leaves out `resource` a token that `/mcp` refuses.
+- Set no default Resource Indicator on a host without the connector. Rejected because
+  an app that registers itself and names no resource would then get the environment's
+  client ID, which the host API takes. Anyone can register such an app while client ID
+  metadata documents or dynamic registration are on, so only `allowed_clients` would
+  keep it out.
+- Have the pages ask for `sign_in.audience` as `resource`, as they did. Rejected
+  because on WorkOS that is a client ID, not an address, and WorkOS documents only
+  that its sign-in address ignores `resource` for these apps. Its token address might
+  refuse a value that is not a Resource Indicator.
+
+## D398. The athlete can approve an app before it first opens the record
+
+A controller can approve an app that the record does not list yet. A controller is
+the athlete through a main app, or a guardian while the guardian has control (D346).
+`PUT /v1/athletes/{id}/apps/{client_id}/main` marks the app as a main app ahead, and
+`PUT /v1/athletes/{id}/apps/{client_id}/access` approves data categories for it
+ahead. The host adds the app to the record's list as connected, with the mark or the
+categories. `approved_at`, `connected_at`, and `last_used_at` are the time of the
+approval. A later approval moves only `approved_at`. Until the app's first own
+request, `last_used_at` stays the same as `connected_at`, which moves when the app
+is connected again after a disconnection. The app's first own request for the
+record then finds the approval in place: a main app gets the whole record, and
+another app reads only what the athlete chose. Before this, both routes answered
+`404 not_found` for an app the record did not list.
+
+The reason: an athlete who added a second app had to open it first, be refused or
+limited, go back to the first app to approve it, and then use the second app again.
+The second app's sync failed until then. Now the athlete sets up the second app from
+the app they already use, and its first sync works.
+
+The directory records when each app first used the record, in a new column,
+`first_used_at`. It stays empty for an app approved ahead until the app's own first
+request, which sets it. The app list and the access review show this as `used`, a new
+field that is false until then. The directory's step 3 is new in 3.3.0 and not
+released, so it adds the column. Step 3 sets it to `connected_at` for every row made
+before, because each of those rows was made by the app's own first request.
+
+Only a connected main app that has used the record counts as the owner's way in. The
+host refuses to disconnect, or to remove the mark from, the last connected main app
+that has used the record. The disconnections in the yearly review follow the same
+rule. A new app that signs in becomes a main app when the record has no such app. An
+app approved ahead may never sign in, for example when its client ID was mistyped. So
+it can never take the place of the app the athlete really uses.
+
+Before the host lists an app ahead, it refuses:
+
+- text that cannot be a client ID: empty, longer than 255 characters, with a control
+  character, or with a space at either end. The answer is `404 not_found`.
+- a client ID that is not in `sign_in.allowed_clients`, when that list is not empty.
+  The host never accepts that app's tokens. The answer is `404 not_found`.
+- a client ID in `sign_in.service_clients`, because a service is never an owner
+  (D344). The answer is `422 refused`.
+- the client ID of the host's own pages, `connector.pages_client_id`, because the
+  pages never open a record as an app. The answer is `422 refused`.
+
+`404` is what every app route already answers for an app the host cannot know, as it
+does for a malformed athlete ID. `422` is the answer for a client the host knows to
+be something other than an app. Each refusal names its reason in the message.
+
+A record lists at most 20 apps that have never used it, connected or disconnected.
+One more gets `422 refused`. An approval ahead takes any text a controller types, so
+without a limit one controller could fill the directory with apps that never sign
+in. A disconnected app that never used the record still counts, or repeated
+approvals and disconnections could still fill the directory. The athlete can always
+add an app the earlier way: open the record in it first, then approve it.
+
+Making a disconnected app a main app, when it is not one already, gets
+`422 refused`: "This app is disconnected from this record. Connect it again first,
+then make it a main app". Before this, it got the message for the last main app,
+which was wrong in that case. A disconnected app that is already a main app gets
+`200` with nothing changed, as before, and its entry shows it as disconnected.
+
+An approval ahead is safe at the same moment as the app's own first request. Both
+make the row with `INSERT ... ON CONFLICT DO NOTHING`, and then update it, so in
+either order the app ends with the approval and marked as used. The limit check and
+the insert are one statement, so two approvals at once cannot pass the limit.
+
+The access log and `ath-host report-access` count reads as before. A main app's reads
+are the athlete's own and are not counted, and a main app approved ahead is no
+exception.
+
+Chat apps on a hosted connector keep their own approvals, chosen on the host's
+approval page after sign-in (D378). These two routes are for apps that use the host
+API.
+
+This changes earlier decisions:
+
+- D270 (v2.1.3): "An app joins the list the first time the owner uses it with that
+  record." An app now also joins the list when a controller approves it ahead.
+- D270's last-app rule: "The host refuses to disconnect a record's last connected
+  app, so the owner always keeps a way in." D343 carries it to main apps: "the last
+  connected main app cannot be." Both now count only main apps that have used the
+  record.
+- D343 (v3.2.0): "can remove the mark from any main app except the last." This now
+  means: except the last connected main app that has used the record.
+- D343 (v3.2.0): "An app the owner signs in with for the first time asks for the
+  categories it needs. Until the athlete approves the request from a main app, the
+  new app reads nothing except `data_freshness`." This now holds for an app the
+  athlete did not approve ahead. An app approved ahead reads what was approved from
+  its first request.
+- D270 rejected requiring approval before first use. That stays rejected: approval
+  ahead is a choice the athlete may make, not a step every app needs.
+
+D348 holds. Every 3.1.0 route and field stays, and fields are only added.
+`last_used_at` stays a required time, and `used` is a new optional field. The
+iPhone and Android libraries read `last_used_at` as before and ignore `used`; they
+gain no new field or call in 3.3.0, because nothing here can build and test them.
+
+Rejected alternatives:
+
+- Leave `last_used_at` empty for an app that has not used the record. Rejected
+  because the released iPhone and Android clients read it as a required time, so
+  their app list and access review would fail to load (D348). The column is also
+  `NOT NULL`, which SQLite can drop only by rebuilding the table.
+- Count every connected main app for the last-app rule. Rejected because a main app
+  that never signs in, such as a mistyped client ID, would then let the athlete
+  remove the mark from, or disconnect, the only app they really use. No route makes
+  an app a main app again without a main app, so the athlete would be locked out.
+- Keep requiring the app to open the record first. Rejected because the athlete then
+  needs three steps across two apps, and the new app's first sync fails until the
+  athlete approves it.
+- Remove the row of an app approved ahead when it is disconnected, to free a place
+  under the limit. Rejected because a disconnected app must get
+  `403 app_disconnected` (D270). Without its row, the app would join as a limited
+  app on its first request instead.

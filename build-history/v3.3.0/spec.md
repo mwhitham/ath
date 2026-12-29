@@ -625,8 +625,10 @@ it fails. That process keeps one WebSocket open to the host.
   `ath host test-kit`, and renewals) refuses protected-resource metadata whose
   `resource` is not the address it was read from, ignoring a trailing slash and the
   case of the scheme and host name (RFC 9728 section 3.3). So a host must publish
-  its own `public_url` as its resource, and `sign_in.audience` must be the same
-  address.
+  its own `public_url` as its resource. The host API takes a token whose audience
+  is `sign_in.audience` or that `public_url`. With most providers
+  `sign_in.audience` is `public_url`. With WorkOS it is the environment's client
+  ID, which WorkOS gives every app registered by hand (D397).
 - It signs in, then opens the link once to check that the host accepts it. Only then
   does it save the sign-in, the settings, and the login item; if the check fails,
   nothing changes. Run again for the same host, it reuses the saved sign-in.
@@ -809,7 +811,9 @@ The new host routes and bodies are in `schema/3.3.0/host-api.json`. The released
 `schema/3.2.0/host-api.json` stays as 3.2.1 shipped it. `/v1/capabilities` names the
 connector, the computer links, and the account routes, so a client can check what a
 host supports. The host's directory database gains step 3: computer links, chat app
-approvals and consents, the audit log, and deletion records.
+approvals and consents, the audit log, and deletion records. Step 3 also records
+when each app first used its record, so an app the athlete approves before its
+first use counts as unused until then (D398).
 
 ## 17. Docs
 
