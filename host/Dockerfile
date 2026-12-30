@@ -12,9 +12,11 @@
 #
 #   docker run -v ath-host-data:/data -e ATH_HOST_SETTINGS="$(cat ath-host.json)" -p 127.0.0.1:8080:8080 ath-host
 #
-# Or mount a settings file and name it:
+# Or mount the folder that holds ath-host.json at /config. With no --config and no
+# ATH_HOST_SETTINGS, the host reads /config/ath-host.json, as images before 3.3.0
+# did, and its log says so:
 #
-#   docker run -v ath-host-data:/data -v /etc/ath-host:/config:ro -p 127.0.0.1:8080:8080 ath-host serve --config /config/ath-host.json
+#   docker run -v ath-host-data:/data -v /etc/ath-host:/config:ro -p 127.0.0.1:8080:8080 ath-host
 
 # Keep this equal to the channel in rust-toolchain.toml. The install step below reads
 # that file, so the build uses the pinned toolchain in any case.
@@ -54,5 +56,6 @@ EXPOSE 8080
 # It does the same on SIGINT.
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["ath-host"]
-# With no --config, the host reads its settings from ATH_HOST_SETTINGS.
+# With no --config, the host reads its settings from ATH_HOST_SETTINGS, or else
+# from /config/ath-host.json if that file is there.
 CMD ["serve"]

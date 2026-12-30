@@ -1,6 +1,8 @@
 //! The host's configuration: a JSON file, or the same JSON in the environment
-//! variable `ATH_HOST_SETTINGS`. Secrets are never in the settings. The settings
-//! name environment variables that hold them.
+//! variable `ATH_HOST_SETTINGS`. With neither, the host reads
+//! `/config/ath-host.json` if it is there (D412). Secrets
+//! are never in the settings. The settings name environment variables that hold
+//! them.
 
 use std::path::{Path, PathBuf};
 
@@ -46,7 +48,9 @@ pub struct Config {
     pub connector: Option<ConnectorConfig>,
     /// How many days `ath-host backup` keeps a backup. Each run deletes older
     /// backups in its folder, so a deleted record's backups go then too (spec
-    /// section 15.4).
+    /// section 15.4). The newest backup of each record on the host stays past
+    /// this, so a record whose backup fails keeps its last good backup
+    /// (D410).
     #[serde(default = "Config::default_backup_retention_days")]
     pub backup_retention_days: u32,
 }

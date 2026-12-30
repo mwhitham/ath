@@ -101,3 +101,24 @@ fn the_page_shows_the_example_files_as_they_are() {
         assert_eq!(shown, read(path), "the page shows {path} as it is");
     }
 }
+
+/// The image starts with `serve` and names no settings. The host then reads
+/// the settings file where the example mounts it, and its usage names that
+/// file. So a container set up for an image before 3.3.0, which started with
+/// `serve --config /config/ath-host.json`, still starts.
+#[test]
+fn the_image_reads_the_settings_where_the_example_mounts_them() {
+    let dockerfile = read("host/Dockerfile");
+    assert!(dockerfile.contains("\nENTRYPOINT [\"ath-host\"]\n"), "the image runs ath-host");
+    assert!(dockerfile.contains("\nCMD [\"serve\"]\n"), "the image starts with serve alone");
+    assert!(dockerfile.contains("mkdir -p /data /config"), "the image has the settings folder");
+    let compose = read("host/deploy/docker-compose.yml");
+    assert!(compose.contains("      - ./ath-host.json:/config/ath-host.json:ro\n"), "the example mounts the settings");
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_ath-host"))
+        .env_remove(ath_host::config::SETTINGS_VARIABLE)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let usage = String::from_utf8(output.stderr).unwrap();
+    assert!(usage.contains("With neither, it reads the file /config/ath-host.json if it is there."), "{usage}");
+}

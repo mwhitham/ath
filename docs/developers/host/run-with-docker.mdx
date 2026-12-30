@@ -21,7 +21,7 @@ Each release publishes the image to the GitHub Container Registry as `ghcr.io/mw
 
 The release also holds `ath-host-image.json`, which gives the image's digest, a code that names one exact image. Add it to the image name, as in `ghcr.io/mwhitham/ath-host:3.3.0@sha256:<digest>`, to run only the image the release checked.
 
-The image runs the host as user ID 10001, without administrator rights. It keeps records in `/data`. With no `--config`, it reads its settings as JSON from the environment variable `ATH_HOST_SETTINGS`.
+The image runs the host as user ID 10001, without administrator rights. It keeps records in `/data`. With no `--config`, it reads its settings as JSON from the environment variable `ATH_HOST_SETTINGS`. With neither, it reads the file `/config/ath-host.json` if it is there, and its log says so.
 
 To build the image yourself, run `docker build -f host/Dockerfile -t ath-host .` in a copy of the source code.
 
@@ -139,7 +139,7 @@ To build the image yourself, run `docker build -f host/Dockerfile -t ath-host .`
 
     The health check asks the host for [`GET /v1/health`](/api-reference/discovery/get-health) every 30 seconds. That route answers while the host runs. Caddy starts only after the host passes this health check.
 
-    A load balancer can use [`GET /v1/ready`](/api-reference/discovery/get-ready) instead. It also checks that the host can reach its storage and the sign-in provider, and answers `503` when it cannot.
+    A load balancer can use [`GET /v1/ready`](/api-reference/discovery/get-ready) instead. It also checks that the host can read its directory database, write where it keeps records, and read the sign-in provider's signing keys, and answers `503` when it cannot. With libSQL storage, it does not reach each record's database or the bucket.
   </Step>
   <Step title="Start the host">
     Start both containers in the background:
@@ -214,6 +214,22 @@ docker run -d --name ath-host \
 
 The settings still hold no secrets. Pass each secret they name as its own variable. Use `-e NAME` for one variable, or `--env-file` with a file that lists them. Put HTTPS in front as [Install and start ath-host](/developers/host/install-and-start) shows.
 
+To use a settings file instead, mount the folder that holds `ath-host.json` at `/config`, and give no command:
+
+```bash
+docker run -d --name ath-host \
+  -v ath-host-data:/data \
+  -v /etc/ath-host:/config:ro \
+  -p 127.0.0.1:8080:8080 \
+  ghcr.io/mwhitham/ath-host:3.3.0
+```
+
+The host finds no `--config` and no `ATH_HOST_SETTINGS`, so it reads `/config/ath-host.json`. Its log starts with this line:
+
+```text
+ath-host: reading settings from /config/ath-host.json
+```
+
 ## What can go wrong
 
 **The `ath-host` container stays `unhealthy`, and Caddy does not start.** The host stopped or never listened. Run `docker compose logs ath-host` to see its message.
@@ -225,6 +241,8 @@ ath-host: ATH_HOST_SETTINGS is not a valid configuration: missing field `data_di
 ```
 
 The settings in the variable lack a field, or name one the host does not know. The message names the field. Fix the JSON in the variable.
+
+**The host prints its usage and stops with status 2.** It found no settings: no `--config`, no `ATH_HOST_SETTINGS`, and no file at `/config/ath-host.json`. Mount the settings file at that path, or set the variable.
 
 **The settings are in two places.**
 

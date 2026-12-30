@@ -88,6 +88,7 @@ sudo -u ath-host find /var/lib/ath-host
 Your athlete ID will be different, and the lines may come in another order. As the host runs, more appears:
 
 - `.ath-host.lock`: the lock the running host holds, so a second host cannot use the folder. `serve` creates it.
+- `.ath-host-backup.lock`: the lock `ath-host backup` holds while it runs, so two backups do not share the folder. The first backup creates it.
 - `host.sqlite`: the directory, which holds the people who sign in, the records, invitations, grants, remembered answers to repeated requests, and notes of erasures. It also holds the host's own key for receipts.
 - `host.sqlite-wal` and `host.sqlite-shm`: SQLite's working files for the directory. SQLite creates and removes them itself.
 - `athletes/<athlete ID>/athlete.ath.sqlite`: one athlete's record.
@@ -95,7 +96,7 @@ Your athlete ID will be different, and the lines may come in another order. As t
 - `athletes/<athlete ID>.replaced-<time>/`: a record that `ath-host restore` replaced. The host keeps it until you delete it.
 - `staging/uploads/`: uploaded files waiting for the record that names them. Each is removed after one hour.
 - `staging/writes/`: large writes sent in pieces, waiting to be committed. Each is removed after 24 hours.
-- `staging/exports/`, `packages/`, `verify/`, and `restore/`: temporary folders for downloads, uploaded backups, backup checks, and restores.
+- `staging/exports/`, `packages/`, `verify/`, and `restore/`: temporary folders for downloads, uploaded backups, backup checks, and restores. `serve` deletes them when it starts. `ath-host backup` makes and checks its packages in `verify/`, and deletes that folder when it starts and when it ends.
 
 The athlete ID is the host's name for one athlete's whole record: `ath_` followed by 32 characters, each a digit or a letter from `a` to `f`. The host makes it when it creates the record. It is not the [database ID](/reference/help/glossary#d) inside the record.
 

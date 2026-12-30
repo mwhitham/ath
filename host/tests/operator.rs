@@ -81,16 +81,21 @@ fn settings_file(folder: &Path, extra: Value) -> PathBuf {
 
 /// Run an `ath-host` command with these settings, and give what it printed.
 fn run(file: &Path, words: &[&str]) -> String {
-    let output = Command::new(HOST_PROGRAM)
+    let output = run_output(file, words);
+    assert!(output.status.success(), "ath-host {words:?}: {}", String::from_utf8_lossy(&output.stderr));
+    String::from_utf8(output.stdout).unwrap()
+}
+
+/// Run an `ath-host` command with these settings, which may fail.
+fn run_output(file: &Path, words: &[&str]) -> std::process::Output {
+    Command::new(HOST_PROGRAM)
         .env_remove(ath_host::config::SETTINGS_VARIABLE)
         .arg(words[0])
         .arg("--config")
         .arg(file)
         .args(&words[1..])
         .output()
-        .unwrap();
-    assert!(output.status.success(), "ath-host {words:?}: {}", String::from_utf8_lossy(&output.stderr));
-    String::from_utf8(output.stdout).unwrap()
+        .unwrap()
 }
 
 /// A host in directory mode, and an athlete record on it with the demo package.
@@ -204,6 +209,448 @@ fn backups_are_of_one_athlete_and_kept_for_the_retention_setting() {
         .unwrap();
     assert!(!refused.status.success());
     assert!(String::from_utf8_lossy(&refused.stderr).contains("no athlete"));
+}
+
+/// A name in the form of a backup's: `<time>-<12 lowercase hex>.zip`.
+const OLD_BACKUP: &str = "20200101T000000Z-acb11675cdc8.zip";
+
+/// The cleanup after a backup deletes only expired files that the backup
+/// made: in a folder named `ath_…`, with exactly the name a backup gets. It
+/// follows no link, and removes only a folder that it emptied.
+#[test]
+fn backup_cleanup_deletes_only_the_backups_it_made() {
+    let folder = temporary("ath-host-cleanup-");
+    let (_host, file, _id) = host_with_record(&folder, json!({ "backup_retention_days": 7 }));
+    let backups = folder.join("backups");
+    let photos = backups.join("photos");
+    std::fs::create_dir_all(&photos).unwrap();
+    std::fs::write(photos.join("20200101T000000Z-holiday.zip"), b"an album").unwrap();
+    std::fs::write(photos.join("notes.txt"), b"kept").unwrap();
+    std::fs::create_dir_all(backups.join("empty")).unwrap();
+    std::fs::create_dir_all(backups.join("ath_empty")).unwrap();
+    std::fs::write(backups.join(OLD_BACKUP), b"not in a folder of a record").unwrap();
+    let near = backups.join("ath_near");
+    std::fs::create_dir_all(&near).unwrap();
+    let near_names = [
+        "20200101T000000Z-ACB11675CDC8.zip",
+        "20200101T000000Z-acb11675cdc.zip",
+        "20200101T000000Z-acb11675cdc8x.zip",
+        "2020011T000000Z-acb11675cdc8.zip",
+        "20200101T000000Z-acb11675cdc8-holiday.zip",
+    ];
+    for name in near_names {
+        std::fs::write(near.join(name), b"not a backup").unwrap();
+    }
+    std::fs::create_dir_all(backups.join("ath_deleted")).unwrap();
+    std::fs::write(backups.join("ath_deleted").join(OLD_BACKUP), b"old").unwrap();
+    // A link to a folder that is not in the backups folder.
+    let outside = folder.join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join(OLD_BACKUP), b"elsewhere").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&outside, backups.join("ath_linked")).unwrap();
+
+    let printed = run(&file, &["backup", "--output", backups.to_str().unwrap()]);
+    let removed: Vec<&str> = printed.lines().filter(|line| line.starts_with("removed\t")).collect();
+    assert_eq!(removed.len(), 1, "{printed}");
+    assert!(!backups.join("ath_deleted").exists(), "an expired backup and the folder it emptied go: {printed}");
+    assert!(photos.join("20200101T000000Z-holiday.zip").exists(), "a file the backup did not make stays");
+    assert!(photos.join("notes.txt").exists());
+    assert!(
+        backups.join("empty").is_dir() && backups.join("ath_empty").is_dir(),
+        "empty folders it did not empty stay"
+    );
+    assert!(backups.join(OLD_BACKUP).exists(), "a file outside a record's folder stays");
+    for name in near_names {
+        assert!(near.join(name).exists(), "{name} is not a backup's name");
+    }
+    assert!(outside.join(OLD_BACKUP).exists(), "the cleanup follows no link");
+    #[cfg(unix)]
+    assert!(std::fs::symlink_metadata(backups.join("ath_linked")).is_ok(), "the link stays");
+}
+
+/// Three athletes, and the middle one's record is broken. The other two are
+/// backed up, printed, and in the audit log. Old backups go, but the newest
+/// backup of the athlete whose backup failed stays, past the retention
+/// setting. The command fails and names the athlete.
+#[test]
+fn one_failed_backup_does_not_stop_the_others() {
+    let folder = temporary("ath-host-one-fails-");
+    let (host, file, first) = host_with_record(&folder, json!({ "backup_retention_days": 7 }));
+    let mut ids = vec![first];
+    for subject in ["athlete-2", "athlete-3"] {
+        let created =
+            call("POST", &format!("{}/v1/athletes", host.url), &token(subject, ATHLETE_APP), Some(json!({})), None);
+        assert_eq!(created.status, 201, "{}", created.json);
+        ids.push(created.json["athlete_id"].as_str().unwrap().to_string());
+    }
+    // The backup goes through the athletes in the order of their IDs.
+    ids.sort();
+    let broken = ids[1].clone();
+    let database = folder.join("data").join("athletes").join(&broken).join("athlete.ath.sqlite");
+    std::fs::write(&database, b"this is not a database").unwrap();
+    let backups = folder.join("backups");
+    std::fs::create_dir_all(backups.join(&broken)).unwrap();
+    let older = "20190101T000000Z-acb11675cdc8.zip";
+    std::fs::write(backups.join(&broken).join(older), b"older").unwrap();
+    std::fs::write(backups.join(&broken).join(OLD_BACKUP), b"newest").unwrap();
+    std::fs::create_dir_all(backups.join("ath_deleted")).unwrap();
+    std::fs::write(backups.join("ath_deleted").join(OLD_BACKUP), b"old").unwrap();
+
+    let output = run_output(&file, &["backup", "--output", backups.to_str().unwrap()]);
+    let (printed, errors) =
+        (String::from_utf8_lossy(&output.stdout).into_owned(), String::from_utf8_lossy(&output.stderr).into_owned());
+    assert!(!output.status.success(), "a failed backup fails the command: {printed}");
+    let backed_up: Vec<&str> = printed.lines().filter(|line| line.starts_with("ath_")).collect();
+    assert_eq!(backed_up.len(), 2, "{printed}");
+    for id in [&ids[0], &ids[2]] {
+        assert!(backed_up.iter().any(|line| line.starts_with(id.as_str())), "{id} was backed up: {printed}");
+        assert!(backups.join(id).is_dir());
+    }
+    assert!(
+        errors.lines().any(|line| line.starts_with("failed\t") && line.contains(&broken)),
+        "the failure names the athlete: {errors}"
+    );
+    assert!(!backups.join("ath_deleted").exists(), "the cleanup still ran: {printed}");
+    assert!(!backups.join(&broken).join(older).exists(), "an older backup goes: {printed}");
+    assert!(backups.join(&broken).join(OLD_BACKUP).exists(), "the newest backup of a failed athlete stays");
+    assert!(printed.lines().any(|line| line.starts_with("kept\t") && line.contains(OLD_BACKUP)), "{printed}");
+
+    let events = runtime()
+        .block_on(host.state.directory.audit_between("2020-01-01T00:00:00.000Z", "2999-01-01T00:00:00.000Z"))
+        .unwrap();
+    let mut audited: Vec<(&str, &str)> = events
+        .iter()
+        .filter(|event| event.actor == "operator")
+        .map(|event| (event.action.as_str(), event.athlete_id.as_deref().unwrap_or("")))
+        .collect();
+    audited.sort();
+    assert_eq!(
+        audited,
+        [("backup", ids[0].as_str()), ("backup", ids[2].as_str()), ("backup-failed", broken.as_str())],
+        "{events:?}"
+    );
+    let failed = events.iter().find(|event| event.action == "backup-failed").unwrap();
+    assert!(failed.categories.is_empty(), "the broken record was never read: {failed:?}");
+}
+
+/// A backup that read the whole record and then failed to keep it is in the
+/// audit log with every category, so the breach report lists it.
+#[cfg(unix)]
+#[test]
+fn a_backup_that_read_a_record_and_failed_is_in_the_audit_log() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = temporary("ath-host-read-and-failed-");
+    let (host, file, id) = host_with_record(&folder, json!({}));
+    let backups = folder.join("backups");
+    // The backup can read the record, but cannot write its file.
+    std::fs::create_dir_all(backups.join(&id)).unwrap();
+    std::fs::set_permissions(backups.join(&id), std::fs::Permissions::from_mode(0o500)).unwrap();
+    let output = run_output(&file, &["backup", "--output", backups.to_str().unwrap()]);
+    std::fs::set_permissions(backups.join(&id), std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(!output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
+    assert!(std::fs::read_dir(backups.join(&id)).unwrap().next().is_none(), "no file of the record stays");
+
+    let events = runtime()
+        .block_on(host.state.directory.audit_between("2020-01-01T00:00:00.000Z", "2999-01-01T00:00:00.000Z"))
+        .unwrap();
+    let failed = events.iter().find(|event| event.action == "backup-failed").expect("the failed backup is logged");
+    assert_eq!(failed.athlete_id.as_deref(), Some(id.as_str()));
+    assert_eq!(failed.categories.len(), athleticstandard::access::Category::ALL.len(), "it read every category");
+    let today = &ath_host::directory::now()[..10];
+    let report = run(&file, &["report-access", "--from", today, "--to", today]);
+    let mine = report.lines().find(|line| line.starts_with(&id)).unwrap_or_else(|| panic!("{report}"));
+    assert!(mine.contains("operator:backup-failed"), "{mine}");
+}
+
+/// Set a file's last change to `hours` ago.
+fn changed_hours_ago(path: &Path, hours: u64) {
+    let when = std::time::SystemTime::now() - std::time::Duration::from_secs(hours * 3600);
+    std::fs::File::options().write(true).open(path).unwrap().set_modified(when).unwrap();
+}
+
+/// A backup file that a crashed run left half written goes at the next run,
+/// whatever its time, and so does the folder it leaves empty. One being
+/// written now stays. A copy of the directory saved as the guide shows,
+/// `host-<time>.sqlite` in the backups folder, goes after the retention
+/// setting too.
+#[test]
+fn half_written_backups_and_old_directory_copies_go() {
+    let folder = temporary("ath-host-leftovers-");
+    let (_host, file, id) = host_with_record(&folder, json!({ "backup_retention_days": 7 }));
+    let backups = folder.join("backups");
+    let recent = (chrono::Utc::now() - chrono::Duration::days(1)).format("%Y%m%dT%H%M%SZ").to_string();
+    let partial = format!("{recent}-acb11675cdc8.zip.partial");
+    std::fs::create_dir_all(backups.join(&id)).unwrap();
+    std::fs::write(backups.join(&id).join(&partial), b"half a record").unwrap();
+    changed_hours_ago(&backups.join(&id).join(&partial), 2);
+    std::fs::create_dir_all(backups.join("ath_deleted")).unwrap();
+    std::fs::write(backups.join("ath_deleted").join(&partial), b"half a deleted record").unwrap();
+    changed_hours_ago(&backups.join("ath_deleted").join(&partial), 2);
+    std::fs::create_dir_all(backups.join("ath_writing")).unwrap();
+    std::fs::write(backups.join("ath_writing").join(&partial), b"being written").unwrap();
+    std::fs::write(backups.join("host-20200101T000000Z.sqlite"), b"an old directory").unwrap();
+    std::fs::write(backups.join(format!("host-{recent}.sqlite")), b"a recent directory").unwrap();
+    std::fs::write(backups.join("host.sqlite"), b"not named for a time").unwrap();
+
+    let printed = run(&file, &["backup", "--output", backups.to_str().unwrap()]);
+    assert!(!backups.join(&id).join(&partial).exists(), "{printed}");
+    assert!(!backups.join("ath_deleted").exists(), "{printed}");
+    assert!(backups.join("ath_writing").join(&partial).exists(), "a file being written now stays");
+    assert!(!backups.join("host-20200101T000000Z.sqlite").exists(), "{printed}");
+    assert!(backups.join(format!("host-{recent}.sqlite")).exists());
+    assert!(backups.join("host.sqlite").exists());
+    let removed = printed.lines().filter(|line| line.starts_with("removed\t")).count();
+    assert_eq!(removed, 3, "{printed}");
+}
+
+/// Every file in a folder and the folders in it, as paths relative to it.
+fn files_in(folder: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut folders = vec![folder.to_path_buf()];
+    while let Some(next) = folders.pop() {
+        for entry in std::fs::read_dir(&next).into_iter().flatten().flatten() {
+            if entry.file_type().unwrap().is_dir() {
+                folders.push(entry.path());
+            } else {
+                found.push(entry.path().strip_prefix(folder).unwrap().display().to_string());
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// The files a backup's data folder may keep: its locks.
+fn only_locks(folder: &Path) -> bool {
+    files_in(folder).iter().all(|file| file == ".ath-host.lock" || file == ".ath-host-backup.lock")
+}
+
+/// With libSQL storage, a backup builds a working copy of each record in its
+/// own data folder. It removes them when it ends, whether it worked or not,
+/// and removes what a crashed run left when it starts. It refuses a data
+/// folder that a running host uses. `local_server` stands in for libSQL.
+#[test]
+fn a_libsql_backup_leaves_no_copy_of_a_record_in_its_data_folder() {
+    let jwks = key_server();
+    let (bucket_url, bucket) = bucket_server();
+    let folder = temporary("ath-host-remote-backup-");
+    let server = folder.join("server");
+    let host =
+        host(config(&folder.join("host-data"), Mode::LocalServer { server: &server, bucket: &bucket_url }, &jwks));
+    let owner = token("athlete-1", ATHLETE_APP);
+    let created = call("POST", &format!("{}/v1/athletes", host.url), &owner, Some(json!({})), None);
+    let id = created.json["athlete_id"].as_str().unwrap().to_string();
+    let restored = send_bytes("PUT", &format!("{}/v1/athletes/{id}/package", host.url), &owner, &demo_package_zip());
+    assert_eq!(restored.status, 200, "{}", restored.json);
+    assert!(!bucket.objects.lock().unwrap().is_empty(), "the record has photos in the bucket");
+
+    let data = folder.join("backup-data");
+    let file = settings_file(
+        &folder,
+        json!({
+            "data_directory": data,
+            "storage": {
+                "kind": "local_server",
+                "directory": server,
+                "attachments": {
+                    "endpoint": bucket_url,
+                    "bucket": "test-bucket",
+                    "region": "test",
+                    "access_key_env": "ATH_TEST_S3_KEY",
+                    "secret_key_env": "ATH_TEST_S3_SECRET",
+                    "path_style": true,
+                },
+            },
+        }),
+    );
+    let backups = folder.join("backups");
+    let printed = run(&file, &["backup", "--output", backups.to_str().unwrap()]);
+    assert!(printed.starts_with(&id), "{printed}");
+    assert!(only_locks(&data), "the backup left {:?}", files_in(&data));
+
+    // What a crashed run left: a working copy and a trial restore.
+    let left = data.join("working").join("ath_00000000000000000000000000000001");
+    std::fs::create_dir_all(left.join("attachments")).unwrap();
+    std::fs::write(left.join("athlete.ath.sqlite"), b"a copy").unwrap();
+    std::fs::write(left.join("attachments").join("photo.png"), b"a photo").unwrap();
+    let trial = data.join("staging").join("verify").join("left-over").join("record");
+    std::fs::create_dir_all(&trial).unwrap();
+    std::fs::write(trial.join("athlete.ath.sqlite"), b"a copy").unwrap();
+    run(&file, &["backup", "--output", backups.to_str().unwrap()]);
+    assert!(only_locks(&data), "the next run left {:?}", files_in(&data));
+
+    // A backup that fails after it built the working copy: a photo is missing.
+    bucket.objects.lock().unwrap().clear();
+    let failed = run_output(&file, &["backup", "--output", backups.to_str().unwrap()]);
+    assert!(!failed.status.success(), "{}", String::from_utf8_lossy(&failed.stdout));
+    assert!(only_locks(&data), "the failed run left {:?}", files_in(&data));
+
+    // A host that serves from the backup's data folder holds its lock.
+    let lock = std::fs::File::create(data.join(".ath-host.lock")).unwrap();
+    lock.try_lock().unwrap();
+    let refused = run_output(&file, &["backup", "--output", backups.to_str().unwrap()]);
+    assert!(!refused.status.success());
+    let message = String::from_utf8_lossy(&refused.stderr);
+    assert!(message.contains("back-up-and-restore#back-up-with-libsql-storage"), "{message}");
+    drop(lock);
+}
+
+/// With folder storage, a backup runs while the host serves, and removes the
+/// trial restores that a crashed backup left in the host's staging folder.
+/// Deleting a record does not reach those.
+#[test]
+fn a_folder_backup_runs_beside_the_host_and_clears_old_trial_restores() {
+    let folder = temporary("ath-host-folder-backup-");
+    let (_host, file, id) = host_with_record(&folder, json!({}));
+    let data = folder.join("data");
+    let trial = data.join("staging").join("verify").join("left-over").join("record");
+    std::fs::create_dir_all(&trial).unwrap();
+    std::fs::write(trial.join("athlete.ath.sqlite"), b"a copy").unwrap();
+    // A serving host holds this lock.
+    let lock = std::fs::File::create(data.join(".ath-host.lock")).unwrap();
+    lock.try_lock().unwrap();
+    let printed = run(&file, &["backup", "--output", folder.join("backups").to_str().unwrap()]);
+    assert!(printed.starts_with(&id), "{printed}");
+    assert!(!data.join("staging").join("verify").join("left-over").exists(), "the old trial restore is gone");
+    assert!(data.join("athletes").join(&id).join("athlete.ath.sqlite").is_file(), "the live record stays");
+    drop(lock);
+}
+
+/// With folder storage, a backup unpacks each package only in its own folder
+/// of trial restores, which the next backup clears. It never writes in the
+/// serving host's `staging/exports`, where a backup that stopped partway
+/// would leave a whole record that nothing clears.
+#[test]
+fn a_folder_backup_unpacks_packages_only_in_its_own_folder() {
+    let folder = temporary("ath-host-backup-exports-");
+    let (_host, file, id) = host_with_record(&folder, json!({}));
+    let staging = folder.join("data").join("staging");
+    std::fs::create_dir_all(&staging).unwrap();
+    let _ = std::fs::remove_dir_all(staging.join("exports"));
+    // Nothing can be made in the serving host's exports folder.
+    std::fs::write(staging.join("exports"), b"in the way").unwrap();
+    let printed = run(&file, &["backup", "--output", folder.join("backups").to_str().unwrap()]);
+    assert!(printed.starts_with(&id), "{printed}");
+    assert!(!staging.join("verify").exists(), "the backup removed its folder: {:?}", files_in(&staging));
+}
+
+/// The newest backup of a record that still exists stays in a run that names
+/// another athlete, as in a full run, until a backup of that record works or
+/// the record is deleted. A deleted record's backups still go in such a run.
+#[test]
+fn a_named_backup_keeps_the_newest_backup_of_every_other_record() {
+    let folder = temporary("ath-host-named-keeps-");
+    let (host, file, broken) = host_with_record(&folder, json!({ "backup_retention_days": 7 }));
+    let created =
+        call("POST", &format!("{}/v1/athletes", host.url), &token("athlete-2", ATHLETE_APP), Some(json!({})), None);
+    assert_eq!(created.status, 201, "{}", created.json);
+    let named = created.json["athlete_id"].as_str().unwrap().to_string();
+    let database = folder.join("data").join("athletes").join(&broken).join("athlete.ath.sqlite");
+    std::fs::write(&database, b"this is not a database").unwrap();
+    let backups = folder.join("backups");
+    std::fs::create_dir_all(backups.join(&broken)).unwrap();
+    std::fs::write(backups.join(&broken).join(OLD_BACKUP), b"the last good backup").unwrap();
+    let kept = |printed: &str| printed.lines().any(|line| line.starts_with("kept\t") && line.contains(OLD_BACKUP));
+
+    let full = run_output(&file, &["backup", "--output", backups.to_str().unwrap()]);
+    let printed = String::from_utf8_lossy(&full.stdout).into_owned();
+    assert!(!full.status.success(), "{printed}");
+    assert!(kept(&printed), "{printed}");
+
+    std::fs::create_dir_all(backups.join("ath_deleted")).unwrap();
+    std::fs::write(backups.join("ath_deleted").join(OLD_BACKUP), b"old").unwrap();
+    let printed = run(&file, &["backup", "--output", backups.to_str().unwrap(), "--athlete", &named]);
+    assert!(printed.lines().any(|line| line.starts_with(&named)), "{printed}");
+    assert!(backups.join(&broken).join(OLD_BACKUP).exists(), "the last good backup stays: {printed}");
+    assert!(kept(&printed), "{printed}");
+    assert!(!backups.join("ath_deleted").exists(), "a deleted record's backups still go: {printed}");
+}
+
+/// When the cleanup cannot read one folder of backups, or cannot delete one
+/// file, it still cleans every other folder, and prints each file it removed.
+/// The command then fails and names what it could not clean.
+#[cfg(unix)]
+#[test]
+fn a_folder_the_cleanup_cannot_clean_does_not_stop_the_others() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |path: &Path, mode| std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    let folder = temporary("ath-host-cleanup-blocked-");
+    let (_host, file, _id) = host_with_record(&folder, json!({ "backup_retention_days": 7 }));
+    let backups = folder.join("backups");
+    // One folder it cannot read, and one where it cannot delete a file.
+    let (unreadable, stuck) = (backups.join("ath_m_unreadable"), backups.join("ath_n_stuck"));
+    for blocked in [&unreadable, &stuck] {
+        std::fs::create_dir_all(blocked).unwrap();
+        std::fs::write(blocked.join(OLD_BACKUP), b"old").unwrap();
+    }
+    mode(&unreadable, 0o000);
+    mode(&stuck, 0o500);
+    if std::fs::read_dir(&unreadable).is_ok() {
+        // An administrator reads every folder, so there is nothing to show.
+        mode(&unreadable, 0o700);
+        mode(&stuck, 0o700);
+        return;
+    }
+    // Deleted records' backups, in folders before and after those by name.
+    let deleted = [backups.join("ath_a_deleted"), backups.join("ath_z_deleted")];
+    for gone in &deleted {
+        std::fs::create_dir_all(gone).unwrap();
+        std::fs::write(gone.join(OLD_BACKUP), b"old").unwrap();
+    }
+
+    let output = run_output(&file, &["backup", "--output", backups.to_str().unwrap()]);
+    mode(&unreadable, 0o700);
+    mode(&stuck, 0o700);
+    let (printed, errors) =
+        (String::from_utf8_lossy(&output.stdout).into_owned(), String::from_utf8_lossy(&output.stderr).into_owned());
+    assert!(!output.status.success(), "{printed}");
+    for gone in &deleted {
+        assert!(!gone.exists(), "{} was cleaned: {printed}{errors}", gone.display());
+        let name = gone.file_name().unwrap().to_str().unwrap();
+        assert!(printed.lines().any(|line| line.starts_with("removed\t") && line.contains(name)), "{printed}");
+    }
+    assert!(errors.contains("ath_m_unreadable") && errors.contains("ath_n_stuck"), "{errors}");
+    assert!(unreadable.join(OLD_BACKUP).exists() && stuck.join(OLD_BACKUP).exists());
+}
+
+/// `ath-host backup` and `ath-host migrate` leave out a copy whose deletion
+/// is not finished, and say so. Named with `--athlete`, such a copy is
+/// refused with the reason.
+#[test]
+fn backup_and_migrate_name_the_copies_they_leave_out() {
+    use ath_host::directory::DeletionTarget;
+    let folder = temporary("ath-host-left-out-");
+    let (host, file, kept) = host_with_record(&folder, json!({}));
+    let created =
+        call("POST", &format!("{}/v1/athletes", host.url), &token("athlete-2", ATHLETE_APP), Some(json!({})), None);
+    let deleting = created.json["athlete_id"].as_str().unwrap().to_string();
+    let directory = &host.state.directory;
+    let owner = runtime().block_on(directory.athlete(&deleting)).unwrap().unwrap().owner_principal_id;
+    let target = DeletionTarget { athlete_id: Some(deleting.clone()), database_id: None, shared_rows: false };
+    runtime().block_on(directory.request_deletions(&owner, &[target], false)).unwrap();
+    let principal = runtime().block_on(directory.athlete(&kept)).unwrap().unwrap().owner_principal_id;
+    let arriving = runtime().block_on(directory.create_athlete_in(&principal, None, "staged")).unwrap().resource_id;
+    runtime().block_on(host.state.storage.create(&arriving)).unwrap();
+
+    let backups = folder.join("backups");
+    let printed = run(&file, &["backup", "--output", backups.to_str().unwrap()]);
+    assert!(printed.lines().any(|line| line.starts_with(&kept)), "{printed}");
+    let skipped = |printed: &str, id: &str| printed.lines().any(|line| line.starts_with(&format!("skipped\t{id}\t")));
+    assert!(skipped(&printed, &deleting), "{printed}");
+    assert!(skipped(&printed, &arriving), "{printed}");
+    assert!(!backups.join(&deleting).exists() && !backups.join(&arriving).exists());
+    let refused = run_output(&file, &["backup", "--output", backups.to_str().unwrap(), "--athlete", &deleting]);
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("deletion is not finished"), "{refused:?}");
+
+    let copies = folder.join("upgrade");
+    let printed = run(&file, &["migrate", "--backup", copies.to_str().unwrap()]);
+    assert!(printed.lines().any(|line| line.starts_with(&kept)), "{printed}");
+    assert!(skipped(&printed, &deleting), "{printed}");
+    let refused = run_output(&file, &["migrate", "--backup", copies.to_str().unwrap(), "--athlete", &deleting]);
+    assert!(!refused.status.success(), "{}", String::from_utf8_lossy(&refused.stdout));
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("deletion is not finished"), "{refused:?}");
 }
 
 /// A host served as `ath-host serve` serves it, which counts addresses.

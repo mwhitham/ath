@@ -32,6 +32,12 @@ The athlete deletes one copy of a record, or the whole account, on the account p
 
 The record's computer link stays, marked as unlinked, so a computer that was asleep cannot link the record again when it wakes. The athlete chooses **Allow again** on the account page to link it again. Deleting the whole account removes every link.
 
+After a person deletes their account, nothing can sign them up again without them. A chat app, an app that uses the host's API, and a linked computer are each refused, even with a sign-in they still hold. The person comes back only by signing in on the host's account page again.
+
+Two logs stay after a deletion: the audit log, and the host's daily count of reads by coaches, apps, and services. Each entry holds IDs, data categories, days, and counts, and no values. They stay so that the breach report can still list who read what, even when the record or the reader's account is gone.
+
+When a coach deletes their account, the host deletes their name and their account. Their reads stay under their person ID, a code the host makes from their sign-in that holds no name or email address. If the coach later signs in on the account page again, they get the same ID.
+
 When the host holds two copies of one record, the athlete deletes each one by itself. The chat app approvals and consents go with the last copy, and the computer link is marked unlinked then, because the other copy still uses them.
 
 When the host cannot read a copy, it does not know which record the copy holds. Deleting that copy leaves the approvals and links of that record, and the page says so. The athlete can remove them on the account page.
@@ -48,13 +54,13 @@ Backups that hold the record are deleted once they are older than `backup_retent
 
 ## Give people their data
 
-On the account page, the athlete downloads everything the host holds about them as one zip file. It has each copy of a record on this host as a package, the portable copy of a record that `ath export` writes. Copies that are moving to another host, moved away, or arriving are in it too. It also has `directory.json`, the entries about them in the host's directory database, such as each copy and its state, apps, approvals, consents, and what was read.
+On the account page, the athlete downloads everything the host holds about them as one zip file. It has each copy of a record on this host as a package, the portable copy of a record that `ath export` writes. Copies that are moving to another host, moved away, or arriving are in it too. It also has `directory.json`, the entries about them in the host's directory database, such as each copy and its state, apps, approvals, consents, and what was read. It lists the reads of a record they deleted too, because the host keeps those counts.
 
 If the host cannot read or pack a copy, the download still has the rest. `directory.json` names that copy with a plain reason, and `INCOMPLETE.txt` at the top of the zip says that the download is not complete. The account page names the copy too. Check that copy's folder or database, and the host's log.
 
 ## Keep backups for a set time
 
-`ath-host backup` saves each athlete's record as its own file, and `--athlete` saves one athlete. Each run deletes the backups in its folder that are older than `backup_retention_days`, 30 days unless you set it. [Back up and restore](/developers/host/back-up-and-restore) shows the commands.
+`ath-host backup` saves each athlete's record as its own file, and `--athlete` saves one athlete. Each run deletes the backups in its folder that are older than `backup_retention_days`, 30 days unless you set it. The newest backup of each record on the host stays past that. So when an athlete's backup fails, their last good backup stays until a backup works, or until the athlete deletes the record. A failed backup that read the record is in the audit log as `backup-failed`. [Back up and restore](/developers/host/back-up-and-restore) shows the commands.
 
 ## Encrypt stored data
 
@@ -87,11 +93,13 @@ ath-host report-access --config /etc/ath-host/ath-host.json --from 2026-12-01 --
 
 It prints one line for each athlete whose data was read: the athlete, the owner, the data categories, who read them, and the chat tools used. The host counts reads through its API by day. So a day that is only partly between `--from` and `--to` is reported in full, and no one is left out. The report holds no values. Use it to decide whom to tell, and what to tell them.
 
+The report still lists reads of a record that was deleted since. Its owner shows as `deleted`. A coach whose account was deleted since shows as their person ID, marked `(account deleted)`, such as `person:p_4f1c2a9e7b3d4c5e8a6f0b1d2c3e4f5a (account deleted)`.
+
 ## Run the host reliably
 
 - **A clean stop:** the host stops on SIGTERM, which service managers and container platforms send, and on Ctrl-C. It finishes the requests it has, then exits.
-- **Health checks:** [`GET /v1/health`](/api-reference/discovery/get-health) answers while the host runs. [`GET /v1/ready`](/api-reference/discovery/get-ready) also checks its storage and sign-in provider.
-- **Settings from the environment:** the host reads its settings from a file, or as JSON from the `ATH_HOST_SETTINGS` environment variable.
+- **Health checks:** [`GET /v1/health`](/api-reference/discovery/get-health) answers while the host runs. [`GET /v1/ready`](/api-reference/discovery/get-ready) also checks that the host can read its directory database, write where it keeps records, and read the sign-in provider's signing keys. With libSQL storage, it checks the libSQL server that holds the directory database, and the folder for working copies. It does not reach each record's database or the bucket, which can be on other servers.
+- **Settings from the environment:** the host reads its settings from a file, or as JSON from the `ATH_HOST_SETTINGS` environment variable. With neither, it reads `/config/ath-host.json` if that file is there.
 - **Who may join:** `open_enrollment` lets anyone who can sign in create a record. When it is `false`, a person needs an invitation. That also applies to the hosted connector, the host's address for chat apps, at `<public_url>/mcp`. An athlete may keep the record only on their own computer, and link that computer with `ath mcp link` so chat apps reach the record through the host. That athlete enters their invitation code on the account page, at `<public_url>/account`. See [Invite people and apps](/developers/host/invite-people-and-apps).
 
 ## Related pages

@@ -476,7 +476,21 @@ impl Storage {
         }
     }
 
-    /// Remove every working copy, as the host does when it starts (D268).
+    /// Remove one record's working copy and its attachment files, as a backup
+    /// does after it read the record (D268). Folder storage keeps the record.
+    pub async fn discard_working_copy(&self, resource_id: &str) {
+        if checked(resource_id).is_err() {
+            return;
+        }
+        if let Mode::Remote(remote) = &self.mode {
+            let _guard = self.lock(resource_id).await;
+            remote.discard(self, resource_id);
+        }
+    }
+
+    /// Remove every working copy, as the host does when it starts (D268), and
+    /// as `ath-host backup` does in its own data folder when it starts and
+    /// ends.
     pub fn clear_working_copies(&self) {
         if self.is_remote() {
             let _ = std::fs::remove_dir_all(self.data.join("working"));
@@ -586,6 +600,25 @@ impl Remote {
             Some(_) => Ok(true),
             None => Err(ApiError::internal("reading a server database", "the table list had no count")),
         }
+    }
+
+    /// The stored file name of every photo the record's server database names,
+    /// deleted ones too, with no limit, read with a plain query. A deletion
+    /// uses it, so it builds no working copy, which refuses a database at an
+    /// older SQL step: such a record can still be deleted (D401,
+    /// D410).
+    async fn attachment_names(&self, resource_id: &str) -> ApiResult<Vec<String>> {
+        let failed = |error: &dyn std::fmt::Display| ApiError::internal("listing a record's photos", error);
+        let server = self.server(resource_id).await?;
+        let rows = server.query(ATTACHMENT_ROWS, Vec::new()).await.map_err(|error| failed(&error))?;
+        rows.iter()
+            .map(|row| match (row.first().and_then(text), row.get(1).and_then(text)) {
+                (Some(record_id), Some(record_json)) => {
+                    stored_attachment_name(record_id, record_json).map_err(|error| failed(&error))
+                }
+                _ => Err(failed(&"a row had no record ID or no JSON")),
+            })
+            .collect()
     }
 
     /// After a write that did not commit, remove the photos it sent to the
@@ -944,7 +977,7 @@ impl Deleting<'_> {
             // No record is left to list photos from, or to keep them for.
             return Ok(0);
         }
-        let names = self.storage.read_held(&self.resource_id, attachment_names).await?;
+        let names = remote.attachment_names(&self.resource_id).await?;
         for name in &names {
             remote.objects.delete(&ObjectStore::key(&self.resource_id, name)).await?;
         }
@@ -1011,8 +1044,27 @@ fn remove_path(path: &Path) -> ApiResult<bool> {
     }
 }
 
+/// Every attachment record, deleted ones too, with the JSON of its current
+/// revision, which is its data. Every SQL step has these columns, so a
+/// database at an older step can be read too.
+const ATTACHMENT_ROWS: &str = "SELECT records.record_id, record_revisions.record_json FROM records
+     JOIN record_revisions ON record_revisions.record_id = records.record_id
+      AND record_revisions.revision = records.current_revision
+     WHERE records.record_type = 'attachment' ORDER BY records.record_id";
+
+/// The stored file name of one attachment record, from its revision's JSON.
+fn stored_attachment_name(record_id: &str, record_json: &str) -> athleticstandard::Result<String> {
+    let data = athleticstandard::json::parse(record_json)?;
+    match athleticstandard::model::RecordData::decode(athleticstandard::model::RecordType::Attachment, &data)? {
+        athleticstandard::model::RecordData::Attachment(data) => {
+            Ok(athleticstandard::files::attachments::stored_attachment_name(record_id, &data))
+        }
+        _ => Err(athleticstandard::Error::other("an attachment record holds other data")),
+    }
+}
+
 /// The stored file name of every attachment the record names, deleted ones
-/// too, with no limit, so a deletion or a download reaches each one.
+/// too, with no limit, so a download reaches each one.
 pub fn attachment_names(store: &Store) -> athleticstandard::Result<Vec<String>> {
     let mut names = Vec::new();
     store.each_current_record(Some(athleticstandard::model::RecordType::Attachment), true, |record| {

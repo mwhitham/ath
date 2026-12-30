@@ -287,29 +287,13 @@ impl Storage {
                 athleticstandard::store::migrate::apply_pending_sql_only(&mut store)?;
                 // Every attachment record, deleted ones too. A revision's JSON is its data.
                 let connection = rusqlite::Connection::open(&trial)?;
-                let mut statement = connection.prepare(
-                    "SELECT records.record_id, record_revisions.record_json FROM records
-                     JOIN record_revisions ON record_revisions.record_id = records.record_id
-                      AND record_revisions.revision = records.current_revision
-                     WHERE records.record_type = 'attachment' ORDER BY records.record_id",
-                )?;
+                let mut statement = connection.prepare(super::ATTACHMENT_ROWS)?;
                 let rows = statement
                     .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?
                     .collect::<rusqlite::Result<Vec<_>>>()?;
                 drop(store);
                 rows.into_iter()
-                    .map(|(record_id, record_json)| {
-                        let data = athleticstandard::json::parse(&record_json)?;
-                        match athleticstandard::model::RecordData::decode(
-                            athleticstandard::model::RecordType::Attachment,
-                            &data,
-                        )? {
-                            athleticstandard::model::RecordData::Attachment(data) => {
-                                Ok(athleticstandard::files::attachments::stored_attachment_name(&record_id, &data))
-                            }
-                            _ => Err(athleticstandard::Error::other("an attachment record holds other data")),
-                        }
-                    })
+                    .map(|(record_id, record_json)| super::stored_attachment_name(&record_id, &record_json))
                     .collect()
             })
             .await

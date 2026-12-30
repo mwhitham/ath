@@ -69,7 +69,7 @@ The app sees only `The host could not finish this request`. The host's log has o
 
 ## Why does a command refuse to run?
 
-**`ath-host: stop ath-host before restoring: it is using this data folder`**, or the same for `migrating`. `restore` and `migrate` need the host stopped. Stop it, run the command, then start it again. `backup`, `setup`, and `invite` can run while the host serves.
+**`ath-host: stop ath-host before restoring: it is using this data folder`**, or the same for `migrating`. `restore` and `migrate` need the host stopped. Stop it, run the command, then start it again. `setup` and `invite` can run while the host serves. So can `backup` with folder storage. With libSQL storage, `backup` refuses a data folder that a running host uses, so give it a data folder of its own, as [Back up with libSQL storage](/developers/host/back-up-and-restore#back-up-with-libsql-storage) shows.
 
 **`ath-host: this host already has its first owner; use ath-host invite for more athletes`.** `setup` runs once per host. Invite everyone else.
 

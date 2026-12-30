@@ -79,6 +79,7 @@ To use libSQL, follow these steps first. Then change the storage settings as [St
 
     Every command except version reads its settings from the file --config names.
     Without --config, it reads them as JSON from the ATH_HOST_SETTINGS environment variable.
+    With neither, it reads the file /config/ath-host.json if it is there.
     ```
   </Step>
   <Step title="Make a user for the host">
@@ -239,6 +240,18 @@ The answer, shortened:
 `athleticstandard_version` is the version of the record format, 3.3.0. The full answer also lists every [data category](/reference/help/glossary#d), a named group of data that an athlete can share.
 
 Then check the address apps use. Run the same command with `https://records.example.org/v1/capabilities`. You should get the same answer.
+
+Next, ask whether the host is ready to serve. This needs no sign-in either:
+
+```bash
+curl -s http://127.0.0.1:8080/v1/ready
+```
+
+```text wrap
+{"ready":true,"checks":[{"name":"directory","ok":true},{"name":"storage","ok":true},{"name":"sign_in","ok":true}]}
+```
+
+The host is ready when it can read its directory database, write where it keeps records, and read the sign-in provider's signing keys. When a check fails, the answer has status `503`, and that check has a `problem` that says what failed. With libSQL storage, the storage check covers the libSQL server that holds the directory database. It also covers the folder in `data_directory` for working copies, the short-lived copies of records the host works on. It does not reach each record's database, or the bucket that holds photos.
 
 The data folder now holds the directory database and one record:
 

@@ -1,10 +1,15 @@
 //! `ath-host serve`, `setup`, `invite`, `backup`, `restore`, `migrate`,
 //! `report-access`, `check-sign-in`, and `version`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ath_host::config::{Config, SETTINGS_VARIABLE};
+
+/// Where a container finds its settings file. Images before 3.3.0 started
+/// with `serve --config /config/ath-host.json`, so a container set up for one
+/// mounts its settings here and names no settings (D412).
+const CONTAINER_SETTINGS: &str = "/config/ath-host.json";
 
 fn usage() -> ! {
     eprintln!(
@@ -20,7 +25,8 @@ fn usage() -> ! {
   ath-host version
 
 Every command except version reads its settings from the file --config names.
-Without --config, it reads them as JSON from the {SETTINGS_VARIABLE} environment variable."
+Without --config, it reads them as JSON from the {SETTINGS_VARIABLE} environment variable.
+With neither, it reads the file {CONTAINER_SETTINGS} if it is there."
     );
     std::process::exit(2)
 }
@@ -29,17 +35,47 @@ fn option(args: &[String], name: &str) -> Option<String> {
     args.iter().position(|arg| arg == name).and_then(|index| args.get(index + 1)).cloned()
 }
 
-/// The settings, from the file `--config` names or from `ATH_HOST_SETTINGS`.
-/// Settings in both places are refused, so the host never runs with settings the
-/// operator did not mean.
+/// The settings, from the file `--config` names or from `ATH_HOST_SETTINGS`,
+/// or else from [`CONTAINER_SETTINGS`] if that file is there. The host says
+/// when it reads that file.
 fn config(args: &[String]) -> Config {
-    match (option(args, "--config"), Config::from_environment()) {
-        (Some(_), Some(_)) => {
-            fail(&format!("the settings are in --config and in {SETTINGS_VARIABLE}; give them in one place"))
+    match choose(option(args, "--config"), Config::from_environment(), Path::new(CONTAINER_SETTINGS)) {
+        Ok(Some(Chosen { config, fallback })) => {
+            if fallback {
+                eprintln!("ath-host: reading settings from {CONTAINER_SETTINGS}");
+            }
+            config
         }
-        (Some(path), None) => Config::read(&PathBuf::from(path)).unwrap_or_else(|error| fail(&error)),
-        (None, Some(settings)) => settings.unwrap_or_else(|error| fail(&error)),
-        (None, None) => usage(),
+        Ok(None) => usage(),
+        Err(error) => fail(&error),
+    }
+}
+
+/// Settings, and whether they came from the fallback file.
+#[derive(Debug)]
+struct Chosen {
+    config: Config,
+    fallback: bool,
+}
+
+/// Choose the settings from the file `named` with `--config`, or the
+/// `environment` settings, or else the `fallback` file if it is there.
+/// Settings in both named places are refused, so the host never runs with
+/// settings the operator did not mean. The fallback is read only when neither
+/// names settings. `None` means there are no settings anywhere.
+fn choose(
+    named: Option<String>,
+    environment: Option<Result<Config, String>>,
+    fallback: &Path,
+) -> Result<Option<Chosen>, String> {
+    match (named, environment) {
+        (Some(_), Some(_)) => {
+            Err(format!("the settings are in --config and in {SETTINGS_VARIABLE}; give them in one place"))
+        }
+        (Some(path), None) => Ok(Some(Chosen { config: Config::read(&PathBuf::from(path))?, fallback: false })),
+        (None, Some(settings)) => Ok(Some(Chosen { config: settings?, fallback: false })),
+        (None, None) if fallback.exists() => Ok(Some(Chosen { config: Config::read(fallback)?, fallback: true })),
+        (None, None) => Ok(None),
     }
 }
 
@@ -167,26 +203,76 @@ async fn invite(config: Config, args: &[String]) {
 }
 
 /// Back up every athlete's complete package, each checked by a trial restore.
+/// Each backup is printed and logged when it ends. A failed one is named on
+/// standard error, and the others go on. The cleanup always runs, and goes on
+/// past a folder it cannot clean. The command fails if any backup failed or
+/// any folder could not be cleaned (D410).
 async fn backup(config: Config, args: &[String]) {
+    use ath_host::backup;
     let output = PathBuf::from(option(args, "--output").unwrap_or_else(|| usage()));
-    let state = ath_host::state(config).await.unwrap_or_else(|error| fail(&error));
     let only = option(args, "--athlete");
-    let done =
-        ath_host::backup::backup(&state, &output, only.as_deref()).await.unwrap_or_else(|error| fail(&error.message));
-    for entry in done {
-        ath_host::audit_command(&state, "backup", Some(&entry.athlete_id), true).await;
-        println!("{}\t{}\t{}", entry.athlete_id, entry.manifest_digest, entry.file.display());
+    let locks = backup::take_data_folder(&config).unwrap_or_else(|error| fail(&error));
+    let state = ath_host::state(config).await.unwrap_or_else(|error| fail(&error));
+    // What a backup that stopped partway left in the data folder.
+    backup::clear(&state);
+    let plan = match backup::plan(&state, only.as_deref()).await {
+        Ok(plan) => plan,
+        Err(error) => {
+            backup::clear(&state);
+            fail(&error.message)
+        }
+    };
+    for skipped in &plan.skipped {
+        println!("skipped\t{}\t{}", skipped.athlete_id, skipped.reason);
+    }
+    let now = chrono::Utc::now();
+    let stamp = backup::stamp(now);
+    let mut failed = Vec::new();
+    for athlete in &plan.athletes {
+        match backup::backup_one(&state, &output, athlete, &stamp).await {
+            Ok(entry) => {
+                ath_host::audit_command(&state, "backup", Some(&entry.athlete_id), true).await;
+                println!("{}\t{}\t{}", entry.athlete_id, entry.manifest_digest, entry.file.display());
+            }
+            Err(failure) => {
+                // A backup that read the record before it failed names every category.
+                ath_host::audit_command(&state, "backup-failed", Some(&failure.athlete_id), failure.read_record).await;
+                eprintln!("failed\t{}\t{}", failure.athlete_id, failure.error.message);
+                failed.push(failure.athlete_id);
+            }
+        }
     }
     // Backups older than the retention setting go, a deleted record's too.
-    let removed = ath_host::backup::prune(&output, state.config.backup_retention_days, chrono::Utc::now())
-        .unwrap_or_else(|error| fail(&format!("removing old backups: {error}")));
-    for file in removed {
+    // The newest backup of each record on the host stays.
+    let pruned = backup::prune(&output, state.config.backup_retention_days, now, &plan.live);
+    backup::clear(&state);
+    drop(locks);
+    for file in &pruned.removed {
         println!("removed\t{}", file.display());
+    }
+    for file in &pruned.kept {
+        println!("kept\t{}", file.display());
+    }
+    for (path, error) in &pruned.left {
+        eprintln!("not cleaned\t{}\t{error}", path.display());
+    }
+    let backups_failed = format!(
+        "{} of {} backups failed, each named above. The newest earlier backup of each is kept until a backup works",
+        failed.len(),
+        plan.athletes.len()
+    );
+    let cleanup = "cleanup could not read or delete each folder or file named above. It cleaned the others";
+    match (failed.is_empty(), pruned.left.is_empty()) {
+        (true, true) => {}
+        (false, true) => fail(&backups_failed),
+        (true, false) => fail(&format!("the {cleanup}")),
+        (false, false) => fail(&format!("{backups_failed}. The {cleanup}")),
     }
 }
 
 /// Bring every athlete's database, or one, to this version's SQL step. Each change
 /// keeps a restore copy first; in remote mode, the complete package too (D258).
+/// A copy whose deletion is not finished is left out, and named (D401).
 async fn migrate(config: Config, args: &[String]) {
     let backup = PathBuf::from(option(args, "--backup").unwrap_or_else(|| usage()));
     std::fs::create_dir_all(&config.data_directory).unwrap_or_else(|error| fail(&error.to_string()));
@@ -197,15 +283,27 @@ async fn migrate(config: Config, args: &[String]) {
     }
     let state = ath_host::state(config).await.unwrap_or_else(|error| fail(&error));
     let athletes = match option(args, "--athlete") {
-        Some(athlete) => vec![athlete],
-        None => state
-            .directory
-            .all_athletes()
-            .await
-            .unwrap_or_else(|error| fail(&error.to_string()))
-            .into_iter()
-            .map(|athlete| athlete.resource_id)
-            .collect(),
+        Some(athlete) => {
+            if state.directory.deleting(&athlete).await.unwrap_or_else(|error| fail(&error.to_string())) {
+                fail(&format!(
+                    "athlete {athlete} is not migrated: the athlete deleted it, and its deletion is not finished. The host finishes it after it starts, or the athlete finishes it on the account page"
+                ));
+            }
+            vec![athlete]
+        }
+        None => {
+            for athlete in ath_host::backup::being_deleted(&state).await.unwrap_or_else(|error| fail(&error.message)) {
+                println!("skipped\t{athlete}\t{}", ath_host::backup::DELETION_NOT_FINISHED);
+            }
+            state
+                .directory
+                .all_athletes()
+                .await
+                .unwrap_or_else(|error| fail(&error.to_string()))
+                .into_iter()
+                .map(|athlete| athlete.resource_id)
+                .collect()
+        }
     };
     for athlete in athletes {
         let done =
@@ -273,4 +371,77 @@ async fn report_access(config: Config, args: &[String]) {
     let reached = ath_host::report::report_access(&state, &from, &to).await.unwrap_or_else(|error| fail(&error));
     ath_host::audit_command(&state, "report-access", None, false).await;
     println!("{}", ath_host::report::render(&reached));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A folder with a settings file in it, and a file that is not valid
+    /// settings, to show which one is read.
+    fn files() -> (PathBuf, PathBuf, PathBuf) {
+        let folder = std::env::temp_dir().join(format!("ath-host-settings-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let settings = serde_json::json!({
+            "listen": "127.0.0.1:0",
+            "public_url": "https://records.example.org",
+            "data_directory": "data",
+            "storage": { "kind": "directory" },
+            "sign_in": { "issuer": "https://sign-in.example.org", "audience": "https://records.example.org" },
+            "operator_disclosure": "A test host.",
+        });
+        let good = folder.join("ath-host.json");
+        std::fs::write(&good, settings.to_string()).unwrap();
+        let broken = folder.join("broken.json");
+        std::fs::write(&broken, "not settings").unwrap();
+        (folder, good, broken)
+    }
+
+    fn environment(folder: &Path) -> Option<Result<Config, String>> {
+        Some(Config::read(&folder.join("ath-host.json")))
+    }
+
+    /// With neither `--config` nor `ATH_HOST_SETTINGS`, the host reads the
+    /// container's settings file, and says so.
+    #[test]
+    fn without_named_settings_the_container_file_is_read() {
+        let (folder, good, _) = files();
+        let chosen = choose(None, None, &good).unwrap().expect("settings");
+        assert!(chosen.fallback);
+        assert_eq!(chosen.config.public_url, "https://records.example.org");
+        assert_eq!(chosen.config.data_directory, folder.join("data"));
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// Settings named in either place win, and the container file is not
+    /// read: a broken one makes no difference.
+    #[test]
+    fn named_settings_win_and_the_container_file_is_not_read() {
+        let (folder, good, broken) = files();
+        let chosen = choose(None, environment(&folder), &broken).unwrap().expect("settings");
+        assert!(!chosen.fallback);
+        let chosen = choose(Some(good.display().to_string()), None, &broken).unwrap().expect("settings");
+        assert!(!chosen.fallback);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// Settings in both named places are still refused.
+    #[test]
+    fn settings_in_both_named_places_are_refused() {
+        let (folder, good, _) = files();
+        let refused = choose(Some(good.display().to_string()), environment(&folder), &good).unwrap_err();
+        assert_eq!(refused, "the settings are in --config and in ATH_HOST_SETTINGS; give them in one place");
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// With no settings anywhere there is nothing to choose, so the host
+    /// prints its usage. A container file that is not valid names itself.
+    #[test]
+    fn without_any_settings_there_is_nothing_to_choose() {
+        let (folder, _, broken) = files();
+        assert!(choose(None, None, &folder.join("missing.json")).unwrap().is_none());
+        let refused = choose(None, None, &broken).unwrap_err();
+        assert!(refused.contains("broken.json") && refused.contains("not a valid configuration"), "{refused}");
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
 }
