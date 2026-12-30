@@ -8,7 +8,8 @@
 //! One athlete's failed backup does not stop the others. The cleanup afterwards
 //! keeps the newest backup of every record on the host, so a record whose
 //! backup fails keeps its last good one until a backup works or the record is
-//! deleted (D410).
+//! deleted (D410). It keeps the newest copy of the directory too
+//! (D421).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -35,8 +36,10 @@ pub struct Failed {
     pub athlete_id: String,
     pub error: ApiError,
     /// True when the backup read the whole record before it failed, such as
-    /// when the trial restore or the write failed. The audit log then names
-    /// every category, as for a backup that worked.
+    /// when the trial restore or the write failed. With libSQL storage, it is
+    /// true for every failure after the working copy was built, such as a
+    /// photo that could not be fetched or a package that could not be made.
+    /// The audit log then names every category, as for a backup that worked.
     pub read_record: bool,
 }
 
@@ -197,17 +200,22 @@ pub async fn backup_one(state: &AppState, output: &Path, athlete_id: &str, stamp
 /// serving host's `staging/exports`, which a backup does not clear. An error
 /// comes with whether the whole record was read before it.
 async fn export_into(state: &AppState, athlete_id: &str, folder: &Path) -> Result<(Vec<u8>, String), (ApiError, bool)> {
-    let unread = |error| (error, false);
+    // With libSQL storage, this builds the working copy, a whole copy of the
+    // record, before it fetches the photos, so its error says whether the
+    // record was read. Once it worked, the record was read, so every later
+    // error says so too (D421).
+    state.storage.fetch_attachment_files(athlete_id).await?;
+    let copied = state.storage.is_remote();
+    let failed = |error| (error, copied);
     let read = |error: String| (ApiError::internal("packing a backup", error), true);
-    state.storage.ensure_attachment_files(athlete_id).await.map_err(unread)?;
     std::fs::create_dir_all(folder.parent().expect("a backup's folder"))
-        .map_err(|error| unread(ApiError::internal("exporting a backup", error)))?;
+        .map_err(|error| failed(ApiError::internal("exporting a backup", error)))?;
     let output = folder.to_path_buf();
     state
         .storage
         .read(athlete_id, move |store| export_package(store, &output, &ExportOptions::default()).map(|_| ()))
         .await
-        .map_err(unread)?;
+        .map_err(failed)?;
     let manifest = std::fs::read(folder.join(MANIFEST_DOCUMENT)).map_err(|error| read(error.to_string()))?;
     let bytes = crate::package_zip::pack(folder).map_err(read)?;
     Ok((bytes, crate::directory::hex(&Sha256::digest(&manifest))))
@@ -250,7 +258,8 @@ pub struct Pruned {
     /// The files it deleted.
     pub removed: Vec<PathBuf>,
     /// Backups older than the retention setting that it kept: the newest
-    /// backup of each record on the host.
+    /// backup of each record on the host, and the newest copy of the
+    /// directory.
     pub kept: Vec<PathBuf>,
     /// The folders and files it could not read or delete, each with the
     /// reason. The cleanup went on with the others.
@@ -291,7 +300,9 @@ impl Pruned {
 /// newest backup stays even when it is older than the setting. So a record
 /// whose backup fails keeps its last good backup until a backup works or the
 /// record is deleted, also in a run that backs up only another athlete
-/// (D410).
+/// (D410). The newest copy of the directory stays in the same way, so the
+/// last good copy stays when the directory's own backup stops working
+/// (D421).
 ///
 /// A folder or file that cannot be read or deleted does not stop the
 /// cleanup: it goes on with the others, and [`Pruned::left`] names each one.
@@ -312,6 +323,7 @@ pub fn prune(
             return pruned;
         }
     };
+    let mut directory_copies = Vec::new();
     for entry in entries {
         let entry = match entry {
             Ok(entry) => entry,
@@ -324,14 +336,40 @@ pub fn prune(
             continue;
         };
         if kind.is_file() {
-            if directory_copy_time(&name).is_some_and(|made| made < oldest) {
-                pruned.remove(&entry.path(), false);
+            if let Some(made) = directory_copy_time(&name) {
+                directory_copies.push((made, entry.path()));
             }
         } else if kind.is_dir() && name.starts_with("ath_") {
             prune_athlete(&entry.path(), oldest, live.contains(&name), &mut pruned);
         }
     }
+    prune_newest_kept(directory_copies, oldest, true, &mut pruned);
     pruned
+}
+
+/// Delete each of `backups` made before `oldest`, except the newest when
+/// `keep_newest` is true, which is kept and named in [`Pruned::kept`] when it
+/// is that old. True when it deleted one.
+fn prune_newest_kept(
+    mut backups: Vec<(chrono::NaiveDateTime, PathBuf)>,
+    oldest: chrono::NaiveDateTime,
+    keep_newest: bool,
+    pruned: &mut Pruned,
+) -> bool {
+    backups.sort();
+    let newest = if keep_newest { backups.pop() } else { None };
+    let mut removed = false;
+    for (made, path) in backups {
+        if made < oldest {
+            removed |= pruned.remove(&path, false);
+        }
+    }
+    if let Some((made, path)) = newest {
+        if made < oldest {
+            pruned.kept.push(path);
+        }
+    }
+    removed
 }
 
 /// The cleanup of one athlete's folder of backups.
@@ -365,18 +403,7 @@ fn prune_athlete(folder: &Path, oldest: chrono::NaiveDateTime, keep_newest: bool
             emptied |= pruned.remove(&entry.path(), false);
         }
     }
-    backups.sort();
-    let newest = if keep_newest { backups.pop() } else { None };
-    for (made, path) in backups {
-        if made < oldest {
-            emptied |= pruned.remove(&path, false);
-        }
-    }
-    if let Some((made, path)) = newest {
-        if made < oldest {
-            pruned.kept.push(path);
-        }
-    }
+    emptied |= prune_newest_kept(backups, oldest, keep_newest, pruned);
     if emptied && std::fs::read_dir(folder).is_ok_and(|mut entries| entries.next().is_none()) {
         pruned.remove(folder, true);
     }

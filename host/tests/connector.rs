@@ -3870,6 +3870,122 @@ fn a_photo_list_that_cannot_be_read_stops_the_deletion_before_the_database() {
     assert!(!working.exists());
 }
 
+/// A deletion withdraws the record's chat app approvals and unlinks its
+/// computer before it deletes any part of the record. So when it stops
+/// partway, a chat app reaches nothing, even while the computer is on, and the
+/// computer cannot link the record again (spec section 15.4).
+#[test]
+fn a_deletion_that_stops_partway_has_withdrawn_the_approvals_and_unlinked_the_computer() {
+    let (connected, _bucket, server) = remote_connector_host();
+    let id = connected.host_copy("athlete-1");
+    let record = demo_record();
+    let computer = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    approve(&approval_link(&chat.call("stats", json!({}))), "athlete-1", &[("level", "full")]);
+    let read = text(&chat.call("stats", json!({})));
+    assert!(!read.contains("nothing was read"), "the app reads the record: {read}");
+    // The photo list cannot be read, so the deletion stops before the database.
+    let database = server.join(format!("{}.sqlite", id.replace('_', "-")));
+    let server_database = rusqlite::Connection::open(&database).unwrap();
+    let photo_json: String = server_database
+        .query_row("SELECT record_json FROM record_revisions WHERE record_type = 'attachment'", [], |row| row.get(0))
+        .unwrap();
+    server_database
+        .execute_batch("UPDATE record_revisions SET record_json = '{}' WHERE record_type = 'attachment'")
+        .unwrap();
+
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let mut fields = form_fields(&account.body, "Delete this copy", &id);
+    fields.push(("confirm".into(), "yes".into()));
+    let url = format!("{}/account/records/delete", connected.host.url);
+    let failed = post_fields(&mut browser, &url, &fields);
+    assert_eq!(failed.status, 500, "{}", failed.body);
+    assert!(database.exists(), "the deletion stopped before the database");
+
+    let stopped = text(&chat.call("stats", json!({})));
+    assert!(stopped.contains("nothing was read or saved"), "the chat app reaches nothing: {stopped}");
+    assert_eq!(computer.closed().map(|closed| closed.0), Some(4001), "the computer link was closed");
+    let principal = connected.principal("athlete-1");
+    let directory = &connected.host.state.directory;
+    let in_force = runtime().block_on(directory.chat_app_approvals_for(&principal, "chat-app")).unwrap();
+    assert!(in_force.is_empty(), "no approval is in force: {in_force:?}");
+    let links = runtime().block_on(directory.computer_links(&principal)).unwrap();
+    assert_eq!(links.len(), 1, "{links:?}");
+    assert_eq!(links[0].unlinked_by.as_deref(), Some("deletion"), "{links:?}");
+    let again = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL);
+    assert_eq!(again.err().map(|refused| refused.0), Some(4001), "the computer cannot link the record again");
+
+    // Finishing deletes the withdrawn approvals and consents, and the link
+    // stays unlinked.
+    server_database
+        .execute("UPDATE record_revisions SET record_json = ?1 WHERE record_type = 'attachment'", [&photo_json])
+        .unwrap();
+    drop(server_database);
+    let finished = post_fields(&mut browser, &url, &fields);
+    assert_eq!(finished.status, 200, "{}", finished.body);
+    assert!(!database.exists(), "the server's database is gone");
+    assert!(runtime().block_on(directory.chat_app_approvals(&principal)).unwrap().is_empty());
+    assert!(runtime().block_on(directory.consents(&principal)).unwrap().is_empty());
+    let links = runtime().block_on(directory.computer_links(&principal)).unwrap();
+    assert!(links.len() == 1 && links[0].unlinked_by.as_deref() == Some("deletion"), "{links:?}");
+}
+
+/// Make the directory refuse to delete any athlete row.
+fn refuse_every_row_deletion(connected: &Connected) {
+    let sql =
+        "CREATE TRIGGER injected_failure BEFORE DELETE ON athletes BEGIN SELECT RAISE(ABORT, 'injected failure'); END";
+    runtime().block_on(connected.host.state.directory.db().execute(sql, Vec::new())).unwrap();
+}
+
+/// Sending the delete form again with only the record's database ID finishes
+/// a copy's deletion that stopped partway, as Finish deleting does. When two
+/// unfinished deletions have that database ID, it finishes neither and points
+/// to Finish deleting.
+#[test]
+fn the_form_with_only_the_record_finishes_a_copy_deletion_that_stopped() {
+    let connected = connector_host();
+    let directory = &connected.host.state.directory;
+    let id = connected.host_copy("athlete-1");
+    let record = copy_database_id(&connected, &id);
+    refuse_row_deletion(&connected, &id);
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let csrf = field(&account.body, "csrf");
+    let url = format!("{}/account/records/delete", connected.host.url);
+    let form = [("csrf", csrf.as_str()), ("record", record.as_str()), ("confirm", "yes")];
+    let failed = browser.post(&url, &form);
+    assert_eq!(failed.status, 500, "{}", failed.body);
+    allow_row_deletion(&connected);
+    let finished = browser.post(&url, &form);
+    assert_eq!(finished.status, 200, "{}", finished.body);
+    assert!(runtime().block_on(directory.open_deletions(None)).unwrap().is_empty());
+    let deletions = runtime().block_on(directory.deletions()).unwrap();
+    let deleted: Vec<Option<&str>> = deletions.iter().map(|deletion| deletion.athlete_id.as_deref()).collect();
+    assert_eq!(deleted, [Some(id.as_str())]);
+
+    // Two copies of one record, whose deletions both stopped.
+    let first = connected.host_copy("athlete-1");
+    let second = connected.host_copy("athlete-1");
+    let data = connected.host.state.config.data_directory.clone();
+    std::fs::remove_dir_all(data.join("athletes").join(&second)).unwrap();
+    copy_folder(&data.join("athletes").join(&first), &data.join("athletes").join(&second));
+    let shared = copy_database_id(&connected, &first);
+    refuse_every_row_deletion(&connected);
+    for copy in [&first, &second] {
+        let account = browser.open(&format!("{}/account", connected.host.url));
+        let mut fields = form_fields(&account.body, "Delete this copy", copy);
+        fields.push(("confirm".into(), "yes".into()));
+        let failed = post_fields(&mut browser, &url, &fields);
+        assert_eq!(failed.status, 500, "{}", failed.body);
+    }
+    allow_row_deletion(&connected);
+    let unclear = browser.post(&url, &[("csrf", &csrf), ("record", &shared), ("confirm", "yes")]);
+    assert_eq!(unclear.status, 400, "{}", unclear.body);
+    assert!(unclear.body.contains("Finish deleting"), "{}", unclear.body);
+    assert_eq!(runtime().block_on(directory.open_deletions(None)).unwrap().len(), 2, "both are left to finish");
+}
+
 /// Deleting a copy also removes its photo uploads and staged writes that no
 /// record used yet.
 #[test]
@@ -3909,8 +4025,10 @@ fn deleting_a_copy_removes_its_uploads_and_staged_writes() {
 }
 
 /// Two copies of one record on the host, which have grown apart, are both in
-/// the download. Each is deleted by its athlete ID, and deleting one keeps the
-/// chat app approval the other still uses.
+/// the download. Each is deleted by its athlete ID. Deleting the first keeps
+/// the chat app approval and the computer link the other still uses. Deleting
+/// the last one deletes the approvals and consents, and marks the computer
+/// link unlinked.
 #[test]
 fn two_copies_of_one_record_are_both_downloaded_and_deleted_one_at_a_time() {
     let connected = connector_host();
@@ -3923,6 +4041,10 @@ fn two_copies_of_one_record_are_both_downloaded_and_deleted_one_at_a_time() {
     copy_folder(&data.join("athletes").join(&first), &second_folder);
     let shared = copy_database_id(&connected, &first);
     assert_eq!(copy_database_id(&connected, &second), shared);
+    // A computer links the same record.
+    let record = demo_record();
+    assert_eq!(database_id(&record), shared);
+    let computer = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
     let owner = connected.api_token("athlete-1", ATHLETE_APP);
     for (id, note) in [(&first, "Only in the first copy."), (&second, "Only in the second copy.")] {
         let url = format!("{}/v1/athletes/{id}/records", connected.host.url);
@@ -3967,9 +4089,27 @@ fn two_copies_of_one_record_are_both_downloaded_and_deleted_one_at_a_time() {
     let directory = &connected.host.state.directory;
     assert!(runtime().block_on(directory.athlete(&first)).unwrap().is_none());
     assert!(runtime().block_on(directory.athlete(&second)).unwrap().is_some(), "the other copy stays");
-    let approvals = runtime().block_on(directory.chat_app_approvals(&connected.principal("athlete-1"))).unwrap();
+    let principal = connected.principal("athlete-1");
+    let approvals = runtime().block_on(directory.chat_app_approvals(&principal)).unwrap();
     assert_eq!(approvals.len(), 1, "the other copy keeps its approval");
-    assert!(chat.call("stats", json!({}))["isError"] != json!(true), "the app still reads the other copy");
+    assert!(chat.call("stats", json!({}))["isError"] != json!(true), "the app still reads the record");
+    let links = runtime().block_on(directory.computer_links(&principal)).unwrap();
+    assert!(links.len() == 1 && links[0].unlinked_at.is_none(), "the computer stays linked: {links:?}");
+
+    // The last copy takes the approvals, the consents, and the link with it.
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let mut fields = form_fields(&account.body, "Delete this copy", &second);
+    fields.push(("confirm".into(), "yes".into()));
+    let deleted = post_fields(&mut browser, &url, &fields);
+    assert_eq!(deleted.status, 200, "{}", deleted.body);
+    assert!(runtime().block_on(directory.athlete(&second)).unwrap().is_none());
+    assert!(runtime().block_on(directory.chat_app_approvals(&principal)).unwrap().is_empty());
+    assert!(runtime().block_on(directory.consents(&principal)).unwrap().is_empty());
+    let links = runtime().block_on(directory.computer_links(&principal)).unwrap();
+    assert_eq!(links.len(), 1, "the link stays, unlinked, until the account is deleted: {links:?}");
+    assert!(links[0].unlinked_at.is_some(), "{links:?}");
+    assert_eq!(links[0].unlinked_by.as_deref(), Some("deletion"), "{links:?}");
+    assert_eq!(computer.closed().map(|closed| closed.0), Some(4001), "the computer link was closed");
 }
 
 /// A copy that cannot be read or packed is named in the download, with a plain

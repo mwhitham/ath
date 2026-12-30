@@ -371,24 +371,56 @@ impl Storage {
     /// Make sure every attachment file the record names is in the local folder, so
     /// export and download work. In directory mode they always are.
     pub async fn ensure_attachment_files(&self, resource_id: &str) -> ApiResult<()> {
-        checked(resource_id)?;
+        self.fetch_attachment_files(resource_id).await.map_err(|(error, _)| error)
+    }
+
+    /// [`Storage::ensure_attachment_files`], whose error also says whether the
+    /// whole record was read before it. With libSQL storage, the host first
+    /// brings the working copy, a whole copy of the record, up to date. A
+    /// failure there is not a read. Then it lists the photos in the copy and
+    /// fetches each photo the copy lacks. A failure there comes after the
+    /// record was read (D421).
+    ///
+    /// A photo is fetched without the record's lock, so reads and writes of the
+    /// record go on meanwhile. It is written with the lock, and only while the
+    /// record's deletion has not begun and its working copy is there. So a
+    /// deletion, or the removal of an idle copy, that runs while a photo is on
+    /// its way leaves no file of the record behind.
+    pub async fn fetch_attachment_files(&self, resource_id: &str) -> Result<(), (ApiError, bool)> {
+        checked(resource_id).map_err(|error| (error, false))?;
         let Mode::Remote(remote) = &self.mode else {
             return Ok(());
         };
+        let read = |error| (error, true);
         let path = self.database(resource_id);
-        let names = self.read(resource_id, attachment_names).await?;
+        let names = {
+            let _guard = self.lock(resource_id).await;
+            self.refuse_deleted(resource_id).map_err(|error| (error, false))?;
+            remote.current(self, resource_id).await.map_err(|error| (error, false))?;
+            let copy = path.clone();
+            blocking(move || attachment_names(&Store::open(&copy, OpenOptions::default())?)).await.map_err(read)?
+        };
         let folder = path.parent().expect("record folder").join("attachments");
         for name in names {
             let target = folder.join(&name);
             if target.exists() {
                 continue;
             }
-            let bytes = remote.objects.get(&ObjectStore::key(resource_id, &name)).await?.ok_or_else(|| {
-                ApiError::internal("reading an attachment", format!("missing object for {resource_id}"))
-            })?;
+            let bytes =
+                remote.objects.get(&ObjectStore::key(resource_id, &name)).await.map_err(read)?.ok_or_else(|| {
+                    read(ApiError::internal("reading an attachment", format!("missing object for {resource_id}")))
+                })?;
+            let _guard = self.lock(resource_id).await;
+            self.refuse_deleted(resource_id).map_err(read)?;
+            if !path.exists() {
+                return Err(read(ApiError::internal(
+                    "writing an attachment",
+                    "the working copy was removed while its photos were fetched; try again",
+                )));
+            }
             std::fs::create_dir_all(&folder)
-                .map_err(|error| ApiError::internal("creating an attachment folder", error))?;
-            std::fs::write(&target, bytes).map_err(|error| ApiError::internal("writing an attachment", error))?;
+                .map_err(|error| read(ApiError::internal("creating an attachment folder", error)))?;
+            std::fs::write(&target, bytes).map_err(|error| read(ApiError::internal("writing an attachment", error)))?;
         }
         Ok(())
     }
@@ -488,10 +520,32 @@ impl Storage {
         }
     }
 
-    /// Remove every working copy, as the host does when it starts (D268), and
-    /// as `ath-host backup` does in its own data folder when it starts and
-    /// ends.
+    /// Remove every working copy, as `ath-host backup` does in its own data
+    /// folder when it starts and ends.
     pub fn clear_working_copies(&self) {
+        self.clear(true);
+    }
+
+    /// Remove every working copy and what the last process left in the staging
+    /// folder, as the host does when it starts (D268). The trial restores in
+    /// `staging/verify/` stay while a backup holds `.ath-host-backup.lock`.
+    /// With folder storage a backup runs beside the host and works there, so
+    /// they are the running backup's, which removes them itself
+    /// (D411, D421).
+    ///
+    /// When no backup holds the lock, the host holds it until the staging
+    /// folders are clear. So a backup that starts meanwhile refuses, and
+    /// cannot make a trial restore that the host then removes.
+    pub fn clear_at_start(&self) {
+        let lock = std::fs::File::open(self.data.join(".ath-host-backup.lock"));
+        match lock.as_ref().map(|lock| lock.try_lock()) {
+            Ok(Err(std::fs::TryLockError::WouldBlock)) => self.clear(false),
+            _ => self.clear(true),
+        }
+        drop(lock);
+    }
+
+    fn clear(&self, trial_restores: bool) {
         if self.is_remote() {
             let _ = std::fs::remove_dir_all(self.data.join("working"));
         }
@@ -499,7 +553,9 @@ impl Storage {
         // restores in progress belong to requests that ended with the last process.
         // Each can hold a copy of a whole record.
         for folder in ["exports", "account-exports", "packages", "merges", "verify", "restore"] {
-            let _ = std::fs::remove_dir_all(self.staging().join(folder));
+            if folder != "verify" || trial_restores {
+                let _ = std::fs::remove_dir_all(self.staging().join(folder));
+            }
         }
         self.expire_uploads(Duration::ZERO);
     }

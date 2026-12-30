@@ -103,13 +103,34 @@ fn a_restart_clears_account_downloads_and_merges() {
     }
 }
 
-/// The list of a record's photo files has no limit, so a deletion or a
-/// download reaches every one of them.
+/// A restart while a backup runs leaves the backup's trial restores in
+/// `staging/verify/`. With folder storage, a backup runs beside the host and
+/// works there. Once no backup holds its lock, a restart clears them.
 #[test]
-fn the_photo_list_has_no_limit() {
-    let folder = temporary("ath-host-many-photos-");
-    let mut store = Store::create(folder.join("athlete.ath.sqlite"), Default::default()).unwrap();
-    let count = 10_001;
+fn a_restart_during_a_backup_leaves_its_trial_restores() {
+    let jwks = key_server();
+    let data = temporary("ath-host-restart-during-backup-");
+    let config = config(&data, Mode::Directory, &jwks);
+    host(config.clone());
+    let trial = data.join("staging").join("verify").join("running").join("trial").join("record");
+    std::fs::create_dir_all(&trial).unwrap();
+    std::fs::write(trial.join("athlete.ath.sqlite"), b"a copy").unwrap();
+    // A running backup holds this lock.
+    let backup = std::fs::File::create(data.join(".ath-host-backup.lock")).unwrap();
+    backup.try_lock().unwrap();
+    runtime().block_on(ath_host::start(config.clone())).unwrap();
+    assert!(trial.join("athlete.ath.sqlite").exists(), "the running backup's trial restore stays");
+    drop(backup);
+    runtime().block_on(ath_host::start(config)).unwrap();
+    assert!(!data.join("staging").join("verify").exists(), "a restart with no backup running clears it");
+}
+
+/// More photos than the old limit of 10,000.
+const MANY_PHOTOS: usize = 10_001;
+
+/// A record at `path` with `count` photo entries.
+fn store_with_photos(path: &std::path::Path, count: usize) -> Store {
+    let mut store = Store::create(path, Default::default()).unwrap();
     let mut written = 0;
     while written < count {
         let batch = (count - written).min(1000);
@@ -131,8 +152,131 @@ fn the_photo_list_has_no_limit() {
         store.apply(Changes { creates, ..Changes::default() }).unwrap();
         written += batch;
     }
+    store
+}
+
+/// The list of a record's photo files has no limit, so a download reaches
+/// every one of them.
+#[test]
+fn the_photo_list_has_no_limit() {
+    let folder = temporary("ath-host-many-photos-");
+    let store = store_with_photos(&folder.join("athlete.ath.sqlite"), MANY_PHOTOS);
     let names = ath_host::storage::attachment_names(&store).unwrap();
-    assert_eq!(names.len(), count);
+    assert_eq!(names.len(), MANY_PHOTOS);
+}
+
+/// With libSQL storage, deleting a record with more photos than the old limit
+/// leaves none of them in the bucket. The deletion reads the list from the
+/// server database, with no limit. `local_server` stands in for libSQL.
+#[test]
+fn deleting_a_record_with_more_photos_than_the_old_limit_leaves_none_in_the_bucket() {
+    let jwks = key_server();
+    let (bucket_url, bucket) = bucket_server();
+    let server = temporary("ath-host-many-photos-server-");
+    let host = host(config(
+        &temporary("ath-host-many-photos-data-"),
+        Mode::LocalServer { server: &server, bucket: &bucket_url },
+        &jwks,
+    ));
+    let directory = &host.state.directory;
+    let owner = runtime().block_on(directory.principal(ISSUER, "athlete-1", None)).unwrap().principal_id;
+    let id = runtime().block_on(directory.create_athlete_in(&owner, None, "active")).unwrap().resource_id;
+    // The server database names the photos, and the bucket holds each one.
+    let database = server.join(format!("{}.sqlite", id.replace('_', "-")));
+    let store = store_with_photos(&database, MANY_PHOTOS);
+    let names = ath_host::storage::attachment_names(&store).unwrap();
+    drop(store);
+    {
+        let mut objects = bucket.objects.lock().unwrap();
+        for name in &names {
+            objects.insert(ath_host::objects::ObjectStore::key(&id, name), b"a photo".to_vec());
+        }
+        assert_eq!(objects.len(), MANY_PHOTOS);
+    }
+    let target = DeletionTarget { athlete_id: Some(id.clone()), database_id: None, shared_rows: false };
+    runtime().block_on(directory.request_deletions(&owner, &[target], false)).unwrap();
+    let (finished, left) = runtime().block_on(ath_host::connector::account::finish_deletions(&host.state));
+    assert_eq!((finished, left), (1, Vec::new()));
+    assert!(bucket.objects.lock().unwrap().is_empty(), "every photo is gone");
+    assert!(!database.exists(), "the server's database is gone");
+}
+
+/// A stand-in bucket whose downloads wait, while `hold` is set, until the test
+/// lets them go on, as a slow bucket does. Each download reads the photo when
+/// it arrives.
+#[derive(Clone, Default)]
+struct SlowBucket {
+    objects: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, Vec<u8>>>>,
+    hold: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    asked: std::sync::Arc<tokio::sync::Notify>,
+    go_on: std::sync::Arc<tokio::sync::Notify>,
+}
+
+fn slow_bucket_server() -> (String, SlowBucket) {
+    use axum::body::Bytes;
+    use axum::extract::{Path as UrlPath, State};
+    use axum::http::StatusCode;
+    let bucket = SlowBucket::default();
+    async fn put(State(bucket): State<SlowBucket>, UrlPath(key): UrlPath<String>, body: Bytes) -> StatusCode {
+        bucket.objects.lock().unwrap().insert(key, body.to_vec());
+        StatusCode::OK
+    }
+    async fn get_object(
+        State(bucket): State<SlowBucket>,
+        UrlPath(key): UrlPath<String>,
+    ) -> Result<Vec<u8>, StatusCode> {
+        let found = bucket.objects.lock().unwrap().get(&key).cloned();
+        if bucket.hold.load(std::sync::atomic::Ordering::SeqCst) {
+            bucket.asked.notify_one();
+            bucket.go_on.notified().await;
+        }
+        found.ok_or(StatusCode::NOT_FOUND)
+    }
+    async fn remove(State(bucket): State<SlowBucket>, UrlPath(key): UrlPath<String>) -> StatusCode {
+        bucket.objects.lock().unwrap().remove(&key);
+        StatusCode::NO_CONTENT
+    }
+    let router = axum::Router::new()
+        .route("/test-bucket/{*key}", axum::routing::get(get_object).put(put).delete(remove))
+        .with_state(bucket.clone());
+    (format!("http://{}", serve_router(router)), bucket)
+}
+
+/// With libSQL storage, a download fetches the record's photos into its
+/// working copy. A deletion that runs while a photo is on its way leaves no
+/// file of the record behind: the photo is not written once the deletion
+/// began.
+#[test]
+fn a_photo_fetched_while_the_record_is_deleted_is_not_written() {
+    let jwks = key_server();
+    let (bucket_url, bucket) = slow_bucket_server();
+    let data = temporary("ath-host-fetch-and-delete-");
+    let server = temporary("ath-host-fetch-and-delete-server-");
+    let host = host(config(&data, Mode::LocalServer { server: &server, bucket: &bucket_url }, &jwks));
+    let (id, _) = demo_copy(&host);
+    assert_eq!(bucket.objects.lock().unwrap().len(), 1, "the demo record's photo is in the bucket");
+    let state = host.state.clone();
+    let working = data.join("working").join(&id);
+    let fetched = runtime().block_on(async move {
+        // The working copy has no photo file, so the download fetches it.
+        state.storage.discard_working_copy(&id).await;
+        bucket.hold.store(true, std::sync::atomic::Ordering::SeqCst);
+        let fetching = state.clone();
+        let fetch_id = id.clone();
+        let fetch = tokio::spawn(async move { fetching.storage.ensure_attachment_files(&fetch_id).await });
+        bucket.asked.notified().await;
+        // The photo is on its way. The record is deleted meanwhile.
+        let deleted = tokio::time::timeout(Duration::from_secs(20), async {
+            let deleting = state.storage.deleting(&id).await.unwrap();
+            deleting.delete_photos().await.unwrap();
+            deleting.delete_storage().await.unwrap();
+        });
+        deleted.await.expect("the deletion does not wait for the download");
+        bucket.go_on.notify_one();
+        fetch.await.unwrap()
+    });
+    assert!(fetched.is_err(), "the download of a deleted record fails");
+    assert!(!working.exists(), "no file of the deleted record is left: {:?}", std::fs::read_dir(&working).ok());
 }
 
 /// A remote write sends its new photos to the bucket before it commits. When

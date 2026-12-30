@@ -404,6 +404,27 @@ fn half_written_backups_and_old_directory_copies_go() {
     assert_eq!(removed, 3, "{printed}");
 }
 
+/// The newest copy of the directory stays even when it is older than the
+/// retention setting, as the newest backup of each record does, and the
+/// cleanup prints it as kept. The older ones go. So when the directory's own
+/// backup stops working, the last good copy stays.
+#[test]
+fn the_newest_directory_copy_stays_past_the_retention_setting() {
+    let folder = temporary("ath-host-directory-copies-");
+    let (_host, file, _id) = host_with_record(&folder, json!({ "backup_retention_days": 7 }));
+    let backups = folder.join("backups");
+    std::fs::create_dir_all(&backups).unwrap();
+    let (older, newest) = ("host-20190101T000000Z.sqlite", "host-20200101T000000Z.sqlite");
+    std::fs::write(backups.join(older), b"an older directory").unwrap();
+    std::fs::write(backups.join(newest), b"the newest directory").unwrap();
+
+    let printed = run(&file, &["backup", "--output", backups.to_str().unwrap()]);
+    assert!(!backups.join(older).exists(), "{printed}");
+    assert!(backups.join(newest).exists(), "the newest directory copy stays: {printed}");
+    assert!(printed.lines().any(|line| line.starts_with("removed\t") && line.contains(older)), "{printed}");
+    assert!(printed.lines().any(|line| line.starts_with("kept\t") && line.contains(newest)), "{printed}");
+}
+
 /// Every file in a folder and the folders in it, as paths relative to it.
 fn files_in(folder: &Path) -> Vec<String> {
     let mut found = Vec::new();
@@ -480,11 +501,39 @@ fn a_libsql_backup_leaves_no_copy_of_a_record_in_its_data_folder() {
     run(&file, &["backup", "--output", backups.to_str().unwrap()]);
     assert!(only_locks(&data), "the next run left {:?}", files_in(&data));
 
-    // A backup that fails after it built the working copy: a photo is missing.
+    // A backup that fails after it built the working copy, and its entry in
+    // the audit log. The working copy is a whole copy of the record, so the
+    // backup read it, and the entry names every category.
+    let failed_entries = || {
+        let events = runtime()
+            .block_on(host.state.directory.audit_between("2020-01-01T00:00:00.000Z", "2999-01-01T00:00:00.000Z"))
+            .unwrap();
+        events.into_iter().filter(|event| event.action == "backup-failed").collect::<Vec<_>>()
+    };
+    let read_every_category = |entry: &ath_host::directory::AuditEvent| {
+        entry.athlete_id.as_deref() == Some(id.as_str())
+            && entry.categories.len() == athleticstandard::access::Category::ALL.len()
+    };
+
+    // The package cannot be made: a file is in the way of its folder.
+    std::fs::create_dir_all(data.join("staging")).unwrap();
+    std::fs::write(data.join("staging").join("verify"), b"in the way").unwrap();
+    let failed = run_output(&file, &["backup", "--output", backups.to_str().unwrap()]);
+    assert!(!failed.status.success(), "{}", String::from_utf8_lossy(&failed.stdout));
+    std::fs::remove_file(data.join("staging").join("verify")).unwrap();
+    assert!(only_locks(&data), "the failed run left {:?}", files_in(&data));
+    let logged = failed_entries();
+    assert_eq!(logged.len(), 1, "the failed backup is logged: {logged:?}");
+    assert!(read_every_category(&logged[0]), "it read every category: {logged:?}");
+
+    // A photo is missing in the bucket.
     bucket.objects.lock().unwrap().clear();
     let failed = run_output(&file, &["backup", "--output", backups.to_str().unwrap()]);
     assert!(!failed.status.success(), "{}", String::from_utf8_lossy(&failed.stdout));
     assert!(only_locks(&data), "the failed run left {:?}", files_in(&data));
+    let logged = failed_entries();
+    assert_eq!(logged.len(), 2, "the failed backup is logged: {logged:?}");
+    assert!(logged.iter().all(read_every_category), "it read every category: {logged:?}");
 
     // A host that serves from the backup's data folder holds its lock.
     let lock = std::fs::File::create(data.join(".ath-host.lock")).unwrap();

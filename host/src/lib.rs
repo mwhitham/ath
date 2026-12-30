@@ -84,7 +84,8 @@ pub async fn state(config: Config) -> Result<Arc<AppState>, String> {
 
 /// The state of a host that is starting to serve: working copies and leftover
 /// staging from the last process are removed, and unfinished erasures are
-/// finished before it serves (D264, D268). Unfinished deletions are finished
+/// finished before it serves (D264, D268). The trial restores of a backup
+/// that runs now stay (D421). Unfinished deletions are finished
 /// in a task of their own, so the host serves at once, even when a bucket or
 /// a libSQL server that a deletion needs does not answer (D401). Nobody can
 /// read or change a record while its deletion is unfinished. A deletion that fails again is logged: the athlete
@@ -92,7 +93,7 @@ pub async fn state(config: Config) -> Result<Arc<AppState>, String> {
 /// running host's files alone.
 pub async fn start(config: Config) -> Result<Arc<AppState>, String> {
     let state = state(config).await?;
-    state.storage.clear_working_copies();
+    state.storage.clear_at_start();
     let finished = backup::finish_erasures(&state).await.map_err(|error| error.to_string())?;
     if finished > 0 {
         eprintln!("ath-host: finished {finished} erasure(s) that an earlier run did not complete");

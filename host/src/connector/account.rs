@@ -12,9 +12,13 @@
 //! no health data. The record on the athlete's own computer stays theirs.
 //!
 //! The host saves a deletion request before it deletes anything, and marks
-//! each step as it goes (D401). A deletion that stops partway stays on the
-//! account page as one to finish, and the host finishes it when it starts. The page then says what was deleted and what is left,
-//! never that nothing was changed.
+//! each step as it goes (D401). When the record's approvals and computer link
+//! go with the deletion, the host ends them before it deletes any part of the
+//! record, so a deletion that stops partway leaves nothing a chat app can
+//! reach (D421). A deletion that stops partway stays on the account
+//! page as one to finish, and the host finishes it when it starts. The page
+//! then says what was deleted and what is left, never that nothing was
+//! changed.
 //!
 //! The account page lists, downloads, and deletes each copy on the host by
 //! its athlete ID, so two copies of one record are two entries (D402).
@@ -145,17 +149,25 @@ fn link_target(link: &ComputerLink) -> DeletionTarget {
 
 /// Finish one record deletion. A step marked done is skipped, and a part that
 /// is gone already counts as deleted, so this can run again after any fault.
+/// When the record's approvals and link go too, the host first ends them, so
+/// no chat app reaches the record while the rest waits (D421).
 /// The photos go before the database, which lists them. The last step
 /// deletes the rows, keeps the deletion record, and removes the request in
 /// one transaction.
 async fn finish_record(state: &AppState, request: &DeletionRequest) -> ApiResult<()> {
-    if let Some(athlete_id) = &request.athlete_id {
-        let deleting = state.storage.deleting(athlete_id).await?;
-        // Another request may have finished it while this one waited for the
-        // lock. The steps it marked are read again too.
-        let Some(request) = state.directory.deletion_request(&request.request_id).await.map_err(internal)? else {
-            return Ok(());
-        };
+    let deleting = match &request.athlete_id {
+        Some(athlete_id) => Some(state.storage.deleting(athlete_id).await?),
+        None => None,
+    };
+    // Another request may have finished it while this one waited for the
+    // lock. The steps it marked are read again too.
+    let Some(request) = state.directory.deletion_request(&request.request_id).await.map_err(internal)? else {
+        return Ok(());
+    };
+    if let (true, Some(database_id)) = (request.shared_rows, &request.database_id) {
+        end_shared_rows(state, &request.principal_id, database_id).await?;
+    }
+    if let Some(deleting) = deleting {
         if request.photos_deleted_at.is_none() {
             deleting.delete_photos().await?;
             state.directory.deletion_step_done(&request.request_id, DeletionStep::Photos).await.map_err(internal)?;
@@ -165,23 +177,37 @@ async fn finish_record(state: &AppState, request: &DeletionRequest) -> ApiResult
             state.directory.deletion_step_done(&request.request_id, DeletionStep::Storage).await.map_err(internal)?;
         }
     }
-    if let (true, Some(database_id)) = (request.shared_rows, &request.database_id) {
-        // The row is unlinked before the live link ends, so a computer that
-        // links again meanwhile is refused (D408).
-        state.directory.unlink_deleted_record(&request.principal_id, database_id).await.map_err(internal)?;
-        let open = state.directory.open_deletions(Some(&request.principal_id)).await.map_err(internal)?;
-        let reason = if open.iter().any(|open| open.kind == "account") {
-            links::ACCOUNT_DELETING
-        } else {
-            links::RECORD_DELETED
-        };
-        for link in state.directory.computer_links(&request.principal_id).await.map_err(internal)? {
-            if &link.database_id == database_id {
-                state.connector.links.close(&link.link_id, links::CLOSE_UNLINKED, reason);
-            }
+    state.directory.finish_record_deletion(&request, &backups_expire_at(state)).await.map_err(internal)
+}
+
+/// End what lets anyone reach one record through the host, before any part of
+/// it is deleted: unlink its computer link, close the live link, and withdraw
+/// every chat app approval and consent of its database ID. A deletion that
+/// stops later then leaves nothing that works. The request keeps the database
+/// ID, so the last step still finds these rows and deletes the approvals and
+/// consents (D421). Each part can run again.
+async fn end_shared_rows(state: &AppState, principal_id: &str, database_id: &str) -> ApiResult<()> {
+    // The row is unlinked before the live link ends, so a computer that
+    // links again meanwhile is refused (D408).
+    state.directory.unlink_deleted_record(principal_id, database_id).await.map_err(internal)?;
+    let open = state.directory.open_deletions(Some(principal_id)).await.map_err(internal)?;
+    let reason =
+        if open.iter().any(|open| open.kind == "account") { links::ACCOUNT_DELETING } else { links::RECORD_DELETED };
+    for link in state.directory.computer_links(principal_id).await.map_err(internal)? {
+        if link.database_id == database_id {
+            state.connector.links.close(&link.link_id, links::CLOSE_UNLINKED, reason);
         }
     }
-    state.directory.finish_record_deletion(request, &backups_expire_at(state)).await.map_err(internal)
+    for approval in state.directory.chat_app_approvals(principal_id).await.map_err(internal)? {
+        if approval.database_id == database_id && approval.withdrawn_at.is_none() {
+            state
+                .directory
+                .withdraw_chat_app(principal_id, &approval.client_id, database_id)
+                .await
+                .map_err(internal)?;
+        }
+    }
+    Ok(())
 }
 
 /// Finish one record deletion and note the outcome.
@@ -508,6 +534,37 @@ async fn chosen(
     }
 }
 
+/// The unfinished deletion a form names, if any: the copy's by its athlete ID,
+/// or, with only a database ID, the record's on a linked computer, or else the
+/// one copy's whose deletion names that database ID. So sending the delete
+/// form again finishes the deletion it began (D401). When two unfinished copy
+/// deletions name the database ID, the form names neither, and the answer
+/// points to Finish deleting.
+fn unfinished_named<'a>(
+    open: &'a [DeletionRequest],
+    athlete: &str,
+    record: &str,
+) -> Result<Option<&'a DeletionRequest>, Box<Response>> {
+    let records = || open.iter().filter(|request| request.kind == "record");
+    if !athlete.is_empty() {
+        return Ok(records().find(|request| request.athlete_id.as_deref() == Some(athlete)));
+    }
+    let of_record = || records().filter(|request| request.database_id.as_deref() == Some(record));
+    if let Some(link) = of_record().find(|request| request.athlete_id.is_none()) {
+        return Ok(Some(link));
+    }
+    let copies: Vec<&DeletionRequest> = of_record().collect();
+    match copies.as_slice() {
+        [] => Ok(None),
+        [copy] => Ok(Some(*copy)),
+        _ => Err(Box::new(message(
+            StatusCode::BAD_REQUEST,
+            "Choose a deletion to finish",
+            "More than one deletion of that record did not finish, so nothing more was deleted. Open your account page and choose Finish deleting for each one.",
+        ))),
+    }
+}
+
 /// `POST /account/records/delete`: delete one copy, or one record on a linked
 /// computer, or finish its deletion.
 pub(crate) async fn delete_record(State(state): State<Shared>, headers: HeaderMap, body: Bytes) -> Response {
@@ -537,14 +594,10 @@ pub(crate) async fn delete_record(State(state): State<Shared>, headers: HeaderMa
         Ok(open) => open,
         Err(error) => return failed(error),
     };
-    let unfinished_one = open.iter().find(|request| {
-        request.kind == "record"
-            && if athlete.is_empty() {
-                request.athlete_id.is_none() && request.database_id.as_deref() == Some(record)
-            } else {
-                request.athlete_id.as_deref() == Some(athlete)
-            }
-    });
+    let unfinished_one = match unfinished_named(&open, athlete, record) {
+        Ok(found) => found,
+        Err(response) => return *response,
+    };
     let target = match unfinished_one {
         Some(request) => DeletionTarget {
             athlete_id: request.athlete_id.clone(),
