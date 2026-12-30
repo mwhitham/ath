@@ -804,6 +804,7 @@ pub const LINK: CommandSpec = CommandSpec {
         )
         .mandatory()
         .positive_integer(),
+        value("agent", "--agent <name>", "the name of the AI agent making the link"),
         value("file", "--file <path>", "change a record file other than the one in this folder"),
         flag("yes", "-y, --yes", "write it without asking, after you read the preview"),
         flag("dry_run", "--dry-run", "show what would change, and change nothing"),
@@ -864,6 +865,7 @@ pub const DELETE: CommandSpec = CommandSpec {
         )
         .mandatory()
         .positive_integer(),
+        value("agent", "--agent <name>", "the name of the AI agent hiding the record"),
         value("file", "--file <path>", "change a record file other than the one in this folder"),
         flag("yes", "-y, --yes", "hide it without asking, after you read the preview"),
         flag("dry_run", "--dry-run", "show what would change, and change nothing"),
@@ -1390,13 +1392,18 @@ pub const RECORDS: CommandSpec = CommandSpec {
 
 pub const RECORDS_LIST: CommandSpec = CommandSpec {
     name: "list",
-    description: "list the current records with their IDs, always in the same order",
+    description: "list the current records with their IDs, in the order they were saved",
     group: None,
     arguments: &[],
     options: &[
         value("type", "--type <record-type>", "show only one record type, such as workout_session"),
         flag("include_deleted", "--include-deleted", "also show records hidden with ath delete"),
         value("limit", "--limit <count>", "the most records to show").positive_integer().default_integer(100),
+        flag(
+            "newest",
+            "--newest",
+            "list the most recently saved records first, by when each was added, not when it happened",
+        ),
         value("file", "--file <path>", "use a record file other than the one in this folder"),
         flag("json", "--json", "print the result as JSON, for an agent or a script"),
     ],

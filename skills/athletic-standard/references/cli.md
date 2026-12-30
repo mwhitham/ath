@@ -49,7 +49,7 @@ is offered, it shows the write and writes nothing.
 - [ath series](#ath-series) — show the readings a device takes many times a day, such as heart rate: one row per day, or every reading with `--raw`
 - [ath recordings](#ath-recordings) — show the readings of a device recording, such as heart rate every second of a ride, or one kind of reading across recordings
 - [ath records](#ath-records) — list your records and their IDs, or show one record and every earlier version of it
-- [ath records list](#ath-records-list) — list the current records with their IDs, always in the same order
+- [ath records list](#ath-records-list) — list the current records with their IDs, in the order they were saved
 - [ath records show](#ath-records-show) — show one record, an earlier version of it, its history, or the records it links to
 - [ath lookup](#ath-lookup) — check where a reference to a record leads: available, changed since, deleted, erased, not found, or another database
 - [ath check](#ath-check) — check that your record still follows every rule of the Athletic Standard format
@@ -1085,6 +1085,7 @@ Arguments:
 Options:
   --revision <number>  the result's current revision, its version number, as ath
                        records list shows it
+  --agent <name>       the name of the AI agent making the link
   --file <path>        change a record file other than the one in this folder
   -y, --yes            write it without asking, after you read the preview
   --dry-run            show what would change, and change nothing
@@ -1273,8 +1274,8 @@ Options:
   -h, --help                  show this help
 
 Commands:
-  list [options]              list the current records with their IDs, always in
-                              the same order
+  list [options]              list the current records with their IDs, in the
+                              order they were saved
   show [options] <record-id>  show one record, an earlier version of it, its
                               history, or the records it links to
   help [command]              show the help for a command
@@ -1307,12 +1308,14 @@ such as heart rate, use `ath series`.
 ```
 Usage: ath records list [options]
 
-list the current records with their IDs, always in the same order
+list the current records with their IDs, in the order they were saved
 
 Options:
   --type <record-type>  show only one record type, such as workout_session
   --include-deleted     also show records hidden with ath delete
   --limit <count>       the most records to show (default: 100)
+  --newest              list the most recently saved records first, by when each
+                        was added, not when it happened
   --file <path>         use a record file other than the one in this folder
   --json                print the result as JSON, for an agent or a script
   -h, --help            show this help
@@ -1766,6 +1769,7 @@ Arguments:
 Options:
   --revision <number>  the record's current revision, its version number, as ath
                        records list shows it
+  --agent <name>       the name of the AI agent hiding the record
   --file <path>        change a record file other than the one in this folder
   -y, --yes            hide it without asking, after you read the preview
   --dry-run            show what would change, and change nothing

@@ -332,7 +332,7 @@ pub fn input(path: &[&str], id: &str) -> Input {
         (["erase"], "expect_erasure") | (["repair"], "expect_revision_align") => Input::Hidden,
         // The AI app is named at install, and a model must not choose where a
         // provider key is sent.
-        (["log"] | ["correct"] | ["predict"], "agent") => Input::Hidden,
+        (["log"] | ["correct"] | ["predict"] | ["delete"] | ["link"], "agent") => Input::Hidden,
         // `--date` reads one Garmin day the 2.1.0 way and writes it at once,
         // even in a preview, so a tool call never takes it. `from` and `to`
         // set to the same day read that day, with a preview.
@@ -595,6 +595,10 @@ fn tool_wording(path: &[&str]) -> Option<&'static str> {
         ["migrate"] => {
             "update a record made by an older ath to the layout this version uses; ath makes a checked backup before it changes anything"
         }
+        // D417.
+        ["records", "list"] => {
+            "list the current records with their IDs in the order they were saved: the first saved first, or the most recently saved first when `newest` is true. The order is when each record was added, not when it happened, so after an import of older data the most recently saved workout may not be the latest one. When the athlete asks about workouts, give `type` as `workout_session`, because a list of every type can fill its limit with other records"
+        }
         _ => return None,
     })
 }
@@ -803,7 +807,13 @@ pub fn description(tool: &ToolSpec) -> String {
     };
     text.push_str(&steps);
     if tool.large {
-        text.push_str(" This can return many items; use `limit` to ask for fewer at a time.");
+        text.push_str(match tool.path {
+            // D417.
+            ["records", "list"] => {
+                " The list stops after `limit` records. `more` in the result is true when more records exist past them. Before naming the latest workout, ask again with a larger `limit` while `more` is true, and compare the workouts' `start_at` times."
+            }
+            _ => " This can return many items; use `limit` to ask for fewer at a time.",
+        });
     }
     text
 }

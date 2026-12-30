@@ -151,6 +151,9 @@ const CHANGES: &[Change] = &[
     Change { path: "", usage: None, arguments: None, added_options: &[], added_commands: &["mcp"] },
     // build-history/v3.3.0/appendix/cli-changes.md, change 8.
     Change { path: "predict", usage: None, arguments: None, added_options: &["--agent <name>"], added_commands: &[] },
+    // build-history/v3.3.0/appendix/cli-changes.md, change 13.
+    Change { path: "link", usage: None, arguments: None, added_options: &["--agent <name>"], added_commands: &[] },
+    Change { path: "delete", usage: None, arguments: None, added_options: &["--agent <name>"], added_commands: &[] },
     // build-history/v3.3.0/appendix/cli-changes.md, change 10.
     Change {
         path: "erase",
@@ -166,6 +169,8 @@ const CHANGES: &[Change] = &[
         added_options: &["--expect-revision-align <code>"],
         added_commands: &[],
     },
+    // build-history/v3.3.0/appendix/cli-changes.md, change 14.
+    Change { path: "records list", usage: None, arguments: None, added_options: &["--newest"], added_commands: &[] },
 ];
 
 fn flags(options: &Value) -> Vec<String> {

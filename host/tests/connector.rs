@@ -1336,6 +1336,272 @@ fn a_repeated_save_says_it_repeats_the_first() {
     assert!(text(&after_delete).contains("has since been deleted"), "{after_delete}");
 }
 
+/// A repeat returns the records as the first save wrote them, with that save's
+/// database revision. When a record changed since, the result names its current
+/// revision apart and the summary says so (spec section 15.3).
+#[test]
+fn a_repeat_after_a_correction_shows_the_first_version_and_names_the_newer_one() {
+    let connected = connector_host();
+    connected.host_copy("athlete-1");
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    let link = approval_link(&chat.call("stats", json!({})));
+    approve(&link, "athlete-1", &[("level", "full")]);
+    let entry = json!({ "entry": "sore quads 4/5" });
+    let first = chat.call("log", entry.clone());
+    assert_eq!(first["isError"], false, "{first}");
+    let written = first["structuredContent"]["records"][0].clone();
+    let record_id = written["record_id"].as_str().unwrap().to_string();
+    let mut data = written["data"].clone();
+    data["rating"] = json!(2);
+    let corrected = chat.call("correct", json!({ "record_id": record_id, "revision": 1, "data": data }));
+    assert_eq!(corrected["isError"], false, "{corrected}");
+
+    let repeated = chat.call("log", entry);
+    assert_eq!(repeated["isError"], false, "{repeated}");
+    let shown = &repeated["structuredContent"];
+    assert_eq!(shown["database_revision"], first["structuredContent"]["database_revision"], "{repeated}");
+    assert_eq!(shown["records"][0], written, "the record as the first save wrote it: {repeated}");
+    assert_eq!(
+        shown["repeat"]["changed_since"],
+        json!([{ "record_id": record_id, "current_revision": 2 }]),
+        "{repeated}"
+    );
+    let summary = text(&repeated);
+    assert!(summary.contains(&format!("Record {record_id} has changed since that save")), "{summary}");
+    assert!(summary.contains("at revision 1, and it is now at revision 2"), "{summary}");
+
+    // A repeat with nothing changed since names nothing.
+    let again = json!({ "entry": "sore quads 3/5" });
+    chat.call("log", again.clone());
+    let unchanged = chat.call("log", again);
+    assert_eq!(unchanged["structuredContent"]["repeat"]["changed_since"], json!([]), "{unchanged}");
+    assert!(!text(&unchanged).contains("changed since"), "{unchanged}");
+}
+
+/// The first version a repeat returns goes through the same filter as any
+/// result, so a part the app cannot read stays hidden (D374).
+#[test]
+fn a_repeat_of_a_correction_with_chosen_data_hides_what_the_app_cannot_read() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let url = connected.host.url.clone();
+    let mut full = Chat::legacy(&url, connected.chat_token("athlete-1", "full-app"), json!({}));
+    approve(&approval_link(&full.call("stats", json!({}))), "athlete-1", &[("level", "full")]);
+    let mut chosen = Chat::legacy(&url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    approve(
+        &approval_link(&chosen.call("stats", json!({}))),
+        "athlete-1",
+        &[("level", "choose"), ("share", "completed_workouts"), ("changes", "yes")],
+    );
+    let workout = connected.copy_records(&id, RecordType::WorkoutSession).remove(0);
+    let show = |chat: &mut Chat| {
+        chat.call("records_show", json!({ "record_id": workout.record_id }))["structuredContent"]["record"]["data"]
+            .clone()
+    };
+    let revision = workout.current_revision;
+    let mut data = show(&mut full);
+    data["description"] = json!("SECRET easy loop past my house");
+    let secret = full.call("correct", json!({ "record_id": workout.record_id, "revision": revision, "data": data }));
+    assert_eq!(secret["isError"], false, "{secret}");
+
+    let mut sent = show(&mut chosen);
+    assert!(sent.get("description").is_none(), "{sent}");
+    sent["activity_type"] = json!("Rowing");
+    let inputs = json!({ "record_id": workout.record_id, "revision": revision + 1, "data": sent });
+    let corrected = chosen.call("correct", inputs.clone());
+    assert_eq!(corrected["isError"], false, "{corrected}");
+    let mut later = show(&mut full);
+    later["activity_type"] = json!("Cycling");
+    let changed =
+        full.call("correct", json!({ "record_id": workout.record_id, "revision": revision + 2, "data": later }));
+    assert_eq!(changed["isError"], false, "{changed}");
+
+    let repeated = chosen.call("correct", inputs);
+    assert_eq!(repeated["isError"], false, "{repeated}");
+    let record = &repeated["structuredContent"]["records"][0];
+    assert_eq!(record["current_revision"], revision + 2, "{repeated}");
+    assert_eq!(record["data"]["activity_type"], "Rowing", "{repeated}");
+    assert!(!repeated.to_string().contains("SECRET"), "the repeat hides the description: {repeated}");
+    assert_eq!(
+        repeated["structuredContent"]["repeat"]["changed_since"],
+        json!([{ "record_id": workout.record_id, "current_revision": revision + 3 }]),
+        "{repeated}"
+    );
+}
+
+/// When the athlete narrows an app's access after a save, a repeat of that
+/// save names no record the app can no longer read, not even by its ID.
+#[test]
+fn a_repeat_after_the_access_narrows_names_no_hidden_record() {
+    let connected = connector_host();
+    connected.host_copy("athlete-1");
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    approve(&approval_link(&chat.call("stats", json!({}))), "athlete-1", &[("level", "full")]);
+    let entry = json!({ "entry": "sore quads 4/5" });
+    let first = chat.call("log", entry.clone());
+    let written = first["structuredContent"]["records"][0].clone();
+    let record_id = written["record_id"].as_str().unwrap().to_string();
+    let mut data = written["data"].clone();
+    data["rating"] = json!(2);
+    let corrected = chat.call("correct", json!({ "record_id": record_id, "revision": 1, "data": data }));
+    assert_eq!(corrected["isError"], false, "{corrected}");
+
+    // The athlete withdraws the approval, then shares only workouts.
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let withdrawn = browser.post(
+        &format!("{}/account/apps/withdraw", connected.host.url),
+        &[
+            ("csrf", &field(&account.body, "csrf")),
+            ("client_id", "chat-app"),
+            ("record", &field(&account.body, "record")),
+        ],
+    );
+    assert_eq!(withdrawn.status, 303);
+    approve(
+        &approval_link(&chat.call("stats", json!({}))),
+        "athlete-1",
+        &[("level", "choose"), ("share", "completed_workouts"), ("changes", "yes")],
+    );
+
+    let repeated = chat.call("log", entry);
+    assert_eq!(repeated["isError"], false, "{repeated}");
+    assert_eq!(repeated["structuredContent"]["records"], json!([]), "{repeated}");
+    assert_eq!(repeated["structuredContent"]["repeat"]["changed_since"], json!([]), "{repeated}");
+    assert!(!repeated.to_string().contains(&record_id), "the repeat names no hidden record: {repeated}");
+}
+
+/// An app that sees the whole record, and one that shares session feedback and
+/// may change it. Each is approved on the copy of `athlete-1`.
+fn full_and_feedback_apps(connected: &Connected) -> (Chat, Chat) {
+    let url = connected.host.url.clone();
+    let mut full = Chat::legacy(&url, connected.chat_token("athlete-1", "full-app"), json!({}));
+    approve(&approval_link(&full.call("stats", json!({}))), "athlete-1", &[("level", "full")]);
+    let mut chosen = Chat::legacy(&url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    approve(
+        &approval_link(&chosen.call("stats", json!({}))),
+        "athlete-1",
+        &[("level", "choose"), ("share", "session_feedback"), ("changes", "yes")],
+    );
+    (full, chosen)
+}
+
+/// A repeat shows a record deleted since as deleted, as a read of it does.
+#[test]
+fn a_repeat_after_a_deletion_shows_the_record_as_deleted() {
+    let connected = connector_host();
+    connected.host_copy("athlete-1");
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    approve(&approval_link(&chat.call("stats", json!({}))), "athlete-1", &[("level", "full")]);
+    let entry = json!({ "entry": "sore quads 4/5" });
+    let first = chat.call("log", entry.clone());
+    let record_id = first["structuredContent"]["records"][0]["record_id"].as_str().unwrap().to_string();
+    let deleted = chat.call("delete", json!({ "record_id": record_id, "revision": 1 }));
+    assert_eq!(deleted["isError"], false, "{deleted}");
+
+    let repeated = chat.call("log", entry);
+    assert_eq!(repeated["isError"], false, "{repeated}");
+    let record = &repeated["structuredContent"]["records"][0];
+    assert_eq!(record["record_id"], record_id, "{repeated}");
+    assert_eq!(record["is_deleted"], true, "{repeated}");
+    assert!(text(&repeated).contains("has since been deleted"), "{repeated}");
+}
+
+/// With chosen data, a repeat leaves out a record deleted since, as a read
+/// leaves out a deleted record (spec section 13.1).
+#[test]
+fn a_repeat_with_chosen_data_leaves_out_a_record_deleted_since() {
+    let connected = connector_host();
+    connected.host_copy("athlete-1");
+    let (mut full, mut chosen) = full_and_feedback_apps(&connected);
+    let entry = json!({ "entry": "sore quads 4/5" });
+    let first = chosen.call("log", entry.clone());
+    assert_eq!(first["isError"], false, "{first}");
+    let record_id = first["structuredContent"]["records"][0]["record_id"].as_str().unwrap().to_string();
+    let deleted = full.call("delete", json!({ "record_id": record_id, "revision": 1 }));
+    assert_eq!(deleted["isError"], false, "{deleted}");
+
+    let repeated = chosen.call("log", entry);
+    assert_eq!(repeated["isError"], false, "{repeated}");
+    let shown = &repeated["structuredContent"];
+    assert_eq!(shown["records"], json!([]), "{repeated}");
+    assert_eq!(shown["repeat"]["changed_since"], json!([]), "{repeated}");
+    assert!(!shown.to_string().contains("quads"), "the repeat shows no deleted entry: {repeated}");
+    assert!(!repeated.to_string().contains(&record_id), "the repeat names no deleted record: {repeated}");
+}
+
+/// A record's category can follow its data: a soreness report with a rating is
+/// session feedback, and one that holds only words is personal notes. When a
+/// later correction moves a record out of the categories an app shares, a
+/// repeat of the app's save leaves it out and names it nowhere, as a read
+/// would (spec section 13.1).
+#[test]
+fn a_repeat_names_no_record_a_correction_moved_out_of_the_shared_categories() {
+    let connected = connector_host();
+    connected.host_copy("athlete-1");
+    let (mut full, mut chosen) = full_and_feedback_apps(&connected);
+    let entry = json!({ "entry": "sore quads 4/5" });
+    let first = chosen.call("log", entry.clone());
+    assert_eq!(first["isError"], false, "{first}");
+    let written = first["structuredContent"]["records"][0].clone();
+    let record_id = written["record_id"].as_str().unwrap().to_string();
+    let shown = full.call("records_show", json!({ "record_id": record_id }));
+    let mut words_only = shown["structuredContent"]["record"]["data"].clone();
+    for fact in ["rating", "body_region", "side", "workout_session_id", "duration_seconds", "attachment_ids"] {
+        words_only.as_object_mut().unwrap().remove(fact);
+    }
+    let corrected = full.call("correct", json!({ "record_id": record_id, "revision": 1, "data": words_only }));
+    assert_eq!(corrected["isError"], false, "{corrected}");
+    let hidden = chosen.call("records_show", json!({ "record_id": record_id }));
+    assert_eq!(hidden["isError"], true, "the app no longer sees the record: {hidden}");
+
+    let repeated = chosen.call("log", entry);
+    assert_eq!(repeated["isError"], false, "{repeated}");
+    assert_eq!(repeated["structuredContent"]["records"], json!([]), "{repeated}");
+    assert_eq!(repeated["structuredContent"]["repeat"]["changed_since"], json!([]), "{repeated}");
+    assert!(!repeated.to_string().contains(&record_id), "the repeat names no hidden record: {repeated}");
+}
+
+/// The deletion's actor, as the copy keeps it.
+fn copy_deleted_by(connected: &Connected, id: &str, record_id: &str) -> Value {
+    let file =
+        runtime().block_on(connected.host.state.storage.read(id, |store| Ok(store.path().to_path_buf()))).unwrap();
+    let stored: String = rusqlite::Connection::open(file)
+        .unwrap()
+        .query_row("SELECT deleted_by_json FROM record_deletions WHERE record_id = ?1", [record_id], |row| row.get(0))
+        .unwrap();
+    serde_json::from_str(&stored).unwrap()
+}
+
+/// A link and a deletion on the copy name the chat app and its version, as
+/// an entry it saves does (spec section 12.8).
+#[test]
+fn a_link_and_a_deletion_on_the_copy_name_the_app() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    approve(&approval_link(&chat.call("stats", json!({}))), "athlete-1", &[("level", "full")]);
+    let result = connected.copy_records(&id, RecordType::BenchmarkResult).remove(0);
+    let session = connected.copy_records(&id, RecordType::WorkoutSession).remove(0);
+    let linked = chat.call(
+        "link",
+        json!({ "result_id": result.record_id, "session_id": session.record_id, "revision": result.current_revision }),
+    );
+    assert_eq!(linked["isError"], false, "{linked}");
+    let (record_id, revision) = (result.record_id.clone(), result.current_revision + 1);
+    let made = runtime()
+        .block_on(connected.host.state.storage.read(&id, move |store| store.revision(&record_id, revision)))
+        .unwrap()
+        .unwrap();
+    let actor = serde_json::to_value(&made.changed_by).unwrap();
+    assert_eq!(actor, json!({ "author_type": "agent", "agent": "probe-chat", "agent_version": "1.2.3" }));
+
+    let deleted = chat.call("delete", json!({ "record_id": result.record_id, "revision": revision }));
+    assert_eq!(deleted["isError"], false, "{deleted}");
+    let actor = copy_deleted_by(&connected, &id, &result.record_id);
+    assert_eq!(actor, json!({ "author_type": "agent", "agent": "probe-chat", "agent_version": "1.2.3" }));
+}
+
 /// `grade` needs nothing from the computer, so it runs on the copy on the
 /// host, with its preview, and a retry saves nothing twice (spec section 15.3).
 #[test]

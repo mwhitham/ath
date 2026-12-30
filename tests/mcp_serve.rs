@@ -1054,6 +1054,7 @@ fn each_view_reads_the_fields_the_real_results_hold() {
     assert!(workouts.contains("record.record_type === \"workout_session\""), "the list picks the workouts");
     let fields = [
         "records",
+        "more",
         "record_type",
         "is_deleted",
         "data",
@@ -1108,4 +1109,250 @@ fn a_change_with_nothing_to_do_asks_for_no_id() {
     assert_eq!(migrated["isError"], false, "{migrated}");
     assert!(migrated.to_string().contains("no migration is required"), "{migrated}");
     assert!(!migrated.to_string().contains("did not confirm"), "{migrated}");
+}
+
+/// The stored deletion of a record: who deleted it, as the record keeps it.
+fn deleted_by(record: &Path, record_id: &str) -> Value {
+    let connection = rusqlite::Connection::open(record).unwrap();
+    let stored: String = connection
+        .query_row("SELECT deleted_by_json FROM record_deletions WHERE record_id = ?1", [record_id], |row| row.get(0))
+        .unwrap();
+    serde_json::from_str(&stored).unwrap()
+}
+
+/// Who made one revision of a record.
+fn changed_by(record: &Path, record_id: &str, revision: u64) -> Value {
+    let shown = ath_json(record, &["records", "show", record_id, "--history"]);
+    let history = shown["history"].as_array().unwrap();
+    let found = history.iter().find(|entry| entry["revision"] == revision);
+    found.unwrap_or_else(|| panic!("no revision {revision}: {shown}"))["changed_by"].clone()
+}
+
+/// A link and a deletion made through the connector name the AI app and its
+/// version, as an entry the app saves does (spec section 12.8). The same
+/// commands in a terminal still name the athlete.
+#[test]
+fn a_link_and_a_deletion_from_an_app_name_the_app() {
+    let (_folder, record) = demo();
+    ath_ok(&record, &["log", "Fran 4:10", "--yes"]);
+    let result = records(&record, "benchmark_result")
+        .into_iter()
+        .find(|result| result["data"]["input_score_text"] == "4:10")
+        .unwrap();
+    let result_id = result["record_id"].as_str().unwrap().to_string();
+    let mut app = App::start(&record, json!({}));
+
+    let linked = app.call("link", json!({ "result_id": result_id, "session_id": WORKOUT, "revision": 1 }));
+    assert_eq!(linked["isError"], false, "{linked}");
+    let actor = changed_by(&record, &result_id, 2);
+    assert_eq!((&actor["author_type"], &actor["agent"]), (&json!("agent"), &json!("probe")), "{actor}");
+    assert_eq!(actor["agent_version"], "1.2.3", "{actor}");
+
+    let deleted = app.call("delete", json!({ "record_id": result_id, "revision": 2 }));
+    assert_eq!(deleted["isError"], false, "{deleted}");
+    let actor = deleted_by(&record, &result_id);
+    assert_eq!((&actor["author_type"], &actor["agent"]), (&json!("agent"), &json!("probe")), "{actor}");
+    assert_eq!(actor["agent_version"], "1.2.3", "{actor}");
+
+    // In a terminal, without --agent, the athlete made the change.
+    let before = records(&record, "athlete_report");
+    ath_ok(&record, &["log", "sore quads 4/5", "--yes"]);
+    let report = records(&record, "athlete_report").into_iter().find(|report| !before.contains(report)).unwrap();
+    let report_id = report["record_id"].as_str().unwrap().to_string();
+    ath_ok(&record, &["delete", &report_id, "--revision", "1", "--yes"]);
+    assert_eq!(deleted_by(&record, &report_id), json!({ "author_type": "athlete" }));
+}
+
+/// The summary of a preview names the command as the app gave it. Only the
+/// connector's own `--json` is left out, never words inside an input.
+#[test]
+fn a_preview_summary_keeps_the_words_of_each_input() {
+    let (_folder, record) = demo();
+    let mut app = App::start(&record, json!({}));
+    let entry = json!({ "entry": "sore quads --json 4/5" });
+    let preview = app
+        .request("tools/call", json!({ "name": "preview", "arguments": { "tool": "log", "inputs": entry } }))["result"]
+        .clone();
+    assert_eq!(preview["isError"], false, "{preview}");
+    assert_eq!(
+        text(&preview),
+        "Preview of ath log --agent probe -- 'sore quads --json 4/5'. Nothing was saved.",
+        "{preview}"
+    );
+}
+
+/// The command an app without forms gives the athlete runs as it is printed:
+/// from another folder, on a record whose folder name has a space and a quote
+/// in it. It reaches the step where the athlete types the record's ID, and a
+/// wrong ID erases nothing.
+#[cfg(unix)]
+#[test]
+fn the_printed_erase_command_runs_in_a_terminal_and_asks_for_the_id() {
+    let folder = common::private_folder();
+    let records_folder = folder.path().join("the athlete's records");
+    std::fs::create_dir(&records_folder).unwrap();
+    let record = records_folder.join("athlete.ath.sqlite");
+    let demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/demo-athlete/athlete.ath.sqlite");
+    std::fs::copy(demo, &record).unwrap();
+    let (id, revision) = first_goal(&record);
+
+    let mut app = App::start(&record, json!({}));
+    let refused = app.call("erase", json!({ "record_id": id, "revision": revision }));
+    assert_eq!(refused["isError"], true, "{refused}");
+    let said = text(&refused);
+    let command = said.split("instead: ").nth(1).unwrap_or_else(|| panic!("no command in {said}")).to_string();
+    assert!(command.starts_with("ath erase "), "{command}");
+
+    let ath = Path::new(env!("CARGO_BIN_EXE_ath")).parent().unwrap().to_path_buf();
+    let home = tempfile::tempdir().unwrap();
+    let mut running = terminal::Running::start(folder.path(), &command, &ath, home.path());
+    running.wait_for("Permanently erase these records? [y] yes  [n] no ");
+    running.answer("y");
+    running.wait_for(&format!("Type the record ID {id} to confirm permanent erasure: "));
+    running.answer("not the id");
+    let (status, screen) = running.finish();
+    assert_eq!(status, 1, "{screen}");
+    assert!(screen.contains("second confirmation did not exactly match the record ID; nothing was erased"), "{screen}");
+    assert_eq!(records(&record, "goal").len(), 1, "nothing was erased");
+}
+
+/// A command run by `sh` on a pseudoterminal, as a person runs it in a
+/// terminal. `tests/cli_terminal.rs` has the full set of these helpers.
+#[cfg(unix)]
+mod terminal {
+    use std::fs::File;
+    use std::io::{Read, Write};
+    use std::os::fd::FromRawFd;
+    use std::path::Path;
+    use std::process::{Child, Command, Stdio};
+    use std::sync::{Arc, Condvar, Mutex};
+    use std::time::{Duration, Instant};
+
+    const TIMEOUT: Duration = Duration::from_secs(30);
+
+    /// `ptsname` returns a shared buffer, so one test at a time calls it.
+    static PTSNAME: Mutex<()> = Mutex::new(());
+
+    /// What the terminal has shown so far, and whether the program closed it.
+    type Screen = Arc<(Mutex<(Vec<u8>, bool)>, Condvar)>;
+
+    pub struct Running {
+        child: Child,
+        master: File,
+        screen: Screen,
+    }
+
+    impl Running {
+        /// Run `command` with `sh -c` in `cwd`, with `bin` first on `PATH`.
+        pub fn start(cwd: &Path, command: &str, bin: &Path, home: &Path) -> Running {
+            // SAFETY: each call is checked, and the descriptor is owned by the
+            // File from here on. `ptsname` is called under a lock, and its
+            // string is copied before the lock is released.
+            let (master, slave_path) = unsafe {
+                let fd = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
+                assert!(fd >= 0, "posix_openpt: {}", std::io::Error::last_os_error());
+                let master = File::from_raw_fd(fd);
+                assert_eq!(libc::grantpt(fd), 0, "grantpt: {}", std::io::Error::last_os_error());
+                assert_eq!(libc::unlockpt(fd), 0, "unlockpt: {}", std::io::Error::last_os_error());
+                let _guard = PTSNAME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                let name = libc::ptsname(fd);
+                assert!(!name.is_null(), "ptsname: {}", std::io::Error::last_os_error());
+                (master, std::ffi::CStr::from_ptr(name).to_string_lossy().into_owned())
+            };
+            let slave = {
+                use std::os::unix::fs::OpenOptionsExt;
+                std::fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .custom_flags(libc::O_NOCTTY)
+                    .open(&slave_path)
+                    .unwrap()
+            };
+            let path = std::env::var("PATH").unwrap_or_default();
+            let mut started = Command::new("/bin/sh");
+            started
+                .args(["-c", command])
+                .current_dir(cwd)
+                .env("PATH", format!("{}:{path}", bin.display()))
+                .env("HOME", home)
+                .env("TZ", "UTC")
+                .stdin(Stdio::from(slave.try_clone().unwrap()))
+                .stdout(Stdio::from(slave.try_clone().unwrap()))
+                .stderr(Stdio::from(slave));
+            let child = started.spawn().unwrap();
+            // Only the program holds the terminal side now, so the controlling
+            // side reads an end when the program exits.
+            drop(started);
+            let screen: Screen = Arc::new((Mutex::new((Vec::new(), false)), Condvar::new()));
+            let shared = Arc::clone(&screen);
+            let mut reader = master.try_clone().unwrap();
+            std::thread::spawn(move || {
+                let mut buffer = [0u8; 4096];
+                loop {
+                    // Linux reports EIO once the terminal side is closed.
+                    let read = reader.read(&mut buffer).unwrap_or(0);
+                    let (lock, changed) = &*shared;
+                    let mut screen = lock.lock().unwrap();
+                    if read == 0 {
+                        screen.1 = true;
+                        changed.notify_all();
+                        return;
+                    }
+                    screen.0.extend_from_slice(&buffer[..read]);
+                    changed.notify_all();
+                }
+            });
+            Running { child, master, screen }
+        }
+
+        fn text(&self) -> String {
+            let screen = self.screen.0.lock().unwrap();
+            String::from_utf8_lossy(&screen.0).replace("\r\n", "\n")
+        }
+
+        /// Wait until the terminal shows `text`, or fail after the timeout.
+        pub fn wait_for(&self, text: &str) {
+            let (lock, changed) = &*self.screen;
+            let deadline = Instant::now() + TIMEOUT;
+            let mut screen = lock.lock().unwrap();
+            loop {
+                let shown = String::from_utf8_lossy(&screen.0).replace("\r\n", "\n");
+                if shown.contains(text) {
+                    return;
+                }
+                let now = Instant::now();
+                assert!(!screen.1 && now < deadline, "the terminal never showed {text:?}; it showed:\n{shown}");
+                screen = changed.wait_timeout(screen, deadline - now).unwrap().0;
+            }
+        }
+
+        /// Type a line, as a person would after reading the prompt.
+        pub fn answer(&mut self, line: &str) {
+            self.master.write_all(format!("{line}\n").as_bytes()).unwrap();
+            self.master.flush().unwrap();
+        }
+
+        /// Wait for the program to exit. Returns its exit status and what the
+        /// terminal showed.
+        pub fn finish(mut self) -> (i32, String) {
+            let deadline = Instant::now() + TIMEOUT;
+            let status = loop {
+                if let Some(status) = self.child.try_wait().unwrap() {
+                    break status;
+                }
+                if Instant::now() >= deadline {
+                    let _ = self.child.kill();
+                    panic!("the command did not exit; the terminal showed:\n{}", self.text());
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            };
+            let (lock, changed) = &*self.screen;
+            let mut screen = lock.lock().unwrap();
+            while !screen.1 && Instant::now() < deadline {
+                screen = changed.wait_timeout(screen, Duration::from_millis(100)).unwrap().0;
+            }
+            drop(screen);
+            (status.code().unwrap_or(-1), self.text())
+        }
+    }
 }

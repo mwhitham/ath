@@ -205,12 +205,6 @@ impl<B: Backend> Handler<B> {
                 }
                 .into());
             }
-            // The athlete runs it in a terminal, maybe in another folder, so it
-            // names the record the chat was about.
-            let mut terminal = preview.ran.shown.replace(" --json", "");
-            if let Some(record) = self.backend.record_shown() {
-                terminal.push_str(&format!(" --file {}", shell_quoted(&record)));
-            }
             let Some(now) = preview.value.as_ref().and_then(|value| confirm::shown(tool, value)) else {
                 return Ok(refusal("The preview named no ID to confirm, so nothing was changed."));
             };
@@ -221,7 +215,16 @@ impl<B: Backend> Handler<B> {
                         return Ok(said("The ID the athlete typed did not match, so nothing was changed."))
                     }
                     Answer::Declined => return Ok(said("The athlete did not confirm, so nothing was changed.")),
-                    Answer::NoForms => return Ok(refusal(confirm::terminal_command(&terminal))),
+                    Answer::NoForms => {
+                        // The athlete runs it in a terminal, maybe in another
+                        // folder, so it names the record the chat was about.
+                        let record = self.backend.record_shown();
+                        let record = record.as_deref().map(std::path::Path::new);
+                        return Ok(refusal(match super::run::terminal(tool, &call.inputs, record, self.hosted) {
+                            Ok(command) => confirm::terminal_command(&command),
+                            Err(message) => message,
+                        }));
+                    }
                     Answer::Tampered => return Ok(refusal(
                         "The confirmation does not match this request, so nothing was changed. Call the tool again.",
                     )),
@@ -279,19 +282,6 @@ fn refusal(message: impl Into<String>) -> CallToolResponse {
 
 fn said(message: &str) -> CallToolResponse {
     CallToolResult::success(vec![ContentBlock::text(message)]).into()
-}
-
-/// A path as one word for a shell: as it is when it holds only safe characters,
-/// else in single quotes (double quotes on Windows).
-fn shell_quoted(path: &str) -> String {
-    let plain = path.chars().all(|c| c.is_alphanumeric() || matches!(c, '/' | '\\' | '.' | '-' | '_' | ':'));
-    if plain {
-        path.to_string()
-    } else if cfg!(windows) {
-        format!("\"{path}\"")
-    } else {
-        format!("'{}'", path.replace('\'', "'\\''"))
-    }
 }
 
 /// True when this call needs the athlete to type an ID (spec section 12.5).
@@ -396,7 +386,7 @@ pub fn result(mode: Mode, executed: &Executed) -> CallToolResult {
     let message = ran.stderr.lines().filter(|line| !line.trim().is_empty()).collect::<Vec<_>>().join("\n");
     let summary = match (failed, mode) {
         (true, _) => format!("{} stopped: {}", ran.shown, if message.is_empty() { "it failed" } else { &message }),
-        (false, Mode::Preview) => format!("Preview of {}. Nothing was saved.", ran.shown.replace(" --json", "")),
+        (false, Mode::Preview) => format!("Preview of {}. Nothing was saved.", ran.shown),
         (false, Mode::Save) => {
             let printed = if value.is_none() { leading_object(&ran.stdout) } else { None };
             save_summary(&ran.shown, value.as_ref().or(printed.as_ref()))

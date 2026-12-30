@@ -194,3 +194,30 @@ Tests: `tests/sync_on.rs`, `tests/cli_connect.rs`, and `tests/mcp_tools.rs`.
   4002, because the host holds no link of the record for this computer.
 
 Tests: `tests/mcp_link.rs` and `host/tests/connector.rs`.
+
+## 13. `ath link` and `ath delete` name the agent that makes the change (D416)
+
+- `ath link` and `ath delete` take `--agent <name>`, as `ath log` and `ath correct`
+  do. The result's new revision, or the deletion, names that agent, with the
+  version the connector gives. Without it, they name the athlete, as before.
+- The MCP connector gives both tools the AI app's name, on the athlete's computer
+  and on a copy on the host (spec section 12.8). Neither tool offers `agent` as an
+  input.
+
+Tests: `tests/mcp_serve.rs`, `host/tests/connector.rs`, and `src/mcp/run.rs`.
+
+## 14. `ath records list` says when more records exist, and `--newest` lists the most recently saved first (D417)
+
+- `ath records list --json` ends with a new field, `more`, after `records`. It is
+  `true` when more records match past `--limit`, and `false` when the list holds
+  every match. `file` and `records` keep their places. The table printed without
+  `--json` is unchanged.
+- `ath records list` takes `--newest`, which lists the most recently saved records
+  first. The order is by when each record was added, not when it happened. Without
+  it, the list keeps the 2.1.0 order, the first saved first.
+- The `records_list` tool returns the same result and takes `newest`. With chosen
+  data, a record the app cannot see takes no room in the list and is not counted in
+  `more`.
+- `tests/cli_golden.rs` takes `more` out of the 2.1.0 comparison.
+
+Tests: `tests/lists_records.rs`, `tests/mcp_chosen_data.rs`, and `tests/cli_golden.rs`.

@@ -293,7 +293,8 @@ fn saved(
             store.find_receipt(&receipt.principal_id, &receipt.client_id, &receipt.request_id).map_err(failed)?
         {
             if found.request_digest == receipt.request_digest {
-                let value = repeated(store, tool, &sent, &found.result)
+                let hidden = hidden_now(store, access, &found.result);
+                let value = repeated(store, tool, &sent, &found.result, &hidden)
                     .and_then(|value| shown_to(access, tool, &call.inputs, value, path))?;
                 return Ok(marked_repeat(store, tool, &found.result, value));
             }
@@ -338,8 +339,8 @@ fn saved(
             changes.creates.extend(prepared.iter().map(PreparedAttachment::new_record));
             (changes, applied_value)
         }
-        ["delete"] => (delete_changes(store, &args)?, deleted_value),
-        ["link"] => (link_changes(store, &args)?, applied_value),
+        ["delete"] => (delete_changes(store, &args, actor())?, deleted_value),
+        ["link"] => (link_changes(store, &args, actor())?, applied_value),
         _ => return Err(format!("{} saves nothing on a copy on this host", tool.name())),
     };
     changes.receipt = Some(receipts.now.clone());
@@ -351,7 +352,12 @@ fn saved(
 
 /// A repeated save's result, marked as a repeat: when the first save was, and
 /// a sentence for the summary that says nothing new was saved and how to save
-/// it again.
+/// it again. The result shows each record as that save wrote it, so a record
+/// that changed since is named under `repeat.changed_since` with its current
+/// revision, and the sentence says so. Only a record the result shows the app
+/// is named: `value` already leaves out each record the app may not see now,
+/// and is filtered as the app may see it. A record erased since is left out of
+/// the result, and the sentence says so without its ID.
 fn marked_repeat(
     store: &Store,
     tool: &ToolSpec,
@@ -360,20 +366,36 @@ fn marked_repeat(
 ) -> (Value, Option<String>) {
     let mut first_saved_at = None;
     let mut gone = false;
-    for written in stored["records"].as_array().into_iter().flatten() {
-        let (Some(id), Some(revision)) = (written["record_id"].as_str(), written["revision"].as_u64()) else {
-            continue;
-        };
+    let mut changed = Vec::new();
+    let mut erased = false;
+    let shown = shown_ids(&value);
+    for (id, revision) in written(stored) {
         if first_saved_at.is_none() {
             first_saved_at = store.revision(id, revision).ok().flatten().map(|revision| revision.became_known_at);
         }
-        gone |= store.get_record(id).ok().flatten().is_some_and(|record| record.is_deleted);
+        match store.get_record(id).ok().flatten() {
+            None => erased = true,
+            Some(record) => {
+                gone |= record.is_deleted;
+                if record.current_revision > revision && shown.iter().any(|shown| shown == id) {
+                    changed.push((id, revision, record.current_revision));
+                }
+            }
+        }
     }
     let when =
         first_saved_at.as_deref().map_or_else(|| "an earlier save".to_string(), |at| format!("one made at {at}"));
     let mut note = format!("This save repeats {when} with the same inputs, so nothing new was saved.");
     if gone && tool.path != ["delete"] {
         note.push_str(" The record that save made has since been deleted.");
+    }
+    for (id, revision, now) in &changed {
+        note.push_str(&format!(
+            " Record {id} has changed since that save: the result shows it as that save wrote it, at revision {revision}, and it is now at revision {now}."
+        ));
+    }
+    if erased {
+        note.push_str(" A record that save made has since been erased, so the result leaves it out.");
     }
     note.push_str(match tool.path {
         ["log"] => " To save it again as a new entry, call log again with `at` set to when it happened, an exact UTC time with milliseconds.",
@@ -382,12 +404,69 @@ fn marked_repeat(
         }
         _ => " To save it again, change one of its inputs, or call it again after 20 minutes.",
     });
-    if let Some(object) = value.as_object_mut() {
+    if let Some(fields) = value.as_object_mut() {
         let mut repeat = Map::new();
         repeat.insert("first_saved_at".into(), first_saved_at.map_or(Value::Null, Value::String));
-        object.insert("repeat".into(), Value::Object(repeat));
+        let changed_since = changed
+            .iter()
+            .map(|(id, _, now)| {
+                object(vec![("record_id", Value::String(id.to_string())), ("current_revision", Value::from(*now))])
+            })
+            .collect();
+        repeat.insert("changed_since".into(), Value::Array(changed_since));
+        fields.insert("repeat".into(), Value::Object(repeat));
     }
     (value, Some(note))
+}
+
+/// The IDs of the records a save's result shows: each in `records`, or the
+/// `link` and the `grade` of `ath grade`.
+fn shown_ids(value: &Value) -> Vec<String> {
+    let records = value["records"].as_array().into_iter().flatten();
+    let graded = [&value["link"], &value["grade"]];
+    records.chain(graded).filter_map(|record| record["record_id"].as_str().map(ToString::to_string)).collect()
+}
+
+/// Each record the first save wrote, with the revision it wrote, as its
+/// receipt keeps them.
+fn written(stored: &serde_json::Value) -> impl Iterator<Item = (&str, u64)> {
+    stored["records"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|written| Some((written["record_id"].as_str()?, written["revision"].as_u64()?)))
+}
+
+/// A record as one save wrote it: that revision's data, in the shape of a
+/// current record. A deletion is not a revision, so the record says whether
+/// it is deleted now, as a read of it does. `None` when the record has been
+/// erased since.
+fn as_written(store: &Store, id: &str, revision: u64) -> Result<Option<CurrentRecord>, String> {
+    let failed = |error: athleticstandard::Error| error.to_string();
+    let Some(current) = store.get_record(id).map_err(failed)? else { return Ok(None) };
+    let Some(written) = store.revision(id, revision).map_err(failed)? else { return Ok(None) };
+    Ok(Some(CurrentRecord {
+        record_id: current.record_id,
+        created_at: current.created_at,
+        current_revision: written.revision,
+        is_deleted: current.is_deleted,
+        extensions: written.extensions,
+        data: written.data,
+    }))
+}
+
+/// With chosen data, the records the first save wrote that the app may not
+/// see as they are now: deleted since, erased, or moved by a later change into
+/// a category the app does not share. A record's category can follow its data,
+/// so the version the save wrote can pass the filter while the current one
+/// does not. A repeat leaves these records out and names them nowhere, as a
+/// read of them would (spec section 13.1). Empty for full access and read only.
+fn hidden_now(store: &Store, access: &Access, stored: &serde_json::Value) -> Vec<String> {
+    let Some(description) = access.description() else { return Vec::new() };
+    let lookup = crate::api::StoreLookup(store);
+    let now = athleticstandard::model::time::now_utc();
+    let filter = athleticstandard::access::Filter::new(&description, &now, &lookup);
+    written(stored).filter(|(id, _)| !filter.sees(id)).map(|(id, _)| id.to_string()).collect()
 }
 
 /// The result as the app may see it.
@@ -401,11 +480,19 @@ fn shown_to(
     access::after(access, tool, inputs, value, path)
 }
 
-/// What a repeated save returns: the first save's result, read again.
-fn repeated(store: &Store, tool: &ToolSpec, args: &Args, stored: &serde_json::Value) -> Result<Value, String> {
+/// What a repeated save returns: the first save's result, read again as that
+/// save wrote it, so its records match its database revision. A record in
+/// `hidden` is left out.
+fn repeated(
+    store: &Store,
+    tool: &ToolSpec,
+    args: &Args,
+    stored: &serde_json::Value,
+    hidden: &[String],
+) -> Result<Value, String> {
     let revision = stored["database_revision"].as_u64().unwrap_or_default();
     if tool.path == ["grade"] {
-        return repeated_grade(store, stored, revision);
+        return repeated_grade(store, stored, revision, hidden);
     }
     if tool.path == ["delete"] {
         return Ok(object(vec![
@@ -415,9 +502,11 @@ fn repeated(store: &Store, tool: &ToolSpec, args: &Args, stored: &serde_json::Va
         ]));
     }
     let mut records = Vec::new();
-    for written in stored["records"].as_array().into_iter().flatten() {
-        let Some(id) = written["record_id"].as_str() else { continue };
-        if let Some(record) = store.get_record(id).map_err(|error| error.to_string())? {
+    for (id, written_revision) in written(stored) {
+        if hidden.iter().any(|hidden| hidden == id) {
+            continue;
+        }
+        if let Some(record) = as_written(store, id, written_revision)? {
             records.push(record.to_value());
         }
     }
@@ -627,7 +716,7 @@ fn correct_changes(
 }
 
 /// `ath delete`.
-fn delete_changes(store: &Store, args: &Args) -> Result<Changes, String> {
+fn delete_changes(store: &Store, args: &Args, actor: RecordActor) -> Result<Changes, String> {
     let id = args.argument("record-id").ok_or("record_id is required")?;
     let expected = expected(args)?;
     let record = current(store, id)?.ok_or_else(|| format!("current record not found: {id}"))?;
@@ -635,7 +724,7 @@ fn delete_changes(store: &Store, args: &Args) -> Result<Changes, String> {
         deletions: vec![Deletion {
             record_id: record.record_id.clone(),
             expected_revision: expected,
-            deleted_by: RecordActor::Athlete,
+            deleted_by: actor,
             deleted_at: None,
         }],
         ..Changes::default()
@@ -701,22 +790,39 @@ fn graded_value(plan: &PredictionGradePlan, applied: &Applied) -> Result<Value, 
 }
 
 /// A repeated grade's result: the grade the first save made, and the link it
-/// names, read again.
-fn repeated_grade(store: &Store, stored: &serde_json::Value, revision: u64) -> Result<Value, String> {
+/// names, read again as that save wrote them. A link the save did not change
+/// is read as it is now.
+fn repeated_grade(
+    store: &Store,
+    stored: &serde_json::Value,
+    revision: u64,
+    hidden: &[String],
+) -> Result<Value, String> {
     let failed = |error: athleticstandard::Error| error.to_string();
-    for written in stored["records"].as_array().into_iter().flatten() {
-        let Some(id) = written["record_id"].as_str() else { continue };
-        let Some(grade) = store.get_record(id).map_err(failed)? else { continue };
+    for (id, grade_revision) in written(stored) {
+        let Some(grade) = as_written(store, id, grade_revision)? else { continue };
         let RecordData::PredictionGrade(data) = &grade.data else { continue };
         let link_id = data.prediction_result_link.record_id.clone();
-        let Some(link) = store.get_record(&link_id).map_err(failed)? else { break };
-        return Ok(json::to_value(&GradeWritten { link, grade, database_revision: revision }));
+        let link = match written(stored).find(|(written_id, _)| *written_id == link_id) {
+            Some((_, link_revision)) => as_written(store, &link_id, link_revision)?,
+            None => store.get_record(&link_id).map_err(failed)?,
+        };
+        let Some(link) = link else { break };
+        let mut value = json::to_value(&GradeWritten { link, grade, database_revision: revision });
+        // A record the app may not see now is null, as the filter shows a
+        // record in a field that it hides.
+        for field in ["link", "grade"] {
+            if value[field]["record_id"].as_str().is_some_and(|id| hidden.iter().any(|hidden| hidden == id)) {
+                value[field] = Value::Null;
+            }
+        }
+        return Ok(value);
     }
     Err("the first grade's records are missing".to_string())
 }
 
 /// `ath link`.
-fn link_changes(store: &Store, args: &Args) -> Result<Changes, String> {
+fn link_changes(store: &Store, args: &Args, actor: RecordActor) -> Result<Changes, String> {
     let result_id = args.argument("result-id").ok_or("result_id is required")?;
     let session_id = args.argument("session-id").ok_or("session_id is required")?;
     let expected = expected(args)?;
@@ -732,5 +838,5 @@ fn link_changes(store: &Store, args: &Args) -> Result<Changes, String> {
     at_revision(&result, expected)?;
     let mut linked = data.clone();
     linked.workout_session_id = Some(session.record_id.clone());
-    Ok(correction(&result.record_id, expected, RecordData::BenchmarkResult(linked), RecordActor::Athlete))
+    Ok(correction(&result.record_id, expected, RecordData::BenchmarkResult(linked), actor))
 }
