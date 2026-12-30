@@ -533,6 +533,104 @@ an invented folder. Not checked: a real nvm-windows install.
   and tests: 110 passed, 2 skipped; Vale found no errors on the 3 changed docs
   pages, and Mintlify found no build errors or broken links.
 
+## Review fixes, batch 3: the wrong record or the wrong scope
+
+- **A permanent erasure could delete more than the athlete approved: fixed (D403).**
+  The form says how many records and files go, and the typed ID holds only for that
+  list. The connector compares the list after the athlete answers, on both MCP
+  protocols, and passes the list's code to `ath erase` as `--expect-erasure`. The
+  command makes its list again and erases only when the code matches, inside its
+  transaction. A linked computer that gets a typed ID without the code refuses the
+  call. Tests:
+  `an_erasure_stops_when_what_it_removes_changes_while_the_form_is_open`,
+  `on_mcp_2026_07_28_an_erasure_stops_when_what_it_removes_changes_between_the_two_calls`,
+  `the_form_names_how_many_records_and_files_go`,
+  `erase_with_the_list_the_athlete_confirmed_erases_only_that_list`,
+  `a_linked_computer_erases_only_the_list_the_athlete_confirmed`,
+  `a_hosted_erase_reaches_the_computer_with_the_list_the_athlete_confirmed`,
+  `mcp::run::tests::a_typed_id_without_the_confirmed_list_is_refused`,
+  `mcp::confirm::tests::the_form_reads_its_list_from_the_preview_and_names_the_counts`,
+  `store::fingerprint::tests::the_order_does_not_matter_and_every_part_does`.
+- **`repair --from-revision` could rebuild more records than the athlete confirmed:
+  fixed (D403).** The form says how many records it rebuilds. `ath repair` takes
+  `--expect-revision-align`, compares the list before it makes a backup, and repairs
+  only that list at that database revision. Tests:
+  `a_repair_from_the_saved_versions_stops_when_its_list_changes_on_either_protocol`,
+  `repair_with_the_list_the_athlete_confirmed_rebuilds_only_that_list`.
+- **A hosted save could reach a record its preview did not run on: fixed (D404).**
+  The host remembers, for an hour, which record answered each preview, for every
+  saving tool. A save of that call that would reach another database ID saves
+  nothing. The preview a form makes before an erase, a migration, or a repair is
+  refused the same way, before the form. Tests:
+  `a_save_goes_only_to_the_record_its_preview_showed`,
+  `an_erase_previewed_on_another_record_is_refused_before_its_form`,
+  `a_save_may_move_between_the_computer_and_the_copy_of_one_record`,
+  `a_preview_is_found_by_the_person_the_app_the_tool_and_the_inputs_in_any_order`,
+  `each_person_keeps_their_newest_previews_and_a_save_forgets_its_own`.
+- **A hosted `log` save that moved between the computer and the copy skipped the
+  plan check: fixed (D404).** A `log` save that reaches another home of the same
+  record is compared with the plan the athlete saw, in both directions. The copy
+  compares its own plan. A computer is first asked for a preview of the same call.
+  Tests: `a_save_that_moves_to_the_other_home_is_compared_with_the_preview_shown`,
+  `a_shown_plan_matches_the_same_plan_with_new_ids_and_entry_time`.
+- **An app could change parts of a record it could only read: fixed (D405).** An app
+  must read the category of each part it adds, changes, or removes, and hold
+  `change` on it. This covers fields, supplied fields, summaries, free text, and
+  named time zones. A new value must come back whole through the read filter. Tests:
+  `an_apps_change_keeps_the_parts_it_cannot_read`,
+  `an_apps_change_needs_change_access_to_each_part_it_adds_changes_or_removes`,
+  `an_apps_change_keeps_hidden_supplied_fields_and_summaries`,
+  `an_apps_change_to_a_summary_needs_change_access_to_its_category`,
+  `an_apps_change_cannot_save_a_part_the_app_could_not_read_back`,
+  `a_change_that_moves_a_record_to_another_category_needs_both`.
+- **A private meal description blocked an app's corrections on a host: fixed
+  (D405).** The host now puts back the parts the app cannot read before it decodes
+  the record, as `ath mcp` does. Test:
+  `an_apps_correction_keeps_a_required_part_it_cannot_read`.
+- **Reordering laps could move hidden readings to the wrong lap: fixed (D405).** A
+  lap that holds a hidden summary is matched by its times, or by a label no other lap
+  has. A lap that cannot be told apart must stay where it was, or the change is
+  refused. Tests: `an_apps_change_keeps_each_laps_hidden_summaries_with_that_lap`,
+  `an_apps_change_keeps_each_laps_hidden_summaries_in_place`.
+- **An app's add was checked only on the record's own category: fixed (D405).** Each
+  part with its own category needs `add` on that category, such as `location` for a
+  workout's route. Tests: `an_apps_add_needs_add_access_to_each_part_it_holds`,
+  `an_apps_add_needs_add_access_to_each_parts_category`,
+  `mcp::access::tests::a_planned_record_needs_the_category_of_each_part`.
+- **Review of these fixes: 9 findings, all fixed.**
+  - The connector compared the erase and repair lists but did not pass the code to
+    the command, and a linked computer erased a call without it: fixed (D403). Tests:
+    `a_linked_computer_erases_only_the_list_the_athlete_confirmed`,
+    `a_hosted_erase_reaches_the_computer_with_the_list_the_athlete_confirmed`.
+  - `expect_erasure` and `expect_revision_align` were offered to apps as tool inputs:
+    fixed (D403). Test:
+    `an_app_sees_one_tool_for_each_command_with_titles_hints_and_schemas`.
+  - The help, the change list, and the code notes said the connector passed the code
+    before it did: fixed. No test, because only text changed.
+  - The new refusals were missing from the docs: fixed. The `erase` and `repair`
+    pages name each refusal, and the MCP page says the form names the counts.
+  - Two computers with the same database ID counted as one home, so a `log` save
+    moved between them was not compared: fixed (D404). Tests:
+    `a_log_save_on_another_link_of_the_record_is_compared_with_the_preview_shown`,
+    `the_copy_is_one_home_and_a_computer_is_not_the_copy`.
+  - A `log` save that stayed on the copy lost its check after 100 other previews on
+    the host: fixed (D404). Test:
+    `a_log_save_on_the_copy_is_compared_after_many_other_previews_on_the_host`.
+  - The proposed spec text promised more than the code does: fixed. No test, because
+    only text changed.
+  - Laps reordered with every time removed or shifted kept their readings by place:
+    fixed (D405). Test:
+    `an_apps_change_keeps_each_laps_hidden_summaries_with_that_lap`.
+  - A misspelled field in an app's correction got `403 permission_denied`: fixed
+    (D405). It now gets `400 invalid` in the decoder's words. Tests:
+    `an_apps_correction_with_a_misspelled_field_is_invalid`,
+    `an_apps_change_with_data_of_the_wrong_shape_is_refused_in_the_decoders_words`.
+- Checks on macOS: `cargo fmt --check` and
+  `cargo clippy --workspace --all-targets -- -D warnings` clean;
+  `cargo test --workspace`: 1,446 passed, 0 failed, 18 ignored; the npm typecheck
+  and tests: 110 passed, 2 skipped; Vale found no errors on the 8 changed docs
+  pages, and Mintlify found no build errors or broken links.
+
 ## Part B, step 6 review
 
 A review of step 6 by area (page security, app settings files, Windows and Linux,

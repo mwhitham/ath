@@ -40,7 +40,8 @@ meals.
 - Each new part has a data category (D373). Food allergies and intolerances are
   `clinical_records`, which is Private.
 - When an app changes a record on a host, the parts it cannot read keep their values
-  (D374).
+  (D374). An app's add or change also needs the category of each part it writes, and
+  each lap keeps its own hidden summaries when the app moves it (D405).
 - Migration step 11 records the version, adds the record type, and adds its table
   (D370).
 - `ath skill install` updates unedited 3.1.0 and 3.2.0 calculation skills (D370).
@@ -269,6 +270,8 @@ The connector supplies some inputs itself, and no tool offers them:
 - `--json`, `--yes`, and `--dry-run`: the connector chooses them (12.4).
 - The typed confirmations `--confirm-erasure`, `--confirm-migration`, and
   `--confirm-revision-align`: only the athlete supplies them (12.5).
+- `--expect-erasure` and `--expect-revision-align`: the code of the list the athlete
+  confirmed in the form, which the connector passes with the typed ID (12.5).
 
 The connector runs the command in the same process through the one command-line entry
 point, with standard input, output, and error held in memory, so every check and
@@ -313,17 +316,31 @@ that takes a revision refuses a stale one. For `log`, the connector keeps each
 preview it showed for an hour; a save of the same call plans the entry again and is
 refused when the new plan differs, apart from new record IDs and the entry time. A
 save with no preview shown in that process is not checked. The host's copy, which
-saves with its own code, makes the same check.
+saves with its own code, makes the same check. The hosted connector also remembers
+which record answered each preview. So the save of a call whose preview it still
+remembers never reaches another record. A `log` save of that call is compared with
+the plan shown, whichever home of the record it reaches (section 15.3, D404).
 
 ### 12.5 A change that cannot be undone
 
 `erase`, `migrate`, and `repair` with `from_revision` cannot be undone. On the
 terminal they ask the person to type the record ID or the database ID. Through the
 connector, `ath` asks the same in a form the chat app shows (MCP elicitation): "Type
-the record ID 0193… to erase this record permanently." The change runs only when the
-athlete accepts and the typed ID matches. Declining, cancelling, or a wrong ID
-changes nothing. An app that cannot show forms gets a refusal that gives the exact
-terminal command instead.
+the record ID 0193… to erase this record and every record that depends on it
+permanently: 9 records and no files. This cannot be undone." The form for `repair`
+says how many records it rebuilds. The change runs only when the athlete accepts
+and the typed ID matches. Declining, cancelling, or a wrong ID changes nothing. An
+app that cannot show forms gets a refusal that gives the exact terminal command
+instead.
+
+The typed ID holds only for the list the form named (D403). For `erase` the list is
+each record with its revision and each attached file. For `repair` it is each record
+it rebuilds from its saved version. The connector passes the list's code to the
+command, as `--expect-erasure` or `--expect-revision-align`, and the command refuses
+when its own list differs, in the step that makes the change. When the list changed
+after the athlete saw the form, nothing changes, and the app calls the tool again so
+the athlete sees a new form. A change elsewhere in the record, such as a wearable
+sync, leaves the answer in force.
 
 ### 12.6 Secrets and sign-in
 
@@ -465,6 +482,12 @@ With chosen data:
   data, so without `location` the app must give `timezone` or exact UTC times.
 - A correction's `data` must be a whole record object. A correction that would remove
   a retired field the app cannot read is refused (D393).
+- An app writes each part of a record only with the operation on that part's
+  category, such as `add` on `location` for a workout's route (D405). A change keeps
+  each part the app cannot read. Each lap's hidden summaries stay on that lap,
+  matched by its times or, when its times changed, by a label no other lap has. A
+  misspelled field name, or a value of the wrong kind, is refused as invalid data
+  before any part is put back.
 
 ### 13.2 Where the athlete chooses
 
@@ -721,6 +744,10 @@ plain message that the computer is offline. A call is never queued for later.
 - When the approved record is not linked but another record of the same person can
   answer, for example after the record file was replaced, the call gives the approval
   link for that record instead of saying the computer is offline.
+- A call of `erase`, or of `repair` with `from_revision`, carries the code of the list
+  the athlete confirmed beside the typed ID (12.5). The computer passes it to the
+  command. It refuses such a call that brings the ID without the code, and changes
+  nothing.
 
 ### 15.3 A copy on the host
 
@@ -736,6 +763,29 @@ MCP has no retry key, so the same save with the same inputs from the same app wi
 the time of the first save, says that nothing new was saved and how to save it again,
 and says when the record that save made was deleted since. Its result carries
 `repeat.first_saved_at`.
+
+Each call picks its record again: the newest approval whose record can answer, with a
+connected computer before the copy. So the host remembers, for an hour, which record
+answered each call of the `preview` tool (D404). It finds a preview by the person,
+the app, the saving tool, and the tool's inputs in any order, with photos by their
+names and bytes. It keeps digests made with a key that is new each time the host
+starts, not the inputs or the plan, and at most 100 previews for each person. The
+memory is never written to disk.
+
+- A save of a remembered call that would reach a record with another database ID
+  saves nothing, and asks the app to preview again. The preview a form makes before
+  an erase, a migration, or a repair is refused in the same way, before the form.
+- A home is the copy on the host, or one link of a computer. A computer whose
+  `ath mcp link` starts again answers on a new link, and so does another computer
+  with a copy of the same record. When a `log` save and its preview reach different
+  homes of the same record, the save is compared with the plan the athlete saw. A
+  computer is first asked for a preview of the same call. A different plan saves
+  nothing, and the refusal asks for a new preview.
+- A `log` save that stays on the copy is compared with the host's memory as well,
+  because the memory in the host's own process holds every person's previews.
+- A save that succeeds forgets its preview. A save with no preview remembered, as
+  after an hour or a restart of the host, takes the record that answers now, as in
+  section 12.4.
 
 ### 15.4 Duties of an operator, as features
 
@@ -871,8 +921,9 @@ its first use counts as unused until then (D398).
   nothing sent beyond 127.0.0.1. Each test checks what was stored, not only that the
   call returned.
 - The access levels, the typed confirmation, the link to a secret page, a retry after
-  a lost reply, a second athlete, a replaced record file, and a computer going
-  offline each have a test.
+  a lost reply, a second athlete, a replaced record file, a computer going offline,
+  and a preview whose save would reach another record or another home of the same
+  record each have a test.
 - `ath mcp install`, `status`, `access`, and `remove` run against each app in a
   temporary home folder, through the packed npm package installed globally into a
   temporary prefix, with npm 11.21.3 and npm 12.2.3, the newest of each on 27

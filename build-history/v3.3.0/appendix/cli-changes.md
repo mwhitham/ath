@@ -135,3 +135,26 @@ Tests: `tests/prediction.rs` and `src/mcp/run.rs`.
   records of the chosen kinds.
 
 Tests: `tests/mcp_install.rs` and `src/mcp/apps.rs`.
+
+## 10. Erase and repair take the list the person confirmed (D403)
+
+- `ath erase` takes `--expect-erasure <code>`: the code of the list of records and
+  files the person agreed to erase. With it, `ath erase` makes its list again and
+  refuses when the code differs. It erases nothing and prints no preview. The
+  message says how many records and files the list holds now.
+- `ath repair` takes `--expect-revision-align <code>`: the code of the list of
+  records the person agreed to rebuild from their saved versions. With it, `ath
+  repair` refuses when the code differs, before it makes a backup, and says how many
+  records the list holds now.
+- Without the options, both commands work as before, and their `--json` previews are
+  unchanged.
+- The MCP connector's form for `erase` says how many records and files go, and its
+  form for `repair` with `from_revision` says how many records it rebuilds. When the
+  list changed after the athlete saw the form, the connector changes nothing and asks
+  the app to call the tool again.
+- The connector passes each option with the ID the athlete typed in its form. No tool
+  offers either one as an input. A linked computer refuses a call of `erase`, or of
+  `repair` with `from_revision`, that brings the typed ID without the code.
+
+Tests: `tests/cli_confirmed_list.rs`, `tests/mcp_serve.rs`, `tests/mcp_link.rs`,
+`host/tests/connector.rs`, `src/mcp/run.rs`, and `src/store/fingerprint.rs`.

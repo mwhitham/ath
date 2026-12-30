@@ -1185,3 +1185,289 @@ Rejected alternatives:
   last copy of a record must remove its approvals and link, as it did before.
 - Put page sessions and code hashes in the download. Rejected because they are keys,
   not data about the person, and showing them again only adds risk.
+
+## D403. A confirmed erasure or repair holds only for the list the athlete saw
+
+The connector's form for `erase` says how many records and files go. The form for
+`repair` with `from_revision` says how many records it rebuilds. The ID the athlete
+types then holds for that list only. For `erase` the list is each record with its
+current revision, and each attached file by its attachment record. For `repair` it is
+each record it rebuilds from its saved version. The list's code is a SHA-256 of
+those entries in sorted order. The database revision is not part of it, and the code
+holds no health value.
+
+The connector reads the list from the preview it runs before the form. On MCP
+2026-07-28 the code is sealed in the request state beside the ID, so an app cannot
+change it. The second call makes its own preview and compares the two lists. On MCP
+2025-11-25 the form is open while the call waits, so after the answer the connector
+makes the preview again and compares. When the lists differ, nothing is changed. The
+refusal says that the list changed, names the count the form showed and the count
+now, and asks the app to call the tool again, which shows the athlete a new form.
+
+The connector then passes the code to the command, as `--expect-erasure <code>` or
+`--expect-revision-align <code>`, beside the typed ID. No tool offers either option
+as an input, as no tool offers the typed ID. The command makes its own list and
+refuses when the code differs. `ath erase` erases only when the database revision
+is still the one its list was made at, inside the erase transaction (D107). `ath
+repair` reads the database revision before it makes its list, rebuilds only that
+list, and repairs only at that revision. So the comparison and the change are one
+step. A refused repair makes no backup. A script can pass the same options.
+
+The code travels to a linked computer in the tool call, in its own field,
+`confirmed_list`, which older calls leave out. A computer that gets a call of
+`erase`, or of `repair` with `from_revision`, with a typed ID and no code refuses it
+and changes nothing. `ath mcp link` first ships in 3.3.0 with this rule, so every
+computer that can link knows the field.
+
+The reason: the athlete approves what the form shows. Before, the form named only
+the record ID, and the command made a new list when it ran. A result linked to the
+workout while the form was open was erased too: the athlete answered for 9 records,
+and 10 were erased. `repair --from-revision` had the same gap: the athlete confirmed
+1 record, and 2 were rebuilt. The database revision is left out because an unrelated
+write, such as a wearable sync, would then cancel every answer. The maintainer's rule
+for choices not listed applies: this keeps the athlete in control, and it stores no
+extra health data.
+
+This extends D107 (v1.0.0), where the erasure needed the record revision and the
+unchanged database revision of the command's own preview. It now also needs the
+list the athlete confirmed. It extends D378 (v3.3.0): the form asks as the terminal
+does, and the terminal says how many records go. It extends D132 (v1.0.0) for `ath
+repair --from-revision`. It changes the example wording in spec section 12.5, the
+list of inputs the connector supplies in section 12.2, and what a linked computer
+refuses in section 15.2.
+
+Rejected alternatives:
+
+- Compare the database revision of the form's preview. Rejected because any
+  unrelated write, such as a wearable sync every few minutes, would cancel the
+  athlete's answer.
+- Put the code only in what the sealed request is bound to. Rejected because a
+  changed list would then look like a changed request, and the refusal would say "the
+  confirmation does not match this request". The athlete would not learn that the
+  list changed. Sealed in the state, the code still cannot be changed, and the
+  refusal can say what changed.
+- Compare only in the connector. Rejected because another command can still write
+  between the connector's check and the command's own preview. A linked computer also
+  runs the command, not the host's check.
+- Send the code among the tool's inputs, as `expect_erasure`. Rejected because the
+  connector's own value would then sit among the inputs the app chose, and every
+  step that reads those inputs would have to tell the two apart.
+- Make the typed confirmation an object that holds the ID and the code. Rejected
+  because it changes a field the host and the computer already exchange. A field of
+  its own says plainly what is missing when a call comes without it.
+- Print the code in the `--json` preview of `ath erase` and `ath repair`. Rejected
+  because it changes the 2.1.0 output that the command-line tests keep. The connector
+  makes the same code from the records and files that the preview already lists.
+- Show a new form in the same call when the list changed. Rejected because the
+  athlete should first read in the chat why nothing was erased. The next call shows
+  the new form.
+- Count a file that is missing on disk as a change. Rejected because a file can go
+  missing on its own, and the erasure removes its record either way.
+
+## D404. A hosted save reaches the record its preview ran on
+
+The hosted connector remembers, for an hour, which record answered each preview a
+chat app showed. It finds a preview by the person, the app, the saving tool, and the
+tool's inputs, in any order, with photos by their names and bytes. The record is not
+part of it. This covers every saving tool, not only `log`. Only a call of the
+`preview` tool is remembered. The preview a form makes before an erase is not,
+because it runs on whichever record answers the form.
+
+- A save of the same call that would reach a record with another database ID saves
+  nothing. The refusal names both database IDs and asks the app to preview again. A
+  new preview replaces the one remembered, so its save goes ahead.
+- The preview a form makes before an erase, a migration, or a repair is part of the
+  save, so it is refused in the same way. The athlete is never asked to type an ID
+  for a record the app's preview did not show.
+- A save may land on another home of the same database ID. A home is the copy on the
+  host, or one link of a computer. A computer that links again, as when `ath mcp
+  link` starts again, answers on a new link. So does another computer with a copy of
+  the same record. The athlete approved that record. A `log` save that lands on
+  another home than its preview is compared with the plan the athlete saw, as spec
+  section 12.4 compares a save with its preview in one process:
+  - On the copy: the copy plans the entry, as the app may see it, and saves only when
+    that plan is the one shown.
+  - On a computer: the host first asks the computer for a preview of the same call,
+    and sends the save only when that plan is the one shown. The computer then checks
+    its own save against that preview, as `ath mcp serve` does.
+  - A different plan saves nothing. The refusal says where the preview ran and asks
+    for a new preview. Between the computer and the copy, it also says that the two
+    can differ until the next `ath host sync`.
+- A `log` save that stays on the copy is compared with the plan the host remembers
+  too. The copy runs in the host's process, and that process's own memory holds every
+  person's previews, at most 100. Other people's previews could push the athlete's
+  out of it.
+- A save that succeeds forgets its preview. A save with no preview remembered takes
+  the record that answers now, as before: the newest approval whose record can
+  answer, with a connected computer before the copy.
+- The host keeps no inputs and no plan in this memory. It keeps digests made with a
+  key that is new each time the host starts, the database ID, which home answered,
+  and the time. The memory is never written to disk, so a restart forgets it. At most
+  100 previews are kept for each person, and the oldest goes first, so one person's
+  previews never push out another's.
+
+The reason: each chat call picks its record again. With one app approved for two
+records, a preview ran on one laptop, that laptop went offline, and the save went to
+the other laptop's record, which the athlete never saw a preview of. The check that
+`ath mcp serve` makes did not catch it, because it finds a preview by the record's
+path in its own process. A save on another record, or on another home of the same
+record, looked like a save with no preview. The copy on the host can also be behind
+or ahead of the computer until the next sync, so the same inputs can plan a
+different entry there. Two computers with copies of one record can differ in the
+same way. And a computer whose `ath mcp link` started again has lost its own
+previews.
+
+This extends D389, whose rules each keep an app from reaching more than the athlete
+approved, and which names a record by its database ID. It extends spec section 12.4,
+which checks a `log` save only against a preview "shown in that process", and spec
+section 15.3. It keeps the rule in section 12.4 that a save with no preview is not
+checked.
+
+Rejected alternatives:
+
+- Keep one record for each chat session. Rejected because MCP 2026-07-28 has no
+  session, and a fixed record would stop the copy from answering when the computer
+  sleeps.
+- Refuse every save that lands on another home than its preview, even with the same
+  database ID. Rejected because the athlete approved that record, and a laptop that
+  sleeps between the preview and the save would then make the copy useless for that
+  save.
+- Let a save move to the other home without comparing the plan. Rejected because the
+  copy can be behind the computer, so the save could store an entry the athlete never
+  saw.
+- Compare only a save that moves from the computer to the copy. Rejected because a
+  chat can save on the copy before the computer syncs, so the copy can be ahead too.
+  The athlete stays in control only when both directions are checked. The extra
+  preview runs only for a `log` save that reaches a computer on another link than
+  its preview.
+- Count every computer with the same database ID as one home. Rejected because each
+  link keeps its own previews. A second computer, or a computer whose `ath mcp link`
+  started again, has no preview of the call, so nothing would check its save.
+- Name a computer by its link ID in the host's directory. Rejected because two
+  computers with copies of one record share that ID.
+- Compare every save on a computer on the host. Rejected because the link a preview
+  ran on checks its own save. The extra preview would add a second call to every
+  save and check nothing more.
+- Rely on the copy's own memory for a save that stays on the copy. Rejected because
+  that memory is shared by every person on the host and keeps at most 100 previews.
+  The host's memory keeps each person's previews apart.
+- Keep the plan's text on the host. Rejected because the host would then hold health
+  data from a record that lives on the computer. A digest made with the host's own
+  key compares just as well and names nothing.
+- Remember the preview each time a home runs one. Rejected because the preview a form
+  makes before an erase would then replace the app's preview with the record that
+  answers now, and the check would always pass.
+- Find a photo by the address the chat app gives. Rejected because an app can give a
+  new address for the same file on each call. The bytes stay the same.
+- Send the shown plan to the computer inside the tool call. Rejected because it
+  changes the message every linked computer reads. The host's own preview of the same
+  call needs no new field.
+
+## D405. An app writes only the parts its categories allow
+
+An app that is not a main app needs the right operation on the category of each part
+it writes, not only on the category of the record as a whole. This holds on a host,
+on a hosted copy, and for chosen data on the computer. Coaches, services, and full
+access are unchanged.
+
+**Adding a record.** Each part of the new record that the classification table puts
+in its own category needs `add` on that category. That covers a field such as a
+workout's `route` (`location`), `heart_rate_samples` (`workout_streams`), or
+`maximum_heart_rate_bpm` (`training_performance`); each supplied field by its key;
+each summary by its name, the summaries of each lap included; and a named time zone
+(`source_time_zone`), which is `location`, as the read filter has it (D340). A part
+the table does not classify is refused, and so is account identity, as an
+unclassified record already is. Free text is allowed. It is what the athlete asked
+the app to save, such as a meal's description or a photo's file name, and the app
+cannot read it back.
+
+**Changing a record.** When an app adds, changes, or removes a part that has its own
+category, it must read that category and hold `change` on it. This covers each field
+and part with its own category, each supplied field by its key, each summary by its
+name, free text, and a named time zone. Summaries are compared category by category:
+the ones the app was shown against the ones it sent. A part sent back as it was shown
+always passes. Numbers are compared by value, so an app's `2` is a stored `2.0`. A new
+value must also come back whole through the read filter for the same app: a named
+time zone without `location`, or a reference to a record the app cannot see, is
+refused. The record's own category is still checked before and after the change, so
+a change that moves a record into another category, such as a heart-rate recording
+taken out of its workout, needs `change` on both.
+
+**Laps.** While a stored lap holds a summary the app cannot read, that lap is known by
+its start and end times when it has both, otherwise by its label. A lap whose times or
+label appear once among the stored laps and once among the sent laps is that sent
+lap, wherever the app put it. When a lap known by its times has times that appear
+nowhere among the sent laps, it is known by its label instead, if no other stored lap
+has that label. One sent lap with that label is that lap, so a lap moved with new
+times, or with none, keeps its summaries. Two sent laps with that label cannot be told
+apart, so the change is refused. Otherwise a lap whose times or label appear nowhere
+was renamed or re-timed in place, so it stays where it was. A lap whose times or label
+are shared cannot be told apart, so it must come back as it was shown, where it was.
+A change is refused when the sent lap a stored lap would go to has the times or label
+that another stored lap is known by, or a label that only another stored lap has. It
+is refused too when one sent lap would get the hidden summaries of two. The app still
+cannot add or remove laps while any lap holds a hidden summary. Laps with nothing
+hidden stay free to edit, add, remove, and reorder.
+
+**Data that is not a record.** Before any part is put back, an app's change is checked
+for names the record type does not have, and for a value of the wrong kind where the
+merge needs an object, a list, or a record ID. Such data is refused as invalid, in the
+words the record decoder uses, such as `record: Unrecognized key: "nutrtion"`. On a
+host the answer is `400 invalid`, not `403 permission_denied`. The data cannot be
+decoded whole first, because an app cannot send a required part it cannot read, such
+as a meal's description. A misspelled name is a mistake in the data, not a part the
+app may not read, so the answer says so.
+
+The reason: D343 says an approved app writes "within its categories and operations",
+but the check looked only at the category of the record as a whole. An app with
+`change` on `profile_basics` and read-only `nutrition` could change the foods the
+athlete avoids. An app with `add` on `completed_workouts` could add a workout with a
+GPS route, which stores location data the athlete never let it write. An app without
+`location` could add a named time zone that the same filter hides from it. After an
+app swapped two laps, the second lap held the first lap's hidden maximum heart rate,
+because hidden summaries went back by place in the list.
+
+This extends D374 (v3.3.0). D374 put back the parts an app cannot read, but let any
+part the app could read take a new value, and put each lap's hidden summaries back "in
+place", by position. Its sentence "Each lap keeps its hidden summaries in place, so
+while any lap holds one, the app can change laps but not add or remove them" now
+reads: each lap keeps its hidden summaries on the lap they belong to, matched by its
+times or its label, and while any lap holds one, the app can change and reorder laps
+but not add or remove them. It applies D343's "within its categories and operations"
+to each part. It keeps D393 and D342: free text stays `personal_notes` for reading. It
+changes spec section 13.1, which gains a line for these rules.
+
+Rejected alternatives:
+
+- Check only the record's own category, as before. Rejected because an app could
+  change or add data in categories the athlete gave it read-only or not at all.
+- Require `personal_notes` for free text in an add. Rejected because `personal_notes`
+  is private and never offered to an app (D345). No app could then log a meal, whose
+  description is required, or attach a photo, whose file name is free text. The text
+  is what the athlete asked the app to save, and the app cannot read it back.
+- Allow a part the table does not classify in an add, because it is never shared.
+  Rejected because the athlete cannot see or choose what such a part holds, and a
+  record the table does not classify is already refused.
+- Let reading `location` be enough to write a named time zone. Rejected because a
+  part with its own category needs `change` on it, and the read filter treats a named
+  time zone as `location`.
+- Put lap summaries back by position, as before. Rejected because a reorder moved
+  readings to the wrong lap.
+- When a lap's times appear nowhere, keep it where it was without trying its label.
+  Rejected because an app that removed or shifted every lap's times and reordered the
+  laps would put each lap's hidden readings on another lap, though each lap's own
+  label showed where it went.
+- Use a label as the second identity even when two stored laps share it. Rejected
+  because laps named "Lap", "Lap" and re-timed in place would then be matched to each
+  other's readings, or refused.
+- Decode the app's data before the merge, as before. Rejected because a required part
+  the app cannot read, such as a meal's description, is missing from what it sends,
+  so every correction of such a record was refused.
+- Report a misspelled name as a part the app cannot read. Rejected because the app
+  then hears a permission problem for a typing mistake, and the owner, a coach, and a
+  service hear `400 invalid` for the same data.
+- Match laps only by unique times, then by unique labels, and refuse every other lap.
+  Rejected because a lap renamed in place, which D374 allows, would then be refused.
+- Compare the JSON values as they arrive. Rejected because an app's JSON writes a
+  stored `2.0` as `2`, so an unchanged number would count as a change, and a part in
+  another category could not be sent back unchanged.
