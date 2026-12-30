@@ -742,6 +742,115 @@ an invented folder. Not checked: a real nvm-windows install.
   and tests: 110 passed, 2 skipped; Vale found no errors on the 9 changed docs
   pages, and Mintlify found no build errors or broken links.
 
+## Review fixes, batch 5: backups, operators, and the gaps from batches 2 and 4
+
+- **The backup cleanup could delete files it did not make (#17): fixed (D410).** It
+  follows no link, enters only real `ath_…` folders, and deletes only files named
+  exactly as a backup names them. Tests:
+  `backup_cleanup_deletes_only_the_backups_it_made`,
+  `only_names_in_the_exact_form_are_backups`.
+- **One failed backup stopped the other backups and the cleanup (#14): fixed
+  (D410).** Each athlete goes on, each failure is named, and the command then exits
+  with status 1. Test: `one_failed_backup_does_not_stop_the_others`.
+- **A run with `--athlete` deleted the last good backup of another athlete whose
+  backups failed: fixed (D410).** The cleanup keeps the newest backup of each record
+  on the host. Test: `a_named_backup_keeps_the_newest_backup_of_every_other_record`.
+- **One folder the cleanup could not clean stopped it for every folder after it:
+  fixed (D410).** It names each folder or file it could not clean, cleans the rest,
+  and exits with status 1. Test:
+  `a_folder_the_cleanup_cannot_clean_does_not_stop_the_others`.
+- **A backup that read the record and then failed was not in the audit log: fixed
+  (D410).** It is logged as `backup-failed`. Test:
+  `a_backup_that_read_a_record_and_failed_is_in_the_audit_log`.
+- **Half-written `.zip.partial` files, and the directory copies the guide saves in
+  the backups folder, never expired: fixed (D410).** Tests:
+  `a_backup_that_cannot_be_kept_leaves_no_partial_file`,
+  `half_written_backups_and_old_directory_copies_go`.
+- **`ath-host backup` and `ath-host migrate` did not say which copies they left out
+  (open from batch 2): fixed (D410).** Each prints `skipped` with the reason, and
+  `--athlete` refuses such a copy. Test:
+  `backup_and_migrate_name_the_copies_they_leave_out`.
+- **With libSQL storage, a record at an older SQL step whose deletion was open
+  could never be deleted: fixed (D410).** The deletion now reads the photo names
+  from the server database with a plain query, so it builds no working copy.
+  Tests: `remote_mode_deletes_a_record_at_an_older_step`, and
+  `a_photo_list_that_cannot_be_read_stops_the_deletion_before_the_database`, which
+  now breaks the list on the server database.
+- **A libSQL backup kept copies of records, deleted ones too, in its data folder
+  (#18): fixed (D411).** It removes each record's working copy after its backup,
+  clears the folder when it starts and before it ends, and refuses a folder a
+  running host uses. Test:
+  `a_libsql_backup_leaves_no_copy_of_a_record_in_its_data_folder`.
+- **A backup that stopped partway left an unpacked record in `staging/verify/` or
+  `staging/exports/`: fixed (D411).** Each backup makes its package and trial
+  restore in its own folder in `staging/verify/`, and one backup at a time uses a
+  data folder. Tests:
+  `a_folder_backup_runs_beside_the_host_and_clears_old_trial_restores`,
+  `a_folder_backup_unpacks_packages_only_in_its_own_folder`.
+- **An existing Docker setup stopped on upgrade (#23): fixed (D412).** With
+  neither `--config` nor `ATH_HOST_SETTINGS`, the host reads `/config/ath-host.json`
+  if it is there, and says so in its log. This changes the rule of Part B, step 9,
+  where the settings came only from `ATH_HOST_SETTINGS` without `--config`. Tests:
+  `without_named_settings_the_container_file_is_read`,
+  `without_any_settings_there_is_nothing_to_choose`,
+  `named_settings_win_and_the_container_file_is_not_read`,
+  `settings_in_both_named_places_are_refused`,
+  `the_image_reads_the_settings_where_the_example_mounts_them`,
+  `the_install_guide_shows_the_usage_the_host_prints`. The container check in
+  `tools/container-smoke.sh` now saves the log before it searches it.
+- **A coach's reads left the breach report when the coach or the record was deleted
+  (#24): fixed (D413).** The read counts stay, and the report marks a deleted
+  reader as `(account deleted)`. Test:
+  `reads_stay_in_the_breach_report_after_the_reader_or_the_record_is_deleted`.
+- **The account download left out the kept reads of a deleted record: fixed
+  (D413).** It lists them, marked `record_deleted`. Test:
+  `the_download_keeps_the_reads_of_a_deleted_record`.
+- **The ready check could fail when two ran at once, and with libSQL storage it did
+  not check the working folder (#27): fixed.** Each check writes its own file where
+  the host keeps records. Tests:
+  `many_ready_checks_at_once_all_pass_and_leave_no_files`,
+  `with_remote_storage_the_ready_check_writes_where_the_working_copies_go`,
+  `each_check_writes_a_file_of_its_own`.
+- **The sign-in check gave an all-clear without the sign-in and token addresses
+  (#26): fixed.** Both must be whole `https` addresses, and the last line says a
+  real sign-in is the final test. Test: `check_sign_in_needs_both_sign_in_addresses`.
+- **Any sign-in brought back a deleted account (open from batch 4): fixed (D414).**
+  A chat app, a host API app, and a computer are refused until the person signs in
+  on the host's own pages. One statement checks and makes the person, also for a
+  computer's link. Tests: `only_the_host_s_own_pages_bring_back_a_deleted_account`,
+  `a_computer_does_not_bring_back_a_deleted_account`.
+- **A chat import that wrote nothing said "Done" (open from batch 4): fixed
+  (D415).** Test: `a_chat_import_that_writes_nothing_says_nothing_was_saved`.
+- **An app's add was not checked against its data window (open from batch 4):
+  fixed (D415).** Tests: `an_apps_add_stays_in_its_data_window`,
+  `an_apps_add_and_change_stay_in_its_data_window`.
+- **An app's change could move a record out of its data window, take a part it
+  reads out of view, or bring a hidden part into view: fixed (D415).** Tests:
+  `an_apps_change_keeps_the_record_in_its_data_window`,
+  `an_apps_add_and_change_stay_in_its_data_window`.
+- **A saved calculation was checked against the `training_load` window only, not
+  its inputs' windows: fixed (D415).** Tests:
+  `a_saved_calculation_stays_in_its_inputs_windows`,
+  `an_apps_saved_calculation_stays_in_its_inputs_window`.
+- **A chat `apply` save was not compared with its preview (open from batch 4):
+  fixed (D415).** Tests:
+  `a_chat_apply_saves_only_the_calculation_its_preview_showed`,
+  `an_apply_plan_without_its_time`.
+- **The host pages, the sharing guides, the host API descriptions, the JavaScript
+  client's notes, and the comments described the rules from before this batch:
+  fixed.** No test, because only text changed.
+- **Not run here:** `tools/container-smoke.sh` and the Docker Compose commands in
+  the upgrade guide, because this machine cannot reach Docker. They wait for a real
+  container run.
+- **Open:** a copy that moved away is still left out of a backup with no `skipped`
+  line, because no directory query returns such copies. The guide already says
+  moved-away records are not backed up.
+- Checks on macOS: `cargo fmt --check` and
+  `cargo clippy --workspace --all-targets -- -D warnings` clean;
+  `cargo test --workspace`: 1,514 passed, 0 failed, 18 ignored; the npm typecheck
+  and tests: 110 passed, 2 skipped; Vale found no errors on the 13 changed docs
+  pages, and Mintlify found no build errors or broken links.
+
 ## Part B, step 6 review
 
 A review of step 6 by area (page security, app settings files, Windows and Linux,

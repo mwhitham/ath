@@ -294,7 +294,10 @@ Every tool returns the command's real result:
 A command that saves something reports what it saved: the record IDs, revisions, and
 the saved records. The command line prints these as text today. Each command also
 hands the same result to the connector through a new result slot in the command
-context, so the terminal output stays as it is (D377).
+context, so the terminal output stays as it is (D377). `ath import --yes` writes
+nothing when a package holds a field or a record this version cannot read. It then
+reports its preview, which says `write_confirmed: false`, so the summary line says
+"Nothing was saved" (D415).
 
 A refusal returns `isError: true` with the command's own message, such as `ath:
 --revision is required`. An unknown tool name or a malformed call is a protocol
@@ -315,15 +318,15 @@ A tool that saves something runs in two steps, as the command line does:
    prompt for an ordinary change.
 
 Each saving tool checks that what it saves matches the record as previewed. A tool
-that takes a revision refuses a stale one. For `log` and `grade`, the connector keeps
-each preview it showed for an hour; a save of the same call, with its inputs in any
-order, plans again and is refused when the new plan differs, apart from new record
-IDs and the time the plan takes from the clock (D409). A save with no preview shown
-in that process is not checked. The host's copy, which saves with its own code,
+that takes a revision refuses a stale one. For `log`, `grade`, and `apply`, the
+connector keeps each preview it showed for an hour; a save of the same call, with its
+inputs in any order, plans again and is refused when the new plan differs, apart from
+new record IDs and the time the plan takes from the clock (D409, D415). A save with
+no preview shown in that process is not checked. The host's copy, which saves with its own code,
 makes the same check. The hosted connector also remembers which record answered
 each preview. So the save of a call whose preview it still remembers never reaches
-another record. A `log` or `grade` save of that call is compared with the plan
-shown, whichever home of the record it reaches (section 15.3, D404).
+another record. A `log`, `grade`, or `apply` save of that call is compared with the
+plan shown, whichever home of the record it reaches (section 15.3, D404).
 
 ### 12.5 A change that cannot be undone
 
@@ -498,6 +501,17 @@ With chosen data:
   cannot be matched to exactly one lap is refused with the reason. A misspelled field
   name, or a value of the wrong kind, is refused as invalid data before any part is
   put back.
+- On a host, an app writes only on days its data window holds, so it can read the
+  record back (D415). An add needs the record's day inside the window of `add` on
+  the record's category and on each part's category. A derived record, such as a
+  saved calculation, also needs its day inside the window of each input's category,
+  because the read filter checks those categories on that day (D341). A change that
+  moves a record needs the new day inside the window of `change` on the record's
+  category and on each part it changes. Each stored part must read the same on the
+  new day as on the old one: a part the app reads stays readable, and a part hidden
+  from it stays hidden. A change that adds an input to a derived record needs that
+  input's category on the record's day. A refused write changes nothing and gets
+  `403 permission_denied` with the reason.
 
 ### 13.2 Where the athlete chooses
 
@@ -656,9 +670,11 @@ rules and the provider-neutral sign-in of D260:
 
 WorkOS AuthKit is the documented sign-in. Another OpenID provider works when it
 supports the same parts. `ath-host check-sign-in` reads the provider's published
-settings and says in plain English what Claude or ChatGPT would refuse: PKCE with
-S256, the issuer in sign-in replies, client ID metadata documents, dynamic
-registration, and the `/mcp` resource.
+settings and says in plain English what Claude or ChatGPT would refuse: the
+sign-in and token addresses, which must be whole `https` addresses, PKCE with S256,
+the issuer in sign-in replies, client ID metadata documents, dynamic registration,
+and the `/mcp` resource. With no problem, it says that the settings look right and
+that a real sign-in from a chat app is the final test.
 
 ### 15.2 The record on the athlete's computer
 
@@ -810,9 +826,9 @@ memory is never written to disk.
   an erase, a migration, or a repair is refused in the same way, before the form.
 - A home is the copy on the host, or one link of a computer. A computer whose
   `ath mcp link` starts again answers on a new link, and so does another computer
-  with a copy of the same record. When a `log` or `grade` save and its preview reach
-  different homes of the same record, the save is compared with the plan the athlete
-  saw. A computer is first asked for a preview of the same call. A different plan
+  with a copy of the same record. When a `log`, `grade`, or `apply` save and its
+  preview reach different homes of the same record, the save is compared with the
+  plan the athlete saw. A computer is first asked for a preview of the same call. A different plan
   saves nothing, and the refusal asks for a new preview.
 - A `log` or `grade` save that stays on the copy is compared with the host's memory
   as well, because the memory in the host's own process holds every person's
@@ -839,9 +855,12 @@ features (D382):
   consents, and its backups when they expire under the retention setting. Its
   computer link stays, marked unlinked, so a computer that was asleep is refused with
   4001 when it wakes, until the athlete chooses "Allow again" (D408). Deleting the
-  account removes every link, and a computer cannot make the person again: its
-  hello is refused with 4002 until the person signs in to the host again and then
-  runs `ath mcp link` on it. Each copy on the host is deleted by its athlete ID.
+  account removes every link. A chat app, an app of the host API, or a computer
+  that still holds a sign-in cannot make the person again. Chat apps and host API
+  apps get `403 permission_denied`, and a computer's hello is refused with 4002,
+  until the person signs in on the host's own pages, such as the account page
+  (D414). Then the person runs `ath mcp link` on each computer. Each copy on the
+  host is deleted by its athlete ID.
   While another copy of the same record stays, the approvals, consents, and
   computer link stay for it
   (D402). On a libSQL server it deletes every one of the record's files in the
@@ -850,17 +869,26 @@ features (D382):
   marks each step. A deletion that stops partway is finished after the host starts,
   while it serves, or when the athlete finishes it on the account page. Until then
   nobody can read or change that copy, `ath-host backup` and `ath-host migrate`
-  leave it out, and the page names what was deleted and what is left (D401). A
-  deletion record with no health data is kept for each copy and for the account,
-  and `ath-host restore` cannot bring back a deleted record, or one whose deletion
-  has not finished. The audit log stays, because it holds no values (D391).
+  leave it out and print `skipped` for it, and the page names what was deleted and
+  what is left (D401, D410). A deletion record with no health data is kept for each
+  copy and for the account, and `ath-host restore` cannot bring back a deleted
+  record, or one whose deletion has not finished. The audit log and the access log's
+  read counts stay, because they hold no values (D391, D413). A coach who deletes
+  their account loses their name and account row, and their reads stay under their
+  principal ID.
 - **Export:** the athlete downloads everything the host holds about them, from
   `/account/export`: a zip with the package of each copy of their records on the
-  host, in any state, and `directory.json`, the host's rows about them. A copy the
-  host cannot read or pack is named in `directory.json` with a plain reason, and
-  `INCOMPLETE.txt` says the download is not complete (D402).
+  host, in any state, and `directory.json`, the host's rows about them, with the
+  kept read counts of the records they deleted (D413). A copy the host cannot read
+  or pack is named in `directory.json` with a plain reason, and `INCOMPLETE.txt`
+  says the download is not complete (D402).
 - **Backups:** of one athlete at a time (`ath-host backup --athlete`), kept for
-  `backup_retention_days`, 30 by default.
+  `backup_retention_days`, 30 by default. The newest backup of each record on the
+  host stays past that, so a record whose backup fails keeps its last good backup
+  until a backup works or the record is deleted. One failed backup, or one folder
+  the cleanup cannot clean, does not stop the others (D410). A backup leaves no
+  copy of a record in its data folder, and one backup at a time uses a data folder
+  (D411).
 - **Encryption at rest:** an encrypted disk for SQLite files and the host's working
   copies, and the storage service's own encryption for libSQL: Turso's disk
   encryption, or `sqld`'s server key (D390). A key for each database is not built.
@@ -876,11 +904,16 @@ features (D382):
   429 with `Retry-After`. Behind a proxy, `address_from_forwarded_for` takes the
   address from `X-Forwarded-For`.
 - **Breach report:** `ath-host report-access --from <time> --to <time>` lists which
-  athletes and which categories were read in a window, for a breach notice.
+  athletes and which categories were read in a window, for a breach notice. It
+  lists reads of deleted records too, with the owner `deleted`, and names a coach
+  whose account was deleted as `person:<id> (account deleted)` (D413).
 - **Disclosure:** the operator's name, contact, and every service that handles the
   data, shown on the consent page.
 - **Running:** a clean stop on SIGTERM as well as Ctrl-C; `/v1/health` and
-  `/v1/ready`; settings from environment variables as well as the file; and a
+  `/v1/ready`, which checks the directory, a write in the folder that holds the
+  records or, with libSQL, the working copies, and the signing keys, but not each
+  record's database or the bucket; settings from environment variables as well as
+  the file, and from `/config/ath-host.json` when neither names them (D412); and a
   sign-up setting (open, or invitation only). On an invitation-only host the
   connector serves only a person the host knows: one who owns a record there, used an
   invitation, or already has a linked computer that is not unlinked, or an approved

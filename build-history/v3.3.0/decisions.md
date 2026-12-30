@@ -1882,3 +1882,521 @@ Rejected alternatives:
 - Refuse every lap whose times changed unless a unique label matches. Rejected
   because an app could then not move the boundary between two laps with the same
   label, a normal correction.
+
+## D410. A failed backup does not stop the others, the newest backup of each record stays, and a failed backup is in the audit log
+
+`ath-host backup` goes on after one athlete's backup fails, and the cleanup keeps
+the newest backup of each record on the host, so a record whose backup fails keeps
+its last good backup until a backup works:
+
+- The command backs up each athlete in turn. When one backup ends, the command
+  writes it to the audit log and prints its line straight away. A failed backup
+  prints `failed`, the athlete ID, and the message on standard error, and the next
+  athlete goes on. After the last athlete, the cleanup always runs. The command then
+  exits with status 1 if any backup failed, and says how many.
+- The cleanup keeps the newest backup of each record on the host, even when it is
+  older than `backup_retention_days`. A record on the host is one that is active or
+  frozen and whose deletion is not open. For each backup it keeps past the setting,
+  it prints `kept` and the file. Older backups of that record still go. When a later
+  backup of the record works, that backup is the newest, and the kept file expires
+  under the setting as before. So in practice the rule keeps a file past the setting
+  only for a record whose backup failed, or that the run did not back up.
+- The rule holds in every run, also in one that names an athlete with `--athlete`.
+  Such a run still cleans the whole backups folder, and keeps every other record's
+  newest backup. A deleted record is not on the host, so its backups go on time in
+  every run. A copy whose deletion is not finished, a copy that is still arriving,
+  and a record that moved away are not counted either, so their backups go on time
+  too.
+- A folder the cleanup cannot read, or a file or folder it cannot delete, does not
+  stop it. It goes on with every other folder, and prints each `removed` and `kept`
+  line. It then prints `not cleaned`, the path, and the reason on standard error for
+  each one, and the command exits with status 1.
+- A failed backup goes in the audit log as the operator command `backup-failed`.
+  When the backup read the whole record before it failed, because the trial restore
+  or the write of the file failed, the entry names every data category, as a backup
+  that worked does. When it failed before it read the record, the entry names no
+  category. `ath-host report-access` lists the athlete with `operator:backup-failed`
+  either way.
+- The command prints `skipped`, the athlete ID, and the reason for each copy it
+  leaves out: a copy whose deletion is not finished, and a copy that is still
+  arriving from another host. `ath-host migrate` prints the same line for a copy
+  whose deletion is not finished. Named with `--athlete`, such a copy is refused by
+  both commands with the reason, as D401 says they leave it out.
+- With libSQL storage, the deletion reads the names of a record's photos from its
+  server database with a plain query, and builds no working copy. A working copy
+  refuses a database at an older SQL step, so before, the deletion of such a record
+  could never finish, and `ath-host migrate --athlete` was the only way out. Now
+  that command refuses the copy, and the deletion finishes without it.
+
+The cleanup also touches only what a backup makes. It enters only real folders named
+`ath_…`, follows no link, and deletes only regular files named exactly
+`<time>-<12 lowercase hex>.zip`. It removes a folder only when it emptied it. A
+half-written `….zip.partial` file goes when nothing has changed it for an hour,
+whatever its time. A backup that fails to write, protect, or rename its file removes
+the partial file at once. At the top of the backups folder, a copy of the directory
+named `host-<time>.sqlite`, as the guide saves it, goes after the same number of
+days.
+
+The reasons. The loop stopped at the first failure. The backups made before it were
+neither printed nor in the audit log, the athletes after it were not backed up, and
+the cleanup never ran, so every other athlete's old backups stayed past the setting.
+One broken record stopped the backups of a whole host. Once the other athletes go on
+and the cleanup runs, a record that fails every night would lose its last good backup
+after `backup_retention_days`, while it still exists and the athlete still uses it. A
+backup is there for a record that breaks, so the last good one must stay while the
+record is broken. A run with `--athlete` backs up one athlete and cleans the whole
+folder, so the rule must hold for the athletes it did not back up too. Keeping the
+newest backup of each record on the host does that, and in a full run it keeps a file
+only for an athlete whose backup failed. The cleanup also stopped at the first folder
+it could not read or file it could not delete. It then printed no `removed` line, not
+even for the files it had deleted, and the folders after it were never cleaned.
+Which folders came after it depended on the order the file system gave. A failed
+backup that exported the record had read all of it, and the breach report must name
+every read of a record (D391), so it goes in the audit log too.
+
+The cleanup deleted any old file whose name began with a time, in every folder of
+the backups folder. It deleted an unrelated `photos/20200101T000000Z-holiday.zip`,
+entered linked folders, and removed empty folders it did not make. A partial file
+holds a whole record, and the cleanup never deleted one, so it outlived the setting
+and the athlete's deletion. The guide saves the directory copies in the backups
+folder and says each run deletes the backups there that are older than the setting,
+but the cleanup looked only inside subfolders, so they never went. They hold the
+names, grants, and access logs of deleted accounts.
+
+This changes spec section 15.4, where backups are kept for `backup_retention_days`:
+the newest backup of each record on the host stays, so the last good backup of a
+record whose backup fails stays until a backup works or the record is deleted. It extends D264, whose backups are checked by a trial restore, and
+D382, whose backups expire under the setting. It extends D401: the commands now say
+which copies they left out, and `ath-host migrate --athlete` refuses a copy whose
+deletion is not finished, as `ath-host restore` does.
+
+Rejected alternatives:
+
+- Stop at the first failure, as before. Rejected because one broken record then stops
+  every athlete's backup and the cleanup.
+- Go on after a failure, but print and log the backups only at the end. Rejected
+  because a crash later in the run would then lose the audit entries of files that
+  were written.
+- Expire every backup under the setting, also for an athlete whose backup failed.
+  Rejected because a record that keeps failing would lose its last good backup while
+  it still exists, which is when the backup is needed.
+- Keep every backup of a failed athlete. Rejected because the setting would then mean
+  nothing for that athlete, and the files are whole health records.
+- Keep the newest backup only of each athlete whose backup failed in this run.
+  Rejected because a run with `--athlete` backs up one athlete, so it deleted the last
+  good backup of every other athlete whose backups still failed.
+- With `--athlete`, clean only that athlete's folder and the directory copies.
+  Rejected because a host whose operator runs only named backups would then never
+  expire a deleted record's backups, and the athlete asked for them to go.
+- Keep the newest backup in every `ath_…` folder, whether the record is on the host
+  or not. Rejected because a deleted record's last backup would then never expire.
+- Skip the cleanup when any backup failed. Rejected because every other athlete's
+  expired backups, and deleted records' backups, would then stay.
+- Stop the cleanup at the first folder it cannot clean, as before. Rejected because
+  every folder after it then keeps its expired backups, and the files it already
+  deleted are never printed.
+- Skip a folder it cannot clean without failing. Rejected because a deleted record's
+  backups could then stay past the setting with no sign to the operator.
+- Leave a failed backup out of the audit log. Rejected because a backup that read the
+  whole record before it failed is a read that the breach report must show.
+- Log a failed backup that never read the record with every category. Rejected
+  because the report would then claim a read that did not happen. The entry with no
+  category still names the attempt.
+- Delete a partial file only when it is older than the setting. Rejected because it
+  is never a good backup and holds a whole record. The hour keeps a file that another
+  backup is writing now.
+- Tell operators to keep the directory copies in another folder. Rejected because the
+  guide already put them in the backups folder and promised that each run deletes
+  the old ones.
+- Let `ath-host migrate --athlete` migrate a copy whose deletion is open, so that
+  its deletion can finish. Rejected because the migration saves a restore copy and
+  a package first, so it would fetch every photo and write a whole deleted record to
+  disk.
+
+## D411. A backup removes the copies of records it makes, and one backup at a time uses a data folder
+
+`ath-host backup` leaves no copy of a record in its data folder when it ends:
+
+- With libSQL storage, the backup takes the lock a serving host holds,
+  `.ath-host.lock`, before it opens anything. When a host holds it, the backup
+  refuses, and the message points to the guide's section on giving the backup a data
+  folder of its own.
+- With libSQL storage, the backup removes each record's working copy and attachment
+  files after that record's backup, whether it worked or not. It removes every
+  working copy and temporary file in the data folder when it starts, for what a
+  backup that stopped partway left, and again before it ends, also after a failure.
+  A command that ends with an error stops at once and runs no clean-up of its own,
+  so the backup clears the folder before each such end.
+- In both modes, the backup makes each record's package and its trial restore in a
+  folder of their own in `staging/verify/`, and removes that folder after the
+  record's backup, whether it worked or not. It never uses `staging/exports/`, where
+  the host makes the exports that people download. Only a backup uses
+  `staging/verify/`.
+- With folder storage, the records in `athletes/` are the live data, so the backup
+  never clears them and still runs while the host serves. It removes everything in
+  `staging/verify/` when it starts and before it ends, and no other folder of the
+  serving host.
+- One backup at a time uses a data folder, in both modes. A backup holds
+  `.ath-host-backup.lock` while it runs, and a second one refuses with "another
+  ath-host backup is using this data folder". So a starting backup can remove what
+  an earlier one left without removing the trial restore of one that runs now.
+- A trial restore removes its folder whatever the result. Before, some errors
+  returned without removing it.
+
+The reason: with libSQL storage, the guide gives the backup its own data folder, and
+the backup builds a full working copy of each record there. Only a serving host
+cleared working copies, so the copies stayed after the backup ended. Deleting the
+athlete's record on the host deletes only the serving host's own copies, so it never
+reached them, and a deleted record stayed on disk in the backup's folder. With folder
+storage, a crashed backup left a whole restored record in the serving host's
+`staging/verify/` until the host restarted, and a deletion did not reach that either.
+A backup that stopped during its export left the whole unpacked package in the
+serving host's `staging/exports/`, which only a host start clears, so the backup now
+makes its package in `staging/verify/` too.
+A backup must not clear a folder that a running host uses, so it takes the host's
+lock first in libSQL mode.
+
+This extends D268, whose idle working copies are deleted after a set time and when
+the host starts: a backup's own working copies are deleted when the backup ends and
+when the next one starts. It extends D264, whose backups are checked by a trial
+restore. It changes `docs/developers/host/back-up-and-restore.mdx`, where the advice
+to give a libSQL backup its own data folder was a recommendation and nothing
+checked it.
+
+Rejected alternatives:
+
+- Leave the working copies for a serving host to clear. Rejected because a backup's
+  data folder has no serving host, so nothing ever cleared them.
+- Remove the copies with a guard that runs when the command ends. Rejected because a
+  command that ends with an error exits at once and runs no guard, which is when a
+  copy is most likely left.
+- Run a libSQL backup in the serving host's data folder and skip the clean-up.
+  Rejected because the host's working copies and the backup's would then share one
+  folder, and the backup's would stay.
+- Clear the trial restores older than a day, with no lock. Rejected because a
+  crashed backup's copy could then stay for a day and more after the next run, and
+  the age is a guess. The lock lets the next backup remove all of them at once.
+- Allow two backups on one data folder at a time. Rejected because each would then
+  remove the other's trial restore, and both would clean up the same backups folder.
+- Clear `athletes/` or other staging folders in folder mode. Rejected because they
+  hold the live records and the serving host's requests.
+- Make the backup's package in `staging/exports/` and clear exports older than a
+  set age. Rejected because that folder holds the downloads of the serving host's
+  requests, and the age is a guess, as above.
+
+## D412. With no settings named, `ath-host` reads `/config/ath-host.json` if it is there
+
+When a command gets neither `--config` nor `ATH_HOST_SETTINGS`, `ath-host` reads its
+settings from `/config/ath-host.json` if that file is there:
+
+- It writes `ath-host: reading settings from /config/ath-host.json` to standard error
+  first, so the log shows which file it read.
+- The file is read only when neither named place gives settings. With `--config`, or
+  with `ATH_HOST_SETTINGS` set and not empty, the file is not read, even when it is
+  there and not valid.
+- Settings in both named places are still refused, as before.
+- With no settings anywhere and no file, the command prints its usage and exits with
+  status 2, as before. The usage now names the file. A file that is there but cannot
+  be read, or is not valid, stops the command with an error that names the file.
+- The rule holds on every machine, not only in the container. The image still starts
+  with `serve`, and the guides still name the file with `--config` in their own
+  commands.
+
+The reason: images before 3.3.0 started with `serve --config /config/ath-host.json`.
+The 3.3.0 image starts with `serve`, so that `ATH_HOST_SETTINGS` works on platforms
+that cannot mount a file. A container set up for the old image mounts its settings in
+`/config` and names no command. On the new image it printed the usage and stopped
+with status 2, so an upgrade stopped the host. With the fallback, the old `docker run`
+command works unchanged on the new image, and the environment-only setup works as
+before. The project published no image before 3.3.0 (D385), so only images that
+people built themselves are affected, but the upgrade must not stop them.
+
+This changes the rule of Part B, step 9 in `build-history/v3.3.0/progress.md`, and
+of `docs/developers/host/run-with-docker.mdx`: without `--config`, the settings came
+only from `ATH_HOST_SETTINGS`. It extends spec section 15.4, "settings from
+environment variables as well as the file", and D385, which ships the image.
+
+Rejected alternatives:
+
+- Only change the upgrade guide and the usage text, and say what to add to the old
+  command. Rejected because a host that restarts on the new image stops until someone
+  reads the guide, and its records cannot be reached meanwhile.
+- Start the image with `serve --config /config/ath-host.json` again. Rejected because
+  a platform that sets `ATH_HOST_SETTINGS` and mounts no file, such as Railway, would
+  then be refused for settings in both places, or fail to read the file.
+- Read the fallback file in the container only, through an environment variable the
+  image sets. Rejected because it adds a second variable to explain, and the same
+  file name in the same place serves an operator who runs the program by hand too.
+- Read the fallback file even when `ATH_HOST_SETTINGS` is set, and refuse settings in
+  both. Rejected because a container that once mounted a file and now uses the
+  variable would stop, which is the fault this fixes.
+- Read the fallback without saying so. Rejected because an operator who forgot which
+  settings the host uses could not tell from the log.
+
+## D413. The read counts stay after a deletion, under an ID that holds no name
+
+The host keeps its access log rows, the daily counts of reads by coaches, apps, and
+services, when a record or an account is deleted:
+
+- When a coach, or anyone else who read other people's records, deletes their
+  account, their access log rows stay with the records they read. Each row keeps
+  the reader's principal ID, the app's client ID, the data category, the day, and
+  the count. The host still deletes their principal row, with their name, and
+  every other row the account deletion removed before.
+- When an athlete deletes one copy of a record, or the whole account, the record's
+  access log rows stay too. The rows of a deleted record are found by its athlete
+  ID, which the deletion record keeps.
+- `ath-host report-access` lists these reads as before. The owner of a deleted
+  record shows as `deleted`. A coach whose account was deleted, and who has not
+  signed in on the host's pages since, shows as `person:<principal ID> (account
+  deleted)`. The host holds an account deletion record and no principal row for
+  them.
+- The athlete still sees a deleted coach's reads in the record's access log while
+  the record stays. The account download lists the reads of each copy the athlete
+  owns, and the reads of each record they deleted, marked `record_deleted`. A
+  deletion record names the deleted record's athlete ID, so the host finds them.
+- A principal ID is made from the sign-in provider's issuer and subject, never from
+  a name or an email address (D260). It holds no name. A person who signs in again
+  later gets the same ID, so their old rows are theirs again. The operator guide
+  says so.
+
+The reason: an account deletion removed the reader's access log rows, and a record
+deletion removed the record's rows. Then the breach report for the same days no
+longer showed that a coach had read an athlete's data. A breach found after the
+deletion could not be reported in full. The athlete also lost, in their own access
+log, the entries that said the coach had read their data. D391 keeps the audit log for
+this reason, "who read which kinds of data in a window, for a breach notice, even
+about a record that is gone", and the same reason holds for the access log. Its rows
+hold no health values: IDs, a category name, a day, and a count. The account
+deletion also deleted rows by the coach's `coach_id`, but reads are counted under
+the principal ID, so that statement never matched a row and is removed.
+
+This extends D391 from the audit log to the access log. It changes spec section
+15.4, whose deletion bullet says that a deletion removes the record's directory rows
+and keeps the audit log. It changes the comments of `delete_record_rows_in` and
+`delete_account_rows_in`. It extends D402: the account download holds everything
+the host keeps about the person, so it now also lists the kept reads of the records
+they deleted.
+
+Rejected alternatives:
+
+- Delete a reader's rows with their account, as before. Rejected because the
+  operator's breach report would then leave out reads that happened, and D391
+  rejects this for the audit log.
+- Keep a coach's rows, but delete the rows of a record the athlete deletes. Rejected
+  because a breach notice can concern a record that is gone, as D391 says, and the
+  rows hold no values.
+- Replace the reader's principal ID with a new random ID when they delete their
+  account. Rejected because the operator could then not tell that two rows were
+  read by one person, and a person who signs in again would not find their own
+  rows. The principal ID already holds no name.
+- Keep the reader's name with their rows. Rejected because the account deletion
+  removes everything that names the person, and the report needs only to tell
+  readers apart.
+- Leave a deleted reader as `person:<id>`, with nothing to say the account is gone.
+  Rejected because the operator would then look for an account that is not there.
+- Leave the reads of a deleted record out of the account download. Rejected
+  because the host still keeps them, and D402 promises the person everything the
+  host holds about them.
+- Expire the rows after `backup_retention_days`. Rejected because the audit log has
+  no such limit (D391), and a breach can be found later than the retention setting.
+
+## D414. A deleted account comes back only through the host's own pages
+
+After a person deletes their whole account, only a sign-in on the host's own pages,
+such as the account page, makes their principal row again:
+
+- A chat app's call to `/mcp`, a call of the host API, and a computer's link look the
+  person up without making them. While the host holds an account deletion record
+  for the person and no principal row, each is refused, and the host writes nothing
+  to the directory for them.
+- `/mcp` and the host API answer `403 permission_denied` with a message that says
+  the account was deleted and names the account page. A host that runs no connector
+  has no pages, so its message says to ask the operator. A computer is refused with
+  code 4002, as D408 says.
+- The repeat-request check of the host API (D261) also looks the person up without
+  making them. It lets the request go on, and the route refuses it.
+- The sign-in of the host's pages, which the account page and the approval page
+  share, makes the person again. That is the person acting in a browser on the
+  host. After it, chat apps, apps of the host API, and `ath mcp link` work again.
+  Each chat app needs a new approval, and each computer a new `ath mcp link`.
+- One SQL statement checks for the deletion record and makes the row. So an account
+  deletion that finishes during a call is never undone by that call.
+
+The reason: D408 refused a computer that wakes after an account deletion, because it
+would make the person and its link again with no action of theirs. A chat app or an
+app of the host API that still holds a token did the same: its next call made the
+principal row again. The person then showed on the host again although they had
+left it. The maintainer chose that a deleted person comes back only when they sign
+in on the account page. An app's stored token is not the person's choice. A sign-in
+on the host's pages is.
+
+This changes D408's bullet "The principal row comes back when the person signs in to
+the host again: on the account page, or through a chat app or an app of the host
+API". It keeps D408's rule that a computer never makes the row, and its rejected
+alternative "Refuse every sign-in of a deleted account, also on the account page".
+It changes spec section 15.4, whose deletion bullet says a computer's hello is
+refused "until the person signs in to the host again". It extends D260, which makes
+a principal on first sight.
+
+Rejected alternatives:
+
+- Let any sign-in bring the person back, as before. Rejected because an app that
+  still holds a token would make the person again with no action of theirs, which
+  D408 rejects for a computer.
+- Refuse every sign-in of a deleted account until the operator allows it. Rejected
+  because the person must be able to come back by their own choice (D408).
+- Answer the chat app with `401` and a sign-in challenge. Rejected because the chat
+  app would sign in at the provider again and get the same refusal, in a loop. A
+  `403` with a message tells the person what to do.
+- On a host that runs no connector, let the host API make the person again, because
+  it has no pages. Rejected because an app that still holds a token would again bring
+  the person back by itself. An operator who turns the pages off can turn them on
+  again.
+- Check for the deletion record first, and make the row in a second statement.
+  Rejected because an account deletion that finishes between the two would be undone.
+
+## D415. A chat import that writes nothing says so, an app writes only inside its data window, and an `apply` save matches its preview
+
+This extends D406 (the summary line of a chat save), D405 and D409 (what an app may
+write), and D404 and D409 (a save and its preview). Coaches, services, and full
+access are unchanged. On the computer, and for a chat app through a hosted
+connector, chosen data has no data window, so the window rule below changes nothing
+there today.
+
+**A chat import that writes nothing (extends D406).**
+
+- `ath import <package> --yes` writes nothing when the package holds a field or a
+  record this version cannot read. It still prints its preview and the sentence
+  "nothing written; every unknown field and unrepresentable record must be
+  resolved", and exits 0, as 2.1.0 did. It now also reports its preview to the MCP
+  connector. The preview says `write_confirmed: false`, so the chat's summary says
+  "Nothing was saved", and the result names each unknown field and each record it
+  could not read. The terminal output does not change.
+
+**An app writes only inside its data window (extends D405 and D409).**
+
+- **Adding a record.** The data window of the permission that lets the app `add` in
+  the record's category must hold the record's day. So must the window of each
+  part's category: a route needs a `location` window that holds the day too. The
+  record's day is the one the read filter uses. A record that names no day of its
+  own, such as an attachment, is about the day it is added. A record with no day at
+  all, such as a source, is inside every window, as the read filter has it.
+- **A derived record.** The read filter shows a derived record, such as a saved
+  calculation, only when the app reads each input's category on the derived
+  record's own day (D341). So an add of a derived record also needs its day inside
+  the window of each input's category. A saved calculation is added under `add` on
+  `training_load`, so that window must hold its day as well, though the read filter
+  does not use it.
+- **Changing a record.** A change that moves the record to another day needs that
+  day inside the window of `change` on the record's category. Each part the change
+  adds, changes, or removes needs the new day inside the window of `change` on that
+  part's category as well. Each stored part must also read the same on the new day
+  as on the old one, even when the app sends it back as it was shown. A part the
+  app reads must stay readable, or the app could not read it back. A part hidden
+  from the app must stay hidden, or the move would show it. A part the app reads on
+  neither day, such as one in a category the app holds no permission on, does not
+  stop the move. A derived record needs each input's category on its day after any
+  change, so a change that adds an input, or moves the record, is refused when the
+  app could not read the record back. A change on the same day is otherwise
+  unchanged: the app could already see the record.
+- A refused write changes nothing. The answer names the category, the days its
+  window holds, and the day of the write, such as "this app may add
+  completed_workouts only for days from 2026-11-21 on, so it cannot add this
+  workout_session on 2026-11-20". On a host the answer is `403 permission_denied`.
+  The data is the app's own, so the answer tells the app nothing about the record.
+  A move that would show a hidden part names no part. It says only "this app cannot
+  see all of this workout_session, so it cannot move it to 2026-11-16", as a change
+  to a field with a hidden part already says that the app cannot see all of it
+  (D374).
+
+**An `apply` save matches its preview (extends D404 and D409).**
+
+- `apply` is compared with its preview, as `log` and `grade` are. `ath apply --save
+  --yes` runs the calculation again from the record as it is at the save, and its
+  preview shows the result it would save. A chat save of `apply` therefore runs the
+  preview again first, and saves only when that plan is the one shown. The plan
+  leaves out the time the result is made. The result names each record it read
+  with its revision, so a workout corrected after the preview gives another plan.
+  This holds on the computer and on a linked computer, with the host's memory for
+  each person as D404 describes. `apply` never runs on the copy on a host.
+
+The reason: a chat import that wrote nothing said "Done", because the command
+reported nothing and printed only text. The athlete would believe the package was
+imported. An app could add a workout dated before its data window, and could move a
+workout it could see to a day outside the window. It then wrote data on days the
+athlete did not share with it, and could not read that data back. A move could also
+take a route the app read out of the `location` window, or bring a route the app
+could not read into it. With the second, an app could move each older workout into
+the window, read its route, and move it back. An app could add a saved calculation
+on a day outside its input's window, because only `training_load` was checked,
+which the read filter does not use. D405 already
+refuses a changed value the app could not read back, and D409 refuses a change or a
+deletion of a record outside the window, but neither checked the day an add or a
+change writes. A chat save of `apply` ran the calculation again, so a workout
+corrected between the preview and the save gave a saved result the athlete never
+saw, as a `grade` save did before D409.
+
+This extends D406, whose rule "A command that writes reports what it wrote, so its
+own preview never decides the line" now also covers a command that writes nothing:
+`ath import` reports its preview when it cannot import the package. It extends D405,
+which checked each part's category on an add but not the window of that category,
+and D409, which limited a change or a deletion to a record inside the window but
+let the change move the record out of it. It extends D341: the inputs' categories
+that decide whether a derived record is shown now also limit the days an app writes
+one. It extends D404 and D409, whose memory of
+previews now covers `apply` too. D406's sentence "`ath apply --save --yes --json`
+already writes and prints JSON, so it needs no change" still holds for the summary
+line. It keeps D374: a change still keeps the parts the app cannot read. It changes
+spec sections 12.3, 12.4, 13.1, and 15.3.
+
+Rejected alternatives:
+
+- Read the sentence "nothing written" in the connector to tell an import that wrote
+  nothing. Rejected because D406 already rejects reading sentences written for
+  people. The `write_confirmed` field is what scripts and the connector check.
+- Make `ath import --yes` fail with status 1 when it cannot import a package.
+  Rejected because 2.1.0 exits 0 here, the rebuild keeps 2.1.0's exit statuses
+  (2.1.1 spec section 13.1), and scripts rely on that.
+- Let an app add a record on any day, because the data is its own. Rejected because
+  the athlete set the window to limit the days the app works with. A record outside
+  it is data the app could not read back, which D405 refuses for a change.
+- Check only the record's own category on an add. Rejected because a part in another
+  category, such as a route, would then be written on a day outside that
+  category's window.
+- Check the window only on an add. Rejected because a change could then move a
+  record out of the window, with the same result.
+- Let a part sent back as it was shown move with the record. Rejected because a
+  route the app read could then leave the `location` window, so the app could not
+  read it back. A route hidden from the app could also enter the window, so the app
+  would read a route the athlete did not share with it.
+- Refuse a move whenever the app holds no `change` permission that covers each
+  stored part on the new day. Rejected because a part the app holds no permission
+  on at all would then stop every move, though the read filter hides that part on
+  both days and the app does not write it.
+- Refuse an app's add unless the read filter would show the new record to the same
+  app. Rejected because an app may hold `add` without `read` on a category, and
+  D405 lets it add what it cannot read back, such as free text. Every add of such
+  an app would be refused. The check of each input's category covers what the
+  read filter adds for a derived record.
+- Check only `training_load` for a saved calculation. Rejected because the read
+  filter shows a saved calculation under its inputs' categories alone, so an app
+  could add one on a day it could not read back.
+- Leave out the `training_load` window for a saved calculation, because the read
+  filter does not use it. Rejected because `add` on `training_load` is the
+  permission that lets the app add the calculation, and the athlete set its window
+  to limit the days the app adds one, as for every other record.
+- Check the window on every change, also on the same day. Rejected because the app
+  can already see the record on that day. For a saved calculation that the app sees
+  through its inputs, a `training_load` window that ends earlier would then refuse
+  every change.
+- Answer a write outside the window with `404 not_found`, as a hidden record gets.
+  Rejected because the data is the app's own, so the answer reveals nothing, and the
+  app needs the reason to tell the athlete.
+- Leave `apply` out of the preview memory because it runs only on the computer.
+  Rejected because a chat on the computer, or through a linked computer, can still
+  save a result the athlete did not see.
+- Compare an `apply` save with its preview in the command, with a new
+  `--expect-result` option. Rejected because the connector already compares a plan
+  for `log` and `grade` the same way, and a second way would add a command option
+  for chat alone.
