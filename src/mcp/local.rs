@@ -89,9 +89,9 @@ pub fn execute(
     };
     let chosen = access.description().is_some();
     let checks_plan = checks_first && chosen && call.mode != Mode::Run;
-    // A save of `log` or `grade` plans again from the record as it is now.
-    // When this connector showed its preview, the new plan must be the one
-    // shown (spec section 12.4, D409).
+    // A save of `log`, `grade`, or `apply` plans again from the record as it
+    // is now. When this connector showed its preview, the new plan must be the
+    // one shown (spec section 12.4, D409, D415).
     let key = remembers_preview(tool).then(|| preview_key(call, record));
     let compares = call.mode == Mode::Save && key.as_deref().and_then(previews::shown).is_some();
     if checks_plan || compares {
@@ -143,17 +143,17 @@ pub fn execute(
 }
 
 /// The saving tools whose save makes its plan again from the record and takes
-/// no revision to check it against: `ath log` and `ath grade` (spec section
-/// 12.4, D409). A hosted connector keeps the plan of these too, for each
-/// person, and checks a save on another home of the record, or on its copy
-/// (D404).
+/// no revision to check it against: `ath log`, `ath grade`, and `ath apply`
+/// (spec section 12.4, D409, D415). A hosted connector keeps
+/// the plan of these too, for each person, and checks a save on another home
+/// of the record, or on its copy (D404). `apply` runs only on the computer.
 pub fn remembers_preview(tool: &super::catalog::ToolSpec) -> bool {
-    matches!(tool.path, ["log"] | ["grade"])
+    matches!(tool.path, ["log"] | ["grade"] | ["apply"])
 }
 
-/// Refuse a save of `log` or `grade` whose new plan differs from the preview
-/// this process showed for the same call, apart from the new record IDs and
-/// the time the plan takes from the clock (spec section 12.4). `planned` is the
+/// Refuse a save of `log`, `grade`, or `apply` whose new plan differs from the
+/// preview this process showed for the same call, apart from the new record IDs
+/// and the time the plan takes from the clock (spec section 12.4). `planned` is the
 /// plan as `--json` prints it. A call with no preview shown here has nothing
 /// to match. A connector that saves with its own code, such as the host's copy,
 /// calls this with its plan before it writes. This memory is shared by every
@@ -207,7 +207,9 @@ fn preview_key(call: &ToolCall, record: &Path) -> String {
 /// it is made: the new records' IDs, the entry time a plan takes from the
 /// clock, and the record's path. A `log` plan lists its new records; a `grade`
 /// plan names its new grade, the link it makes when there is none, and the
-/// time it is made. Two plans are the same plan when this text is the same.
+/// time it is made; an `apply` plan names the calculation result it would
+/// save and the time it is made. Two plans are the same plan when this text is
+/// the same.
 pub fn plan_of(preview: &Value) -> String {
     let mut plan = preview.clone();
     if let Some(map) = plan.as_object_mut() {
@@ -229,6 +231,9 @@ pub fn plan_of(preview: &Value) -> String {
         if let Some(at) = grade.pointer("/data/authorship/authored_at").and_then(Value::as_str) {
             made.push((at.to_string(), "<entry time>".to_string()));
         }
+    }
+    if let Some(at) = preview.pointer("/would_save/data/authorship/authored_at").and_then(Value::as_str) {
+        made.push((at.to_string(), "<entry time>".to_string()));
     }
     let link = preview.get("prediction_result_link");
     if link.and_then(|link| link.get("action")).and_then(Value::as_str) == Some("create") {
@@ -444,5 +449,24 @@ mod tests {
         let mut rescored = again.clone();
         rescored["result"]["revision"] = serde_json::json!(3);
         assert_ne!(plan_of(&first), plan_of(&rescored));
+    }
+
+    /// An `apply` plan is the same plan when only the time it is made
+    /// differs. A calculation that read another revision is another plan.
+    #[test]
+    fn an_apply_plan_without_its_time() {
+        let plan = |at: &str, revision: u64| {
+            serde_json::json!({
+                "result": { "calculation": "best-efforts", "result": { "max_gap_s": 5 } },
+                "would_save": { "record_type": "calculation_result", "data": {
+                    "authorship": { "authored_at": at, "evidence": [{ "record_id": "w", "revision": revision }] },
+                    "results": [{ "name": "max_gap_s", "value": 5, "unit": "s" }] } },
+                "write_confirmed": false
+            })
+        };
+        let first = plan("2026-12-30T10:00:00.000Z", 1);
+        assert_eq!(plan_of(&first), plan_of(&plan("2026-12-30T10:05:00.000Z", 1)));
+        assert_ne!(plan_of(&first), plan_of(&plan("2026-12-30T10:05:00.000Z", 2)));
+        assert!(remembers_preview(super::super::catalog::find("apply").unwrap()));
     }
 }

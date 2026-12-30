@@ -116,12 +116,22 @@ impl<'a> Filter<'a> {
         } else if let Class::Unclassified | Class::NeverShared = record_class(record_type, data) {
             return None;
         }
+        needs.extend(self.input_needs(record_type, data)?);
+        needs.sort();
+        needs.dedup();
+        Some(needs)
+    }
+
+    /// The classes a derived record needs for its inputs alone, following
+    /// their own inputs (D341). The recipient must read each of them on the
+    /// derived record's own day. `None` when an input is missing, or one the
+    /// recipient could never read.
+    pub(super) fn input_needs(&self, record_type: RecordType, data: &Value) -> Option<Vec<(Category, DetailLevel)>> {
+        let mut needs = Vec::new();
         for input in derived_inputs(record_type, data) {
             let known = self.know(&input)?;
             needs.extend(known.needs?);
         }
-        needs.sort();
-        needs.dedup();
         Some(needs)
     }
 

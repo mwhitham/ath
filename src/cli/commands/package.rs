@@ -57,6 +57,10 @@ pub fn import_package(context: &mut Context<'_>, store: &mut Store, input: &Path
         if json {
             return context.say_json(&json::to_value(&preview));
         }
+        // The MCP connector reads the preview as the result, which says
+        // `write_confirmed: false`, so chat says nothing was saved
+        // (D415). A person reads the same text as before.
+        context.report(json::to_value(&preview));
         context.say(&render_package_preview(&preview))?;
         return context.say("nothing written; every unknown field and unrepresentable record must be resolved");
     }

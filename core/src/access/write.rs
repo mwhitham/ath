@@ -5,12 +5,12 @@ use std::collections::BTreeSet;
 use crate::json::{Map, Value};
 use crate::model::RecordType;
 
-use super::category::Category;
+use super::category::{Category, DetailLevel};
 use super::classify::{
     extension_class, field_rule, record_class, record_day, source_summary_class, supplied_field_class, Class, FieldRule,
 };
 use super::filter::{free_text, is_reference, record_type_of, Filter, RecordLookup};
-use super::permission::{AccessDescription, AccessOperation, RecipientKind};
+use super::permission::{AccessDescription, AccessOperation, CategoryPermission, RecipientKind};
 
 /// The record types a coach may author (D255, D347).
 pub const COACH_RECORD_TYPES: &[RecordType] = &[
@@ -119,6 +119,29 @@ pub fn check_write(
             ));
         }
     }
+    // An app writes a record only on a day its data window holds, so it can
+    // read the record back (D415). A new record that names no
+    // day of its own, such as an attachment, is about the day it is added. A
+    // change on the same day leaves the record where the app already sees it.
+    if let (true, Class::In(_, level), AccessOperation::Add | AccessOperation::Change) =
+        (app, record_class(record_type, data), operation)
+    {
+        let adding = operation == AccessOperation::Add;
+        // A change needs `change` on the category at any level, as above.
+        let level = if adding { level } else { DetailLevel::Status };
+        let day = record_day(record_type, data, adding.then_some(now));
+        let moved = adding || existing.is_none_or(|existing| record_day(record_type, existing, None) != day);
+        let refused =
+            if moved { outside_window(access, category, level, operation, day.as_deref(), now) } else { None };
+        if let Some(refusal) = refused {
+            let day = day.unwrap_or_default();
+            return Err(if adding {
+                format!("{refusal}, so it cannot add this {record_type} on {day}")
+            } else {
+                format!("{refusal}, so it cannot move this {record_type} to {day}")
+            });
+        }
+    }
     if let Some(existing) = existing {
         let before = self::category(record_type, existing)?;
         if before != category && !access.allows(before, operation, now) {
@@ -135,6 +158,52 @@ pub fn check_write(
         }
     }
     Ok(())
+}
+
+/// The refusal's first words when an app's write puts a part of `category` on
+/// `day`, and the data window of the permission that lets the app `operation`
+/// `category` at `level` leaves that day out (D415). The read
+/// filter shows a part only on a day its window holds, so the app could not
+/// read the part back. A record with no day of its own is in every window, as
+/// the read filter has it. `None` when a permission holds the day, or when no
+/// permission allows the write at all, which the caller refuses in its own
+/// words.
+fn outside_window(
+    access: &AccessDescription,
+    category: Category,
+    level: DetailLevel,
+    operation: AccessOperation,
+    day: Option<&str>,
+    now: &str,
+) -> Option<String> {
+    let day = day?;
+    let held: Vec<&CategoryPermission> = access
+        .permissions
+        .iter()
+        .filter(|permission| {
+            permission.category == category
+                && permission.operations.contains(&operation)
+                && permission.detail >= level
+                && !permission.ends_at.as_deref().is_some_and(|end| end <= now)
+        })
+        .collect();
+    if held.iter().any(|permission| holds_day(permission, day)) {
+        return None;
+    }
+    let permission = held.first()?;
+    let days = match (&permission.window_start, &permission.window_end) {
+        (Some(start), Some(end)) => format!("from {start} to {end}"),
+        (Some(start), None) => format!("from {start} on"),
+        (None, Some(end)) => format!("up to {end}"),
+        (None, None) => return None,
+    };
+    Some(format!("this app may {operation} {category} only for days {days}"))
+}
+
+/// Whether a permission's data window holds `day`, as the read filter has it.
+fn holds_day(permission: &CategoryPermission, day: &str) -> bool {
+    permission.window_start.as_deref().is_none_or(|start| day >= start)
+        && permission.window_end.as_deref().is_none_or(|end| day <= end)
 }
 
 /// Check an app's deletion of a stored record, in its JSON form with its
@@ -164,6 +233,11 @@ pub fn check_deletion(access: &AccessDescription, record: &Value, now: &str) -> 
 /// are now, with any record the same write adds, such as a photo a log entry
 /// names. Free text is the app's own words, so it is not read. Any other
 /// recipient is not checked here.
+///
+/// A derived record, such as a saved calculation, is also refused on a day
+/// the window of an input's category leaves out (D415): the
+/// read filter checks each input's category on the derived record's own day,
+/// so the app could not read the record back.
 pub fn check_added_links(
     access: &AccessDescription,
     record_type: RecordType,
@@ -178,7 +252,32 @@ pub fn check_added_links(
     for (name, value) in data.as_object().into_iter().flatten() {
         linked(&filter, field_rule(record_type, name), name, value)?;
     }
-    Ok(())
+    let day = record_day(record_type, data, Some(now));
+    inputs_on(&filter, record_type, data, day.as_deref(), now)
+        .map_err(|refusal| format!("{refusal}, so it cannot add this {record_type} on {}", day.unwrap_or_default()))
+}
+
+/// Refuse a derived record on `day` when the app could not read one of its
+/// inputs' categories on that day, which the read filter needs to show the
+/// record (D341). The refusal's first words name the category and the days
+/// its window holds. An input the app cannot see at all is refused by the
+/// link checks, so it is not named here.
+fn inputs_on(
+    filter: &Filter<'_>,
+    record_type: RecordType,
+    data: &Value,
+    day: Option<&str>,
+    now: &str,
+) -> Result<(), String> {
+    let Some(needs) = filter.input_needs(record_type, data) else { return Ok(()) };
+    let Some((category, level)) =
+        needs.into_iter().find(|(category, level)| !filter.reads(Class::In(*category, *level), day))
+    else {
+        return Ok(());
+    };
+    let access = filter.access();
+    Err(outside_window(access, category, level, AccessOperation::Read, day, now)
+        .unwrap_or_else(|| format!("this app may not read {category} on {}", day.unwrap_or_default())))
 }
 
 fn linked(filter: &Filter<'_>, rule: Option<FieldRule>, path: &str, value: &Value) -> Result<(), String> {
@@ -250,7 +349,9 @@ impl<'a> Parts<'a> {
             operation,
             record_type,
             main: record_class(record_type, data),
-            day: record_day(record_type, data, None),
+            // A new record that names no day of its own is about the day it
+            // is added, as in [`check_write`].
+            day: record_day(record_type, data, (operation == AccessOperation::Add).then_some(now)),
             now,
         }
     }
@@ -284,7 +385,21 @@ impl<'a> Parts<'a> {
             _ => format!("so it cannot {operation} {path}"),
         };
         match class {
-            Class::In(category, level) if self.access.allows_at(category, level, operation, self.now) => Ok(()),
+            Class::In(category, level) if self.access.allows_at(category, level, operation, self.now) => {
+                let window = match operation {
+                    AccessOperation::Add => {
+                        outside_window(self.access, category, level, operation, self.day.as_deref(), self.now)
+                    }
+                    _ => None,
+                };
+                match window {
+                    Some(refusal) => Err(format!(
+                        "{refusal}, so it cannot add {path} on {}",
+                        self.day.as_deref().unwrap_or_default()
+                    )),
+                    None => Ok(()),
+                }
+            }
             Class::In(category, _) => match self.access.permission(category, operation, self.now) {
                 Some(held) => {
                     Err(format!("this app may {operation} {category} only at the {} level, {then}", held.detail))
@@ -520,6 +635,12 @@ fn wrong_kind(path: &str, expected: &str, value: &Value) -> String {
 ///   summaries it cannot read, and the hidden summaries of each lap on the lap
 ///   they belong to. Any other change to such a value is refused, because the
 ///   app cannot see what it would replace.
+/// - When the change moves the record to another day, each part it changes
+///   needs that day in the window of `change` on the part's category, and each
+///   stored part must read the same on the new day as on the old one
+///   (D415). A new value must come back whole on the new day.
+/// - A derived record must be one the app could read back after the change:
+///   the app must read each input's category on the record's day (D341).
 ///
 /// Data that is not a record of its type is refused first, by
 /// [`check_sent_shape`]. `lookup` answers which linked records the app can
@@ -537,11 +658,15 @@ pub fn keep_unread_parts(
         return Ok(data.clone());
     }
     check_sent_shape(access, record_type, data)?;
+    let day = record_day(record_type, existing, None);
+    // The day the change moves the record to, when it is another day.
+    let moved_to = record_day(record_type, data, None).filter(|new| day.as_ref() != Some(new));
     let merge = Merge {
         filter: Filter::new(access, now, lookup),
         record_type,
         main: record_class(record_type, existing),
-        day: record_day(record_type, existing, None),
+        day,
+        moved_to,
         now,
     };
     let own = merge.filter.is_own(existing);
@@ -554,14 +679,24 @@ pub fn keep_unread_parts(
             out.insert(name.clone(), value);
         }
     }
-    Ok(Value::Object(out))
+    merge.check_move(&stored, own)?;
+    let out = Value::Object(out);
+    let day = merge.saved_day();
+    inputs_on(&merge.filter, record_type, &out, day, now).map_err(|refusal| match &merge.moved_to {
+        Some(to) => format!("{refusal}, so it cannot move this {record_type} to {to}"),
+        None => format!("{refusal}, so it cannot save this {record_type} on {}", day.unwrap_or_default()),
+    })?;
+    Ok(out)
 }
 
 struct Merge<'a> {
     filter: Filter<'a>,
     record_type: RecordType,
     main: Class,
+    /// The day the stored record is about.
     day: Option<String>,
+    /// The day the change moves the record to, when it is another day.
+    moved_to: Option<String>,
     now: &'a str,
 }
 
@@ -570,15 +705,98 @@ impl Merge<'_> {
         self.filter.reads(class, self.day.as_deref())
     }
 
+    /// The day the record is about after the change.
+    fn saved_day(&self) -> Option<&str> {
+        self.moved_to.as_deref().or(self.day.as_deref())
+    }
+
+    /// When the change moves the record to another day, each stored part must
+    /// read the same there as on the old day (D415). A part the
+    /// app reads must stay readable, or the app could not read it back. A part
+    /// hidden from the app must stay hidden, or the move would show it. A part
+    /// the app reads on neither day stays as it is. A part it does not read
+    /// is not named.
+    fn check_move(&self, stored: &Map<String, Value>, own: bool) -> Result<(), String> {
+        let Some(to) = self.moved_to.as_deref() else { return Ok(()) };
+        for (name, value) in stored {
+            let Some(rule) = field_rule(self.record_type, name) else { continue };
+            let before = self.filter.kept(self.record_type, self.main, rule, value, self.day.as_deref(), own);
+            let after = self.filter.kept(self.record_type, self.main, rule, value, Some(to), own);
+            if before == after {
+                continue;
+            }
+            let mut classes = Vec::new();
+            if let Some(shown) = &before {
+                self.day_classes(rule, shown, &mut classes);
+            }
+            let lost = classes.into_iter().find(|class| !self.filter.reads(*class, Some(to)));
+            let access = self.filter.access();
+            return Err(match lost {
+                Some(Class::In(category, level)) => {
+                    let refusal = outside_window(access, category, level, AccessOperation::Read, Some(to), self.now)
+                        .unwrap_or_else(|| format!("this app may not read {category} on {to}"));
+                    format!("{refusal}, so it cannot move {name} to {to}")
+                }
+                _ => format!("this app cannot see all of this {}, so it cannot move it to {to}", self.record_type),
+            });
+        }
+        Ok(())
+    }
+
+    /// The classes of the parts of a value whose reading depends on the
+    /// record's day: a part in a category of its own, free text, each
+    /// supplied field and summary, and a named time zone.
+    fn day_classes(&self, rule: FieldRule, value: &Value, out: &mut Vec<Class>) {
+        match rule {
+            FieldRule::In(class) => out.push(class),
+            FieldRule::FreeText => out.push(free_text()),
+            FieldRule::Supplied => {
+                for key in value.as_object().into_iter().flat_map(|map| map.keys()) {
+                    out.push(supplied_field_class(self.record_type, key, self.main));
+                }
+            }
+            FieldRule::Summaries => out.extend(value.as_array().into_iter().flatten().map(|s| self.summary_class(s))),
+            FieldRule::Segments => {
+                for segment in value.as_array().into_iter().flatten() {
+                    let summaries = segment.get("source_reported_summaries").and_then(Value::as_array);
+                    out.extend(summaries.into_iter().flatten().map(|summary| self.summary_class(summary)));
+                }
+            }
+            FieldRule::Parts(rules) => {
+                for (key, item) in value.as_object().into_iter().flatten() {
+                    if let Some((_, rule)) = rules.iter().find(|(name, _)| name == key) {
+                        self.day_classes(*rule, item, out);
+                    }
+                }
+            }
+            _ => {}
+        }
+        let mut zones = Vec::new();
+        time_zones(value, String::new(), &mut zones);
+        if !zones.is_empty() {
+            out.push(ZONE);
+        }
+    }
+
     /// Whether the app may change a part of `class`: it must read it and hold
-    /// `change` on its category.
+    /// `change` on its category. When the change moves the record to another
+    /// day, the data window of that `change` must hold the new day too
+    /// (D415).
     fn may_change(&self, class: Class, path: &str) -> Result<(), String> {
         if !self.reads(class) {
             return Err(cannot_read(path));
         }
+        let access = self.filter.access();
         match class {
-            Class::In(category, _) if self.filter.access().allows(category, AccessOperation::Change, self.now) => {
-                Ok(())
+            Class::In(category, _) if access.allows(category, AccessOperation::Change, self.now) => {
+                let moved_to = self.moved_to.as_deref();
+                let change = AccessOperation::Change;
+                match outside_window(access, category, DetailLevel::Status, change, moved_to, self.now) {
+                    Some(refusal) => {
+                        Err(format!("{refusal}, so it cannot change {path} on {}", moved_to.unwrap_or_default()))
+                    }
+                    None => Ok(()),
+                }
             }
             Class::In(category, _) => Err(format!("this app may not change {category}, so it cannot change {path}")),
             Class::NeverShared | Class::Unclassified => Err(cannot_read(path)),
@@ -644,8 +862,8 @@ impl Merge<'_> {
     }
 
     /// Accept a new value only when the read filter would show all of it to
-    /// the same app, and a named time zone it adds, changes, or removes is one
-    /// it may change.
+    /// the same app, on the day the record is about after the change, and a
+    /// named time zone it adds, changes, or removes is one it may change.
     fn accept(
         &self,
         rule: FieldRule,
@@ -655,7 +873,7 @@ impl Merge<'_> {
         own: bool,
     ) -> Result<Option<Value>, String> {
         let Some(value) = sent.filter(|value| !value.is_null()) else { return Ok(sent.cloned()) };
-        let kept = self.filter.kept(self.record_type, self.main, rule, value, self.day.as_deref(), own);
+        let kept = self.filter.kept(self.record_type, self.main, rule, value, self.saved_day(), own);
         if kept.as_ref() != Some(value) {
             return Err(format!("this app cannot read every part of the new {path}, so it cannot save it"));
         }

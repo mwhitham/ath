@@ -225,7 +225,8 @@ Add a record within the caller's data categories: a coach's notes and
 programming, an app's records, or a service's measured data.
 
 A write outside the caller's categories or operations gets
-`permission_denied`. A coach leaves out `authorship`, except
+`permission_denied`. So does an app's record dated outside the app's data
+window. A coach leaves out `authorship`, except
 `authorship.evidence`, and the host writes the rest. A service must give
 `tool_version`, and each measured record needs its `source` reference.
 
@@ -278,8 +279,10 @@ changeSharedRecord(
 Change a record by saving complete new data as a new revision.
 
 A coach changes only what they wrote, and the owner is told. A service
-changes only what it added, and must give `tool_version`. When
-`expected_revision` is not the current revision, the host answers `stale`.
+changes only what it added, and must give `tool_version`. An app that
+moves a record to a day outside its data window gets `permission_denied`.
+When `expected_revision` is not the current revision, the host answers
+`stale`.
 
 ### Parameters
 

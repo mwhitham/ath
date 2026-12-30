@@ -1557,3 +1557,295 @@ fn an_apps_add_links_only_to_records_it_can_see() {
     assert!(linked(&AccessDescription::full(), &both).is_ok());
     assert!(linked(&coach(vec![]), &both).is_ok());
 }
+
+/// A permission whose data window holds only the days from `start` to `end`.
+fn windowed(mut permission: CategoryPermission, start: Option<&str>, end: Option<&str>) -> CategoryPermission {
+    permission.window_start = start.map(str::to_string);
+    permission.window_end = end.map(str::to_string);
+    permission
+}
+
+/// A plain workout that starts at `start`, with a route when `route` is true.
+fn dated_workout(start: &str, route: bool) -> Value {
+    let end = start.replace("T06:00", "T07:00");
+    let mut data = json!({
+        "source_id": "01930000-0000-7000-8000-0000000000aa",
+        "received_at": end,
+        "received_at_basis": "import_time",
+        "start_at": start,
+        "end_at": end,
+        "input_start_timestamp": timestamp(None),
+        "input_end_timestamp": timestamp(None),
+        "activity_type": "Running",
+        "source_reported_summaries": [],
+        "sport": "running",
+        "machine": "none"
+    });
+    if route {
+        data["route"] = json!([{ "recorded_at": start, "latitude_deg": 51.5007, "longitude_deg": -0.1246 }]);
+    }
+    data
+}
+
+/// An app adds a record only on a day its data window holds, so it can read the
+/// record back. Each part in a category of its own needs that category's
+/// window too. A record with no day of its own, such as a source, is in every
+/// window, and an attachment's day is the day it is added.
+#[test]
+fn an_apps_add_stays_in_its_data_window() {
+    let workout_type = crate::model::RecordType::WorkoutSession;
+    let workout = dated_workout("2026-11-20T06:00:00.000Z", false);
+    let added = |access: &AccessDescription, data: &Value| {
+        check_write(access, AccessOperation::Add, workout_type, data, None, NOW)
+    };
+    let workouts = |start: Option<&str>, end: Option<&str>| {
+        app(vec![windowed(add(Category::CompletedWorkouts, DetailLevel::Summary), start, end)])
+    };
+    assert!(added(&workouts(Some("2026-11-01"), Some("2026-11-30")), &workout).is_ok());
+    assert!(
+        added(&workouts(Some("2026-11-20"), Some("2026-11-20")), &workout).is_ok(),
+        "the first and last days count"
+    );
+    assert_eq!(
+        added(&workouts(Some("2026-11-21"), None), &workout).unwrap_err(),
+        "this app may add completed_workouts only for days from 2026-11-21 on, so it cannot add this workout_session on 2026-11-20"
+    );
+    assert_eq!(
+        added(&workouts(None, Some("2026-11-19")), &workout).unwrap_err(),
+        "this app may add completed_workouts only for days up to 2026-11-19, so it cannot add this workout_session on 2026-11-20"
+    );
+    assert_eq!(
+        added(&workouts(Some("2026-10-01"), Some("2026-10-31")), &workout).unwrap_err(),
+        "this app may add completed_workouts only for days from 2026-10-01 to 2026-10-31, so it cannot add this workout_session on 2026-11-20"
+    );
+
+    // A route is location, so it needs location's window.
+    let routed = dated_workout("2026-11-20T06:00:00.000Z", true);
+    let late_location = app(vec![
+        add(Category::CompletedWorkouts, DetailLevel::Summary),
+        windowed(add(Category::Location, DetailLevel::Detail), Some("2026-11-21"), None),
+    ]);
+    assert_eq!(
+        added(&late_location, &routed).unwrap_err(),
+        "this app may add location only for days from 2026-11-21 on, so it cannot add route on 2026-11-20"
+    );
+    assert!(added(&late_location, &workout).is_ok(), "the same workout without a route is in the window");
+
+    // An attachment is about the day it is added, which is today.
+    let attachment_type = crate::model::RecordType::Attachment;
+    let photo = attachment("01930000-0000-7000-8000-0000000000c2", false)["data"].clone();
+    let files =
+        |end: &str| app(vec![windowed(add(Category::AttachmentsAndFiles, DetailLevel::Summary), None, Some(end))]);
+    assert!(check_write(&files("2026-11-30"), AccessOperation::Add, attachment_type, &photo, None, NOW).is_ok());
+    assert_eq!(
+        check_write(&files("2026-11-29"), AccessOperation::Add, attachment_type, &photo, None, NOW).unwrap_err(),
+        "this app may add attachments_and_files only for days up to 2026-11-29, so it cannot add this attachment on 2026-11-30"
+    );
+
+    // A source has no day of its own.
+    let source_type = crate::model::RecordType::Source;
+    let source = json!({ "source_type": "wearable", "data_writer": "Invented Watch", "data_route": "invented_route" });
+    let sources =
+        app(vec![windowed(add(Category::DevicesAndConnections, DetailLevel::Summary), Some("2026-12-01"), None)]);
+    assert!(check_write(&sources, AccessOperation::Add, source_type, &source, None, NOW).is_ok());
+
+    // A coach and a service are unchanged, and so is full access.
+    let service = AccessDescription {
+        recipient_kind: RecipientKind::Service,
+        permissions: vec![windowed(add(Category::CompletedWorkouts, DetailLevel::Summary), Some("2026-11-21"), None)],
+        ends_at: None,
+        full: None,
+        author_id: None,
+    };
+    assert!(added(&service, &workout).is_ok());
+    assert!(added(&AccessDescription::full(), &workout).is_ok());
+}
+
+/// An app's change keeps the record on a day its data window holds: a change
+/// that moves it to another day needs that day in the window of the record's
+/// category, and in the window of each part's category that the change
+/// changes. A part sent back as it was shown moves with the record.
+#[test]
+fn an_apps_change_keeps_the_record_in_its_data_window() {
+    let workout_type = crate::model::RecordType::WorkoutSession;
+    let stored = record(
+        "01930000-0000-7000-8000-000000000095",
+        "workout_session",
+        dated_workout("2026-11-20T06:00:00.000Z", true),
+    );
+    let existing = stored["data"].clone();
+    let lookup = MemoryLookup::new([stored.clone()]);
+    let saved = |access: &AccessDescription, sent: &Value| {
+        let kept = keep_unread_parts(access, workout_type, sent, &existing, NOW, &lookup)?;
+        check_write(access, AccessOperation::Change, workout_type, &kept, Some(&existing), NOW)
+    };
+    let moved = |data: &Value, start: &str| {
+        let mut data = data.clone();
+        data["start_at"] = json!(start);
+        data["end_at"] = json!(start.replace("T06:00", "T07:00"));
+        data
+    };
+    let workouts =
+        app(vec![windowed(change(Category::CompletedWorkouts, DetailLevel::Summary), Some("2026-11-15"), None)]);
+    let shown = Filter::new(&workouts, NOW, &lookup).record(&stored).unwrap()["data"].clone();
+    assert!(shown.get("route").is_none(), "{shown}");
+    assert!(saved(&workouts, &moved(&shown, "2026-11-16T06:00:00.000Z")).is_ok(), "the new day is in the window");
+    let mut renamed = shown.clone();
+    renamed["activity_type"] = json!("Trail running");
+    assert!(saved(&workouts, &renamed).is_ok(), "a change on the same day");
+    assert_eq!(
+        saved(&workouts, &moved(&shown, "2026-11-10T06:00:00.000Z")).unwrap_err(),
+        "this app may change completed_workouts only for days from 2026-11-15 on, so it cannot move this workout_session to 2026-11-10"
+    );
+
+    // A route the change changes needs location's window on the new day.
+    let with_location = app(vec![
+        windowed(change(Category::CompletedWorkouts, DetailLevel::Summary), Some("2026-11-01"), None),
+        windowed(change(Category::Location, DetailLevel::Detail), Some("2026-11-18"), None),
+    ]);
+    let shown = Filter::new(&with_location, NOW, &lookup).record(&stored).unwrap()["data"].clone();
+    assert!(shown.get("route").is_some(), "{shown}");
+    let mut rerouted = moved(&shown, "2026-11-16T06:00:00.000Z");
+    rerouted["route"][0]["latitude_deg"] = json!(51.6);
+    assert_eq!(
+        saved(&with_location, &rerouted).unwrap_err(),
+        "this app may change location only for days from 2026-11-18 on, so it cannot change route on 2026-11-16"
+    );
+    // A route sent back as it was shown must still be one the app reads on the
+    // new day, or the app could not read it back.
+    assert_eq!(
+        saved(&with_location, &moved(&shown, "2026-11-16T06:00:00.000Z")).unwrap_err(),
+        "this app may read location only for days from 2026-11-18 on, so it cannot move route to 2026-11-16"
+    );
+    assert!(
+        saved(&with_location, &moved(&shown, "2026-11-19T06:00:00.000Z")).is_ok(),
+        "the route moves inside location's window"
+    );
+    let mut here = shown.clone();
+    here["route"][0]["latitude_deg"] = json!(51.6);
+    assert!(saved(&with_location, &here).is_ok(), "a new route on the same day");
+
+    // A route hidden from the app on the old day stays hidden: a move that
+    // would show it is refused, without naming the route.
+    let early_location = app(vec![
+        windowed(change(Category::CompletedWorkouts, DetailLevel::Summary), Some("2026-11-01"), None),
+        windowed(change(Category::Location, DetailLevel::Detail), None, Some("2026-11-18")),
+    ]);
+    let shown = Filter::new(&early_location, NOW, &lookup).record(&stored).unwrap()["data"].clone();
+    assert!(shown.get("route").is_none(), "{shown}");
+    assert_eq!(
+        saved(&early_location, &moved(&shown, "2026-11-16T06:00:00.000Z")).unwrap_err(),
+        "this app cannot see all of this workout_session, so it cannot move it to 2026-11-16"
+    );
+    assert!(saved(&early_location, &moved(&shown, "2026-11-19T06:00:00.000Z")).is_ok(), "the route stays hidden");
+
+    // Full access, a coach, and a service are unchanged.
+    let far = moved(&existing, "2026-01-01T06:00:00.000Z");
+    assert!(check_write(&AccessDescription::full(), AccessOperation::Change, workout_type, &far, Some(&existing), NOW)
+        .is_ok());
+}
+
+/// A saved calculation is shown under its inputs' categories, on its own day
+/// (D341). So an app adds one, or moves one, only on a day the window of each
+/// input's category holds, or it could not read the calculation back. A
+/// change on the same day is unchanged, whatever training load's window.
+#[test]
+fn a_saved_calculation_stays_in_its_inputs_windows() {
+    let calculation_type = crate::model::RecordType::CalculationResult;
+    let workout_id = "01930000-0000-7000-8000-000000000096";
+    let workout = record(workout_id, "workout_session", dated_workout("2026-11-20T06:00:00.000Z", false));
+    let calculation = |period_end: &str| {
+        json!({
+            "authorship": authorship(
+                json!({ "author_type": "tool", "tool": "ath", "tool_version": "3.3.0", "calculation_version": "load-v1" }),
+                json!([{ "record_id": workout_id, "revision": 1 }])
+            ),
+            "calculation": "training-load",
+            "method": "training_load_v1",
+            "parameters": [],
+            "period_end": period_end,
+            "results": [{ "name": "load", "value": 42, "unit": "au" }]
+        })
+    };
+    let lookup = MemoryLookup::new([workout.clone()]);
+    let added = |access: &AccessDescription, data: &Value| {
+        check_write(access, AccessOperation::Add, calculation_type, data, None, NOW)?;
+        check_added_links(access, calculation_type, data, NOW, &lookup)
+    };
+    // The app reads workouts up to 2026-11-25, and adds training load on any day.
+    let short_workouts = app(vec![
+        add(Category::TrainingLoad, DetailLevel::Summary),
+        windowed(read(Category::CompletedWorkouts, DetailLevel::Summary), None, Some("2026-11-25")),
+    ]);
+    assert!(added(&short_workouts, &calculation("2026-11-25")).is_ok());
+    assert_eq!(
+        added(&short_workouts, &calculation("2026-11-28")).unwrap_err(),
+        "this app may read completed_workouts only for days up to 2026-11-25, so it cannot add this calculation_result on 2026-11-28"
+    );
+    // Training load's own window still limits the days the app adds it.
+    let short_load = app(vec![
+        windowed(add(Category::TrainingLoad, DetailLevel::Summary), None, Some("2026-11-25")),
+        read(Category::CompletedWorkouts, DetailLevel::Summary),
+    ]);
+    assert_eq!(
+        added(&short_load, &calculation("2026-11-28")).unwrap_err(),
+        "this app may add training_load only for days up to 2026-11-25, so it cannot add this calculation_result on 2026-11-28"
+    );
+
+    let stored = record("01930000-0000-7000-8000-000000000097", "calculation_result", calculation("2026-11-28"));
+    let existing = stored["data"].clone();
+    let lookup = MemoryLookup::new([workout, stored.clone()]);
+    let saved = |access: &AccessDescription, sent: &Value| {
+        let kept = keep_unread_parts(access, calculation_type, sent, &existing, NOW, &lookup)?;
+        check_write(access, AccessOperation::Change, calculation_type, &kept, Some(&existing), NOW)
+    };
+
+    // The app sees this calculation through its input, so a change on the
+    // same day is saved, though training load's window ends earlier.
+    let short_load = app(vec![
+        windowed(change(Category::TrainingLoad, DetailLevel::Summary), None, Some("2026-11-25")),
+        read(Category::CompletedWorkouts, DetailLevel::Summary),
+    ]);
+    let shown = Filter::new(&short_load, NOW, &lookup).record(&stored).expect("shown under its input's category");
+    let mut corrected = shown["data"].clone();
+    corrected["results"][0]["value"] = json!(43);
+    assert!(saved(&short_load, &corrected).is_ok(), "a change on the same day");
+
+    // A move needs the new day in the window of each input's category.
+    let short_workouts = app(vec![
+        change(Category::TrainingLoad, DetailLevel::Summary),
+        windowed(read(Category::CompletedWorkouts, DetailLevel::Summary), None, Some("2026-11-28")),
+    ]);
+    let shown = Filter::new(&short_workouts, NOW, &lookup).record(&stored).expect("shown on its day")["data"].clone();
+    let mut later = shown.clone();
+    later["period_end"] = json!("2026-11-29");
+    assert_eq!(
+        saved(&short_workouts, &later).unwrap_err(),
+        "this app may read completed_workouts only for days up to 2026-11-28, so it cannot move this calculation_result to 2026-11-29"
+    );
+    let mut earlier = shown;
+    earlier["period_end"] = json!("2026-11-27");
+    assert!(saved(&short_workouts, &earlier).is_ok(), "the new day is in the input's window");
+
+    // A change on the same day that adds an input needs that input's
+    // category on the calculation's day too.
+    let hrv_id = "01930000-0000-7000-8000-000000000098";
+    let lookup = MemoryLookup::new([
+        record(workout_id, "workout_session", dated_workout("2026-11-20T06:00:00.000Z", false)),
+        point(hrv_id, "hrv_rmssd"),
+        stored.clone(),
+    ]);
+    let short_heart = app(vec![
+        change(Category::TrainingLoad, DetailLevel::Summary),
+        read(Category::CompletedWorkouts, DetailLevel::Summary),
+        windowed(read(Category::DailyHeart, DetailLevel::Summary), None, Some("2026-11-25")),
+    ]);
+    let filter = Filter::new(&short_heart, NOW, &lookup);
+    assert!(filter.sees(hrv_id), "the app sees the heart rate variability from 2026-11-20");
+    let mut more = filter.record(&stored).expect("shown on its day")["data"].clone();
+    more["authorship"]["evidence"].as_array_mut().unwrap().push(json!({ "record_id": hrv_id, "revision": 1 }));
+    assert_eq!(
+        keep_unread_parts(&short_heart, calculation_type, &more, &existing, NOW, &lookup).unwrap_err(),
+        "this app may read daily_heart only for days up to 2026-11-25, so it cannot save this calculation_result on 2026-11-28"
+    );
+}
