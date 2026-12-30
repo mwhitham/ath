@@ -170,6 +170,11 @@ pub enum OpenError {
     Address(String),
     /// The host could not be reached, or answered in a way that may pass.
     Unreachable(String),
+    /// The hello was sent, and then the host did not answer in time, or the
+    /// connection ended before its answer. The host may have acted on the
+    /// hello already: for the check of `ath mcp link`, saved the new identity
+    /// and closed another computer's link (D407).
+    Unanswered(String),
 }
 
 impl std::fmt::Display for OpenError {
@@ -182,7 +187,9 @@ impl std::fmt::Display for OpenError {
             OpenError::SignIn(status, message) => {
                 write!(formatter, "the host refused the sign-in ({status}): {message}")
             }
-            OpenError::Address(message) | OpenError::Unreachable(message) => formatter.write_str(message),
+            OpenError::Address(message) | OpenError::Unreachable(message) | OpenError::Unanswered(message) => {
+                formatter.write_str(message)
+            }
         }
     }
 }
@@ -306,9 +313,11 @@ pub fn open(links: &str, token: &str, hello: &ComputerMessage, wait: Duration) -
     let (mut socket, deadline) = connect(links, token, wait)?;
     let text = serde_json::to_string(hello).expect("computer messages serialize");
     socket.send(Message::text(text)).map_err(|error| unreachable(links, &error))?;
+    // From here the host may have acted on the hello, so a failure is
+    // `Unanswered`, not `Unreachable`.
     loop {
         if Instant::now() > deadline {
-            return Err(OpenError::Unreachable(format!(
+            return Err(OpenError::Unanswered(format!(
                 "the link address {links} did not answer this computer's hello in time"
             )));
         }
@@ -324,7 +333,11 @@ pub fn open(links: &str, token: &str, hello: &ComputerMessage, wait: Duration) -
             }
             Ok(_) => {}
             Err(tungstenite::Error::Io(error)) if quiet(&error) => {}
-            Err(error) => return Err(unreachable(links, &error)),
+            Err(error) => {
+                return Err(OpenError::Unanswered(format!(
+                    "the connection to the link address {links} ended after this computer's hello: {error}"
+                )))
+            }
         }
     }
 }
@@ -647,6 +660,8 @@ fn new_token(
     if let Some(next) = tokens.refresh_token.as_deref().filter(|next| *next != saved) {
         let stored = store.set(&account, next);
         if let Err(error) = &stored {
+            // The store's refusal ends with its own period.
+            let error = error.message.trim_end_matches('.');
             let _ = writeln!(
                 log,
                 "ath: warning: the new sign-in could not be saved in the password store: {error}. The link keeps it and tries again at the next renewal."
@@ -901,7 +916,7 @@ impl<'a> Runner<'a> {
                         return 0;
                     }
                 }
-                Err(OpenError::Unreachable(message)) => {
+                Err(OpenError::Unreachable(message) | OpenError::Unanswered(message)) => {
                     token = Some(current);
                     if !self.wait(&mut backoff, &format!("{}.", capitalize(&message))) {
                         return 0;

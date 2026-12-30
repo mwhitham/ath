@@ -586,6 +586,43 @@ fn remove_says_it_cleared_the_settings_of_an_app_whose_entry_starts_another_prog
     }
 }
 
+/// An app whose entry named `ath` is a web address starts no program. Remove
+/// says what the entry is, as install and status do, both when it clears the
+/// app's saved settings and when it leaves the app alone.
+#[test]
+fn remove_says_an_entry_that_is_a_web_address_is_a_server_and_not_a_program() {
+    let said = "Codex: its entry named ath is a server that is not a program on this computer, so that entry was left alone; its saved settings were cleared, and the connector refuses Codex until ath mcp install codex sets it up again";
+    for json_output in [false, true] {
+        let computer = Computer::new();
+        computer.has(".codex");
+        let out = computer.session().run(&["mcp", "install", "codex", "--access", "read-only", "--yes"]);
+        assert_eq!(out.status, 0, "{}", out.stderr);
+        let theirs = "[mcp_servers.ath]\nurl = \"https://records.example.org/mcp\"\n";
+        std::fs::write(computer.home.join(".codex/config.toml"), theirs).unwrap();
+        let mut words = vec!["mcp", "remove", "codex"];
+        if json_output {
+            words.push("--json");
+        }
+        let out = computer.session().run(&words);
+        assert_eq!(out.status, 0, "{}", out.stderr);
+        if json_output {
+            let report = json(&out.stdout);
+            assert_eq!(results(&report), pairs(&[("codex", "cleared")]), "{report}");
+            assert_eq!(format!("Codex: {}", report["apps"][0]["detail"].as_str().unwrap()), said);
+        } else {
+            assert_eq!(out.stdout, format!("{said}\n"));
+        }
+        assert_eq!(codex_toml(&computer), theirs, "the other server's entry stays");
+        assert_eq!(removed(&computer), vec!["codex".to_string()]);
+
+        let again = computer.session().run(&["mcp", "remove", "codex"]);
+        assert_eq!(
+            again.stdout,
+            "Codex: left alone, because its entry named ath is a server that is not a program on this computer\n"
+        );
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn status_finds_a_program_named_on_path() {

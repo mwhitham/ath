@@ -529,7 +529,8 @@ impl Computer {
 }
 
 /// A password store that reads, and refuses to save, as when one
-/// `secret-tool store` call times out.
+/// `secret-tool store` call times out. Its refusal ends with a period, as the
+/// system stores' refusals do.
 struct NoSaves(MemorySecretStore);
 
 impl SecretStore for NoSaves {
@@ -538,7 +539,9 @@ impl SecretStore for NoSaves {
     }
 
     fn set(&self, _: &str, _: &str) -> Result<(), athleticstandard::runtime::keyring::KeyRefusal> {
-        Err(athleticstandard::runtime::keyring::KeyRefusal::new("the password store did not answer in time"))
+        Err(athleticstandard::runtime::keyring::KeyRefusal::new(
+            "the secret service refused to save the key: the password store did not answer in time.",
+        ))
     }
 
     fn delete(&self, account: &str) {
@@ -1027,7 +1030,88 @@ const EARLIER_LINK_MAY_BE_REFUSED: &str =
 fn assert_said_after_the_check(stderr: &str) {
     assert!(!stderr.contains("nothing was changed"), "the host's link changed: {stderr}");
     assert!(stderr.contains(AFTER_THE_CHECK), "{stderr}");
+    assert!(!stderr.contains(".."), "one period ends each sentence: {stderr}");
 }
+
+/// A computer with no password store ath can use cannot keep the link's
+/// sign-in. `ath mcp link` says so, and how to fix it, before the sign-in and
+/// before the host's check, so it never takes the link from another computer.
+/// It gives no advice about gateway keys, which cannot fix a link.
+#[test]
+fn a_computer_with_no_password_store_is_refused_before_the_host_check() {
+    use athleticstandard::runtime::keyring::OsSecretStore;
+    let host = Host::start();
+    let computer = Computer::new();
+    let missing = [
+        (OsSecretStore::secret_service("athleticstandard-test", None), "Install the secret service (secret-tool)"),
+        (OsSecretStore::credential_manager("athleticstandard-test", None), "PowerShell"),
+    ];
+    for (store, fix) in missing {
+        let mut session = common::Session::piped(computer.record.parent().unwrap());
+        session.env = computer.env();
+        session.services.secret_store = Some(Rc::new(store) as Rc<dyn SecretStore>);
+        session.services.open_browser = follow;
+        let refused = session.run(&["mcp", "link", &host.base, "--file", &computer.record.display().to_string()]);
+        assert_eq!(refused.status, 1, "{refused:?}");
+        assert!(refused.stderr.contains("no password store ath can use"), "{refused:?}");
+        assert!(refused.stderr.contains(fix), "{refused:?}");
+        assert!(refused.stderr.contains("then run ath mcp link again"), "{refused:?}");
+        assert!(refused.stderr.contains("Nothing was changed"), "{refused:?}");
+        for advice in ["AI_GATEWAY_API_KEY", "OPENROUTER_API_KEY", ".."] {
+            assert!(!refused.stderr.contains(advice), "{advice}: {refused:?}");
+        }
+    }
+    let seen = host.seen.lock().unwrap();
+    assert!(seen.token_requests.is_empty(), "no sign-in: {:?}", seen.token_requests);
+    assert!(seen.hellos.is_empty(), "no check reached the host: {:?}", seen.hellos);
+    assert_eq!(settings::load(&computer.env()).unwrap().link, None);
+}
+
+/// The host refuses the link's sign-in before the computer sends its hello, so
+/// the host changed nothing, and `ath mcp link` says so.
+#[test]
+fn a_link_check_that_fails_before_the_hello_says_nothing_was_changed() {
+    let host = Host::start();
+    host.script.lock().unwrap().refuse_all = true;
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    let session = session(&computer, &store);
+    let failed = session.run(&["mcp", "link", &host.base, "--file", &computer.record.display().to_string()]);
+    assert_eq!(failed.status, 1, "{failed:?}");
+    assert_eq!(host.hellos(), 0, "{failed:?}");
+    assert!(
+        failed.stderr.contains("refused the sign-in") && failed.stderr.contains("nothing was changed"),
+        "{failed:?}"
+    );
+    assert!(!failed.stderr.contains("may already count"), "{failed:?}");
+}
+
+/// The connection ends after the computer sent its hello and before the
+/// host's welcome. The host may have saved the new identity and closed
+/// another computer's link already (D407), so `ath mcp link` does not say that
+/// nothing was changed. It says what the host may have done, that the earlier
+/// link of this record may be refused, and to run `ath mcp link` again.
+#[test]
+fn a_link_check_that_fails_after_the_hello_says_what_the_host_may_have_changed() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+    // The host reads the hello, then drops the connection with no answer.
+    host.then(Vec::new());
+    let session = session(&computer, &store);
+    let failed = session.run(&["mcp", "link", &host.base, "--file", &computer.record.display().to_string()]);
+    assert_eq!(failed.status, 1, "{failed:?}");
+    assert_eq!(host.hellos(), 1, "{failed:?}");
+    assert!(!failed.stderr.to_lowercase().contains("nothing was changed"), "{failed:?}");
+    assert!(failed.stderr.contains(MAY_HAVE_CHANGED), "{failed:?}");
+    assert!(failed.stderr.contains(EARLIER_LINK_MAY_BE_REFUSED), "{failed:?}");
+    assert!(!failed.stderr.contains(".."), "{failed:?}");
+    assert_eq!(settings::load(&computer.env()).unwrap().link.unwrap().computer_id, COMPUTER_ID);
+}
+
+/// What `ath mcp link` says when the check fails after its hello was sent.
+const MAY_HAVE_CHANGED: &str = "The host may already count this computer as the one linked to this record, and may have disconnected another computer that held the link. Run ath mcp link again";
 
 /// After a new browser sign-in, a step after the check fails. The earlier link
 /// of the same record kept its old identity, so the message says that the
@@ -1660,6 +1744,7 @@ fn a_new_sign_in_that_cannot_be_saved_is_kept_and_used_for_the_next_renewal() {
     assert_eq!(host.hellos(), 2, "the second renewal used the new sign-in, not the ended one: {log}");
     assert!(link_state(&computer).detail.contains("Allow again"), "{log}");
     assert!(log.contains("could not be saved"), "the athlete is told: {log}");
+    assert!(!log.contains(".."), "one period ends each sentence: {log}");
 }
 
 #[test]

@@ -283,11 +283,13 @@ fn said(message: &str) -> CallToolResponse {
 /// section 12.5, D418). The athlete may run it in another folder, so it names
 /// the record the chat was about when `record` gives its path on this
 /// computer. A hosted connector does not know that path (D384), so its command
-/// names no file, and the refusal says where to run it.
+/// names no file, and the refusal says where to run it. Without `--file`, ath
+/// finds only `athlete.ath.sqlite` in the folder, so the refusal also says
+/// when to add `--file` (D425).
 fn no_forms(tool: &'static ToolSpec, inputs: &Map<String, Value>, record: Option<&str>, hosted: bool) -> String {
     match super::run::terminal(tool, inputs, record.map(std::path::Path::new), hosted) {
         Ok(command) if record.is_none() => format!(
-            "{}\nThe command names no file, because this connector does not know where the record is on the athlete's computer. Run it in the folder that holds the record.",
+            "{}\nThe command names no file, because this connector does not know where the record is on the athlete's computer. Run it in the folder that holds the record. If the record's file is not named athlete.ath.sqlite, add --file with its path.",
             confirm::terminal_command(&command)
         ),
         Ok(command) => confirm::terminal_command(&command),
@@ -468,8 +470,9 @@ mod tests {
 
     const ID: &str = "01890f3e-e7d3-7cc0-88c8-000000000018";
 
-    /// The sentence a hosted connector adds to its terminal command.
+    /// The sentences a hosted connector adds to its terminal command.
     const RUN_IT_THERE: &str = "Run it in the folder that holds the record.";
+    const OTHER_NAME: &str = "If the record's file is not named athlete.ath.sqlite, add --file with its path.";
 
     fn erase_inputs() -> Map<String, Value> {
         serde_json::json!({ "record_id": ID, "revision": 2 }).as_object().unwrap().clone()
@@ -483,13 +486,18 @@ mod tests {
     fn a_terminal_command_with_no_file_says_where_to_run_it() {
         let erase = catalog::find("erase").unwrap();
         let hosted = no_forms(erase, &erase_inputs(), None, true);
-        assert!(hosted.contains(&format!("ath erase --revision 2 {ID}")), "{hosted}");
-        assert!(!hosted.contains("--file"), "{hosted}");
+        // The command is on the first line; the sentences after it may name --file.
+        let command = hosted.lines().next().unwrap();
+        assert!(command.ends_with(&format!("ath erase --revision 2 {ID}")), "{hosted}");
+        assert!(!command.contains("--file"), "{hosted}");
         assert!(hosted.contains(RUN_IT_THERE), "{hosted}");
+        // Without --file, ath finds only athlete.ath.sqlite in the folder.
+        assert!(hosted.contains(OTHER_NAME), "{hosted}");
 
         let record = "/athlete/athlete.ath.sqlite";
         let local = no_forms(erase, &erase_inputs(), Some(record), false);
         assert!(local.contains(&format!("--file {record}")), "{local}");
         assert!(!local.contains(RUN_IT_THERE), "{local}");
+        assert!(!local.contains(OTHER_NAME), "{local}");
     }
 }

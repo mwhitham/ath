@@ -1290,6 +1290,12 @@ pub fn remove(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let mut cleared: Vec<String> = Vec::new();
     for seen in chosen {
         let had_settings = saved.apps.contains_key(seen.app.id);
+        // What the entry named ath is, when it is not this connector's, in
+        // the words install and status use.
+        let theirs = match &seen.entry {
+            Ok(Found::Other) => format!("is {OTHER_SERVER}"),
+            _ => "starts another program".to_string(),
+        };
         let (result, detail) = match &seen.entry {
             Err(error) => ("failed", error.clone()),
             Ok(Found::Entry(_)) if seen.ours => match apps::remove(seen.app, &env) {
@@ -1305,11 +1311,11 @@ pub fn remove(context: &mut Context<'_>, args: &Args) -> CommandResult {
             Ok(_) if had_settings => (
                 "cleared",
                 format!(
-                    "its entry named ath starts another program, so that entry was left alone; its saved settings were cleared, and the connector refuses {} until ath mcp install {} sets it up again",
+                    "its entry named ath {theirs}, so that entry was left alone; its saved settings were cleared, and the connector refuses {} until ath mcp install {} sets it up again",
                     seen.app.name, seen.app.id
                 ),
             ),
-            Ok(_) => ("left", "its entry named ath starts another program".to_string()),
+            Ok(_) => ("left", format!("its entry named ath {theirs}")),
         };
         if result != "failed" && (had_settings || result == "removed") {
             cleared.push(seen.app.id.to_string());

@@ -286,11 +286,13 @@ fn approved_client(hosted: &Arc<Hosted>, subject: &str, protocol: Protocol) -> C
 /// The stand-ins every command in this process finds on `PATH`, set once for
 /// the whole test program. On macOS and Linux they are the password store's
 /// own programs, keeping secrets in a folder; on Windows the folder is empty,
-/// so PowerShell, which reaches Credential Manager, is not found.
+/// so PowerShell, which reaches Credential Manager, is not found. The computer
+/// is never dropped, so its folder is under this run's own folder, which the
+/// next run removes.
 fn stand_ins() -> &'static Path {
     static STAND_INS: OnceLock<Computer> = OnceLock::new();
     let computer = STAND_INS.get_or_init(|| {
-        let computer = Computer::new(true);
+        let computer = Computer::new_in(&support::temporary("ath-host-stand-ins-"), true);
         std::env::set_var("PATH", &computer.bin);
         computer
     });
@@ -425,6 +427,16 @@ fn a_chat_app_without_a_sign_in_is_told_where_to_sign_in_over_https() {
     let found: Value = hosted.agent().get(&metadata).call().unwrap().into_json().unwrap();
     assert_eq!(found["resource"], format!("{}/mcp", hosted.url));
     assert_eq!(found["authorization_servers"], json!([hosted.provider.issuer]));
+}
+
+/// The stand-ins' folder is under this run's own folder, which the next run of
+/// this test program removes. Rust never drops a value in a `static`, so a
+/// folder made straight in the temporary folder would stay after every run.
+#[test]
+fn the_stand_ins_folder_is_under_this_runs_folder() {
+    let run = support::temporary("ath-host-run-");
+    let run = run.parent().unwrap();
+    assert!(stand_ins().starts_with(run), "{} is not under {}", stand_ins().display(), run.display());
 }
 
 #[test]

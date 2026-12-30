@@ -84,18 +84,25 @@ class HostTest {
     private fun connectorFrom(body: String): ConnectorCapabilities? =
         ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
             val reply = Thread {
-                server.accept().use { socket ->
-                    val request = socket.getInputStream().bufferedReader()
-                    do {
-                        val line = request.readLine()
-                    } while (!line.isNullOrEmpty())
-                    val bytes = body.toByteArray()
-                    socket.getOutputStream().apply {
-                        write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
-                            "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n").toByteArray())
-                        write(bytes)
-                        flush()
+                // A client that fails before it connects leaves accept() waiting until
+                // the server closes. accept() then throws on this thread, where nothing
+                // else would catch it and the test process would stop, so the test
+                // reports the client's own failure instead.
+                try {
+                    server.accept().use { socket ->
+                        val request = socket.getInputStream().bufferedReader()
+                        do {
+                            val line = request.readLine()
+                        } while (!line.isNullOrEmpty())
+                        val bytes = body.toByteArray()
+                        socket.getOutputStream().apply {
+                            write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
+                                "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n").toByteArray())
+                            write(bytes)
+                            flush()
+                        }
                     }
+                } catch (closed: java.io.IOException) {
                 }
             }
             reply.start()

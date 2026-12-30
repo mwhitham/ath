@@ -249,15 +249,31 @@ fn failure_text(failure: Failure) -> String {
 /// record kept its old identity, after a new browser sign-in: the host may
 /// then refuse it until `ath mcp link` runs again.
 fn after_the_check(error: &str, earlier_kept_old_identity: bool) -> String {
-    let earlier = if earlier_kept_old_identity {
-        ". Until then, the earlier link on this computer may be refused, because the host may count it as another computer"
-    } else {
-        ""
-    };
+    let earlier = if earlier_kept_old_identity { EARLIER_MAY_BE_REFUSED } else { "" };
+    // A password store's refusal ends with its own period.
+    let error = error.trim_end_matches('.');
     format!(
         "{error}. The host already counts this computer as the one linked to this record, and disconnected any other computer that held the link. Fix the problem, then run ath mcp link again{earlier}"
     )
 }
+
+/// The message for a check of `ath mcp link` that fails after its hello was
+/// sent, when the host did not answer in time or the connection ended. The
+/// host may have acted on the hello already (D407), so the message does not
+/// say that nothing was changed. `earlier_of_this_record` is true when the
+/// earlier link on this computer is of the same record: it keeps its old
+/// identity, which the host may refuse now.
+fn after_the_hello(error: &str, earlier_of_this_record: bool) -> String {
+    let earlier = if earlier_of_this_record { EARLIER_MAY_BE_REFUSED } else { "" };
+    format!(
+        "{error}. The host may already count this computer as the one linked to this record, and may have disconnected another computer that held the link. Run ath mcp link again{earlier}"
+    )
+}
+
+/// What a failed `ath mcp link` adds when the earlier link of the same record
+/// kept an identity the host may no longer hold.
+const EARLIER_MAY_BE_REFUSED: &str =
+    ". Until then, the earlier link on this computer may be refused, because the host may count it as another computer";
 
 fn now_utc() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
@@ -270,6 +286,15 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let record = context.find_database(args.value("file"))?;
     let database_id = relay::database_id(&record).map_err(refuse)?;
     let env = context.io.env.clone();
+    let store = context.secret_store();
+    // A computer that cannot keep the link's sign-in stops before the
+    // sign-in, and before the host's check, which would take the record's
+    // link from another computer (D425).
+    if let Err(missing) = store.can_save() {
+        return Err(refuse(format!(
+            "the link's sign-in cannot be kept: {missing}, then run ath mcp link again. Nothing was changed"
+        )));
+    }
     // Only the link is read now. Each save below changes the settings as they
     // are on disk then, so another command's change made while the browser
     // was open is kept.
@@ -279,7 +304,6 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let provider = sign_in::discover(&issuer)?;
     let wanted = login_program(context)?;
     let scheduler = scheduler(&env)?;
-    let store = context.secret_store();
     let account = relay::account(&host);
     // A link that is running stops first, so two processes never use one
     // sign-in at the same time. Its login item stays until the new link
@@ -327,12 +351,20 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
     // settings folder does not count as this computer from now on.
     let computer_id = uuid::Uuid::new_v4().simple().to_string();
     let check = relay::hello(&database_id, Some(&computer_id), true);
+    let same_record =
+        |link: &LinkSettings| link.host == host && relay::database_id(&link.record).is_ok_and(|id| id == database_id);
+    let earlier_of_this_record = previous.as_ref().is_some_and(same_record);
     match relay::open(&offered.links, &tokens.access_token, &check, CONNECT_WAIT) {
         Ok((socket, _)) => socket.close("checked"),
         Err(OpenError::Closed(code, reason)) => {
             let message =
                 relay::stop_for(code, &reason, &host).unwrap_or_else(|| OpenError::Closed(code, reason).to_string());
             return Err(restore(context, refuse(format!("{message} Nothing was changed"))));
+        }
+        // The earlier link keeps its old identity: whether the host saved the
+        // new one is not known.
+        Err(OpenError::Unanswered(error)) => {
+            return Err(restore(context, refuse(after_the_hello(&error, earlier_of_this_record))));
         }
         Err(error) => return Err(restore(context, refuse(format!("{error}; nothing was changed")))),
     }
@@ -342,9 +374,6 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
     // below can fail. Then the earlier link starts again as the computer the
     // host knows, not as another computer. After a new browser sign-in the
     // person may differ, and their row kept the old identity.
-    let same_record =
-        |link: &LinkSettings| link.host == host && relay::database_id(&link.record).is_ok_and(|id| id == database_id);
-    let earlier_of_this_record = previous.as_ref().is_some_and(same_record);
     // A step below that fails says what the host changed (D407).
     let earlier_kept_old_identity = signed_in && earlier_of_this_record;
     if !signed_in && earlier_of_this_record {

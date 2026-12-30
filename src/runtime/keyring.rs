@@ -126,6 +126,14 @@ pub trait SecretStore {
     fn get(&self, account: &str) -> Option<String>;
     fn set(&self, account: &str, secret: &str) -> Result<(), KeyRefusal>;
     fn delete(&self, account: &str);
+
+    /// Whether this store could save a secret at all, checked before a step
+    /// that must not happen when the secret cannot be kept. The refusal says
+    /// what is missing and how to add it, with no final period, so the caller
+    /// can say what to do next. A store that passes may still refuse a save.
+    fn can_save(&self) -> Result<(), KeyRefusal> {
+        Ok(())
+    }
 }
 
 /// An in-memory store for tests. It is never used as a fallback.
@@ -335,6 +343,34 @@ impl SecretStore for OsSecretStore {
             Backend::SecretService { secret_tool: None } | Backend::CredentialManager { powershell: None } => {
                 Err(KeyRefusal::new(missing_store_message()))
             }
+        }
+    }
+
+    fn can_save(&self) -> Result<(), KeyRefusal> {
+        let missing =
+            |reason: &str| Err(KeyRefusal::new(format!("this computer has no password store ath can use{reason}")));
+        match &self.backend {
+            Backend::Keychain { security } => {
+                let found = if security.components().count() > 1 {
+                    super::is_executable(security)
+                } else {
+                    security.to_str().and_then(super::find_on_path).is_some()
+                };
+                if found {
+                    Ok(())
+                } else {
+                    missing(
+                        ", because the security program, which reaches Keychain, is not on PATH. Add /usr/bin to PATH",
+                    )
+                }
+            }
+            Backend::SecretService { secret_tool: Some(_) } | Backend::CredentialManager { powershell: Some(_) } => {
+                Ok(())
+            }
+            Backend::SecretService { secret_tool: None } => missing(". Install the secret service (secret-tool)"),
+            Backend::CredentialManager { powershell: None } => missing(
+                ", because PowerShell, which reaches Credential Manager, is not on PATH. Add PowerShell to PATH",
+            ),
         }
     }
 
@@ -926,5 +962,31 @@ mod tests {
         };
         assert_eq!(read_secret_until(&mut Interrupted, &stopped).unwrap_err().message, "nothing was saved.");
         assert_eq!(checks.get(), 3);
+    }
+
+    /// A store whose program is missing cannot save, and says what is missing
+    /// with no advice about gateway keys. A store whose program is there can.
+    #[test]
+    fn a_store_can_save_only_when_its_program_is_there() {
+        let here = std::env::current_exe().unwrap();
+        for store in [
+            OsSecretStore::keychain(KEYRING_SERVICE, here.clone()),
+            OsSecretStore::secret_service(KEYRING_SERVICE, Some(here.clone())),
+            OsSecretStore::credential_manager(KEYRING_SERVICE, Some(here.clone())),
+        ] {
+            assert_eq!(store.can_save(), Ok(()), "{store:?}");
+        }
+        let missing = [
+            (OsSecretStore::keychain(KEYRING_SERVICE, here.with_file_name("no-such-security")), "Keychain"),
+            (OsSecretStore::secret_service(KEYRING_SERVICE, None), "secret-tool"),
+            (OsSecretStore::credential_manager(KEYRING_SERVICE, None), "PowerShell"),
+        ];
+        for (store, named) in missing {
+            let refusal = store.can_save().unwrap_err().message;
+            assert!(refusal.starts_with("this computer has no password store ath can use"), "{refusal}");
+            assert!(refusal.contains(named), "{refusal}");
+            assert!(!refusal.ends_with('.') && !refusal.contains("API_KEY"), "{refusal}");
+        }
+        assert_eq!(MemorySecretStore::new().can_save(), Ok(()));
     }
 }
