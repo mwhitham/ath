@@ -54,7 +54,7 @@ Every request to the host API needs an access token in the `Authorization: Beare
 - [`GET /.well-known/oauth-protected-resource`](/api-reference/discovery/get-protected-resource): tells an app where to get a token.
 - [`GET /v1/capabilities`](/api-reference/discovery/get-capabilities): says what the host offers.
 - [`GET /v1/health`](/api-reference/discovery/get-health): a health check that answers while the host runs.
-- [`GET /v1/ready`](/api-reference/discovery/get-ready): a health check that also tests the storage and the sign-in provider.
+- [`GET /v1/ready`](/api-reference/discovery/get-ready): a health check that also checks that the host can read its directory database, write where it keeps records, and read the sign-in provider's signing keys. With libSQL storage, it does not reach each record's database or the bucket.
 - [`POST /v1/transfers/{transfer_id}/verify`](/api-reference/moves/verify-transfer): one host calls it on another during a move.
 
 The routes for chat apps have their own sign-in, as [Chat apps and linked computers](#chat-apps-and-linked-computers) explains.
@@ -169,7 +169,7 @@ For `ath mcp unlink`, the computer sends `goodbye` in place of `hello`. The host
 
 When the athlete deletes a record on the account page, its computer stays unlinked. The host refuses it with code 4001 until the athlete chooses **Allow again**.
 
-After the athlete deletes the whole account, a computer cannot sign them up again by itself. The host refuses it with code 4002 until the athlete signs in to the host again, such as on its account page. Then the athlete runs `ath mcp link` on the computer.
+After the athlete deletes the whole account, no app or computer can sign them up again by itself. The host refuses a computer with code 4002 until the athlete signs in on the host's account page. Then the athlete runs `ath mcp link` on the computer. Until that sign-in, a chat app or another app that still holds a sign-in gets `403 permission_denied` too.
 
 ### Pages for the athlete
 

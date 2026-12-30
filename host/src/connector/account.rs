@@ -674,6 +674,11 @@ async fn directory_data(state: &AppState, principal_id: &str, packed: &[Packed<'
             "linked_computer": copy.database_id.as_deref().and_then(live),
         }));
     }
+    // The host keeps the read counts of a record the person deleted
+    // (D413), so the download lists them too.
+    for (athlete_id, entry) in directory.reads_of_deleted_records(principal_id).await.map_err(failed)? {
+        reads.push(json!({ "athlete_id": athlete_id, "record_deleted": true, "read": entry }));
+    }
     for link in links.iter().filter(|link| link.unlinked_at.is_none()) {
         if packed.iter().any(|(copy, _)| copy.database_id.as_deref() == Some(link.database_id.as_str())) {
             continue;

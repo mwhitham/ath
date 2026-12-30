@@ -189,7 +189,7 @@ fn idempotency_key(required: bool) -> Value {
 const ERRORS: &[(&str, &str)] = &[
     ("400", "`invalid`: the request is malformed, or a body does not match its shape."),
     ("401", "`sign_in_required`: no token, or a token the host refuses. The answer has a `WWW-Authenticate` header naming the protected-resource metadata."),
-    ("403", "`permission_denied`: the route or permission is not the caller's. `app_disconnected`: the owner disconnected this app from the record."),
+    ("403", "`permission_denied`: the route or permission is not the caller's, or the person deleted their account on this host and has not signed in on the host's own pages since. `app_disconnected`: the owner disconnected this app from the record."),
     ("404", "`not_found`: no such resource, or nothing the caller may see. An unknown record and one that is not shared get the same answer."),
     ("409", "`stale`, `request_conflict`, or `host_moving`."),
     ("413", "`limit_reached`: the body is larger than the host allows."),
@@ -397,7 +397,9 @@ fn statuses_before_limits(operation: &Operation) -> Vec<u16> {
     if !matches!(operation.who, Who::Anyone | Who::CodeHolder) {
         statuses.push(401);
     }
-    if operation.path.contains("{id}") || operation.id == "createAthlete" {
+    // Every signed-in route refuses a person whose account was deleted
+    // (D414).
+    if operation.path.contains("{id}") || !matches!(operation.who, Who::Anyone | Who::CodeHolder) {
         statuses.push(403);
     }
     if operation.path.contains('{') || operation.id == "acceptGrantOffer" {

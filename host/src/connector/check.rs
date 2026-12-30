@@ -87,6 +87,34 @@ fn names(settings: &Value, key: &str) -> Vec<String> {
     settings[key].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect()
 }
 
+/// True for an address a sign-in can use: a whole `https` address, or plain
+/// `http` on this machine only, as a test provider is.
+fn sign_in_address(text: &str) -> bool {
+    let Ok(url) = url::Url::parse(text) else { return false };
+    match (url.scheme(), url.host()) {
+        ("https", Some(_)) => true,
+        ("http", Some(url::Host::Domain(name))) => name.eq_ignore_ascii_case("localhost"),
+        ("http", Some(url::Host::Ipv4(address))) => address.is_loopback(),
+        ("http", Some(url::Host::Ipv6(address))) => address.is_loopback(),
+        _ => false,
+    }
+}
+
+/// The finding for one of the two addresses every sign-in uses. Claude,
+/// ChatGPT, and the host's own pages all need both, so a missing or unusable
+/// one is a problem.
+fn sign_in_endpoint(settings: &Value, key: &str, what: &str, found: &str) -> Finding {
+    match &settings[key] {
+        Value::String(address) if sign_in_address(address) => ok(format!("{found} {address}.")),
+        Value::Null => problem(format!(
+            "The settings name no {key}, {what}. Claude, ChatGPT, and the host's own pages need it for every sign-in."
+        )),
+        other => problem(format!(
+            "The settings give {other} as the {key}, {what}. That is not a whole address that starts with https://, so Claude, ChatGPT, and the host's own pages cannot use it."
+        )),
+    }
+}
+
 /// What a chat app would refuse in these settings, read from `address`.
 pub fn review(config: &Config, address: &str, settings: &Value) -> Vec<Finding> {
     let mut findings = vec![ok(format!("The provider publishes its settings at {address}."))];
@@ -98,6 +126,18 @@ pub fn review(config: &Config, address: &str, settings: &Value) -> Vec<Finding> 
         )),
         None => problem("The settings name no issuer, so chat apps cannot check that they reached the right provider."),
     });
+    findings.push(sign_in_endpoint(
+        settings,
+        "authorization_endpoint",
+        "the address where a person signs in",
+        "A sign-in starts at",
+    ));
+    findings.push(sign_in_endpoint(
+        settings,
+        "token_endpoint",
+        "the address that gives an app its tokens after a sign-in",
+        "Apps get their tokens from",
+    ));
     // WorkOS gives every app registered by hand, such as `ath`, a phone app, or
     // the host's own pages, the environment's client ID as the audience. This
     // is advice, not a problem: the setting is right for any other provider.
@@ -185,7 +225,9 @@ pub fn check_sign_in(config: &Config) -> Vec<Finding> {
     }
 }
 
-/// The report as text: one line for each finding, then a summary.
+/// The report as text: one line for each finding, then a summary. The check
+/// reads only the published settings, so with no problem it says the settings
+/// look right, and that a real sign-in is the final test.
 pub fn render(findings: &[Finding]) -> String {
     let mut lines: Vec<String> = findings
         .iter()
@@ -200,7 +242,8 @@ pub fn render(findings: &[Finding]) -> String {
         .collect();
     let problems = findings.iter().filter(|finding| !finding.ok).count();
     lines.push(match problems {
-        0 => "Claude and ChatGPT can sign in through this provider.".to_string(),
+        0 => "The provider's settings look right for Claude and ChatGPT. A real sign-in from a chat app is the final test."
+            .to_string(),
         1 => "1 problem: fix it before you add the connector to Claude or ChatGPT.".to_string(),
         count => format!("{count} problems: fix them before you add the connector to Claude or ChatGPT."),
     });

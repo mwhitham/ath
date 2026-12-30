@@ -492,8 +492,8 @@ enum Person {
     /// are all unlinked. Such a computer may still say goodbye, and hears why
     /// it stays unlinked.
     Unknown(String),
-    /// A person whose account was deleted, who has not signed in to the host
-    /// since (D408).
+    /// A person whose account was deleted, who has not signed in on the host's
+    /// own pages since (D408, D414).
     Deleted,
 }
 

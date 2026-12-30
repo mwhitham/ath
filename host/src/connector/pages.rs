@@ -428,6 +428,9 @@ pub(crate) async fn callback(
             return message(StatusCode::BAD_GATEWAY, "Sign-in did not finish", "The host could not check the sign-in.");
         }
     };
+    // This sign-in is the person acting on the host's own pages, so it makes
+    // them again after their account was deleted. A chat app, an app of the
+    // host API, and a computer never do (D414).
     let principal = match state.directory.principal(&verified.issuer, &verified.subject, verified.name.as_deref()).await
     {
         Ok(principal) => principal,

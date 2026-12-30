@@ -218,29 +218,18 @@ impl Directory {
 
     /// The person that a computer's sign-in names, for `/v1/links`, created on
     /// first sight as [`Directory::principal`] does. `None` for a person whose
-    /// account was deleted on the account page and who has not signed in to
-    /// the host since: a computer that wakes then cannot make the person and
-    /// its link again by itself (D408).
+    /// account was deleted on the account page and who has not signed in on
+    /// the host's own pages since: a computer that wakes then cannot make the
+    /// person and its link again by itself (D408,
+    /// D414). One statement checks and makes the
+    /// row, as [`Directory::principal_unless_deleted`] does.
     pub async fn linking_principal(
         &self,
         issuer: &str,
         subject: &str,
         display_name: Option<&str>,
     ) -> DbResult<Option<Principal>> {
-        let principal_id = super::principal_id_for(issuer, subject);
-        if self.principal_by_id(&principal_id).await?.is_none() {
-            let rows = self
-                .db
-                .query(
-                    "SELECT EXISTS (SELECT 1 FROM deletions WHERE kind = 'account' AND principal_id = ?1)",
-                    vec![t(&principal_id)],
-                )
-                .await?;
-            if crate::db::first_integer(&rows).unwrap_or(0) != 0 {
-                return Ok(None);
-            }
-        }
-        self.principal(issuer, subject, display_name).await.map(Some)
+        self.principal_unless_deleted(issuer, subject, display_name).await
     }
 
     /// Record that a computer links the record `database_id`, or that it linked

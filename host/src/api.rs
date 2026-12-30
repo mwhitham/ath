@@ -156,7 +156,10 @@ async fn idempotent(State(state): State<Shared>, request: Request, next: Next) -
     let Ok(verified) = state.verifier.verify(&token, state.config.host_resource()).await else {
         return next.run(request).await;
     };
-    let Ok(principal) = state.directory.principal(&verified.issuer, &verified.subject, verified.name.as_deref()).await
+    // A person whose account was deleted is not made again here; the route
+    // refuses them.
+    let Ok(Some(principal)) =
+        state.directory.principal_unless_deleted(&verified.issuer, &verified.subject, verified.name.as_deref()).await
     else {
         return next.run(request).await;
     };
@@ -240,14 +243,34 @@ impl FromRequestParts<Shared> for Caller {
             .and_then(bearer_token)
             .ok_or_else(|| ApiError::sign_in_required("Sign in and send the access token as a Bearer token"))?;
         let verified = state.verifier.verify(token.trim(), state.config.host_resource()).await?;
+        // An app that still holds a token never brings back a deleted account.
         let principal = state
             .directory
-            .principal(&verified.issuer, &verified.subject, verified.name.as_deref())
+            .principal_unless_deleted(&verified.issuer, &verified.subject, verified.name.as_deref())
             .await
-            .map_err(|error| ApiError::internal("directory", error))?;
+            .map_err(|error| ApiError::internal("directory", error))?
+            .ok_or_else(|| account_deleted(state))?;
         state.limiter.person(&state.config.limits, &principal.principal_id, &parts.headers)?;
         Ok(Caller { principal, client_id: verified.client_id, service: verified.service })
     }
+}
+
+/// The refusal for a person whose account was deleted on this host, on the
+/// host API and on `/mcp`. Only a sign-in on the host's own pages makes the
+/// person again, so the refusal names the account page. A host that serves no
+/// pages now has no such sign-in, so the person asks its operator
+/// (D414).
+pub(crate) fn account_deleted(state: &AppState) -> ApiError {
+    let message = if state.config.connector.is_some() {
+        format!(
+            "Your account on this host was deleted. To use this host again, sign in on your account page first: {}/account",
+            state.config.public_base()
+        )
+    } else {
+        "Your account on this host was deleted. This host has no account page now, so ask its operator how to use it again"
+            .to_string()
+    };
+    ApiError::permission_denied(message)
 }
 
 /// How the caller relates to one athlete's record.

@@ -71,6 +71,21 @@ pub struct Deletion {
 const AUDIT_COLUMNS: &str =
     "at, actor, principal_id, client_id, athlete_id, database_id, action, tool, home, categories";
 
+/// One access log row, read as `resource_id, recipient_kind, recipient_id,
+/// client_id, category, day, reads, last_read_at`: the athlete ID and the entry.
+fn access_log_row(row: &Row) -> (String, AccessLogEntry) {
+    let entry = AccessLogEntry {
+        recipient_kind: get_text(row, 1),
+        recipient_id: get_text(row, 2),
+        client_id: get_text(row, 3),
+        category: get_text(row, 4),
+        day: get_text(row, 5),
+        reads: row.get(6).and_then(integer).unwrap_or(0),
+        last_read_at: get_text(row, 7),
+    };
+    (get_text(row, 0), entry)
+}
+
 fn audit_event(row: &Row) -> AuditEvent {
     AuditEvent {
         at: get_text(row, 0),
@@ -162,34 +177,42 @@ impl Directory {
                 vec![t(from_day), t(to_day)],
             )
             .await?;
-        Ok(rows
-            .iter()
-            .map(|row| {
-                let entry = AccessLogEntry {
-                    recipient_kind: get_text(row, 1),
-                    recipient_id: get_text(row, 2),
-                    client_id: get_text(row, 3),
-                    category: get_text(row, 4),
-                    day: get_text(row, 5),
-                    reads: row.get(6).and_then(integer).unwrap_or(0),
-                    last_read_at: get_text(row, 7),
-                };
-                (get_text(row, 0), entry)
-            })
-            .collect())
+        Ok(rows.iter().map(access_log_row).collect())
+    }
+
+    /// The access log rows of the records this person deleted, with the
+    /// athlete ID each is about, by athlete ID and then newest day first. The host keeps them after
+    /// the deletion (D413), so the account download lists
+    /// them too. A deletion record names each deleted record's athlete ID.
+    pub async fn reads_of_deleted_records(&self, principal_id: &str) -> DbResult<Vec<(String, AccessLogEntry)>> {
+        let rows = self
+            .db
+            .query(
+                "SELECT resource_id, recipient_kind, recipient_id, client_id, category, day, reads, last_read_at
+                 FROM access_log
+                 WHERE resource_id IN (SELECT athlete_id FROM deletions
+                                       WHERE kind = 'record' AND principal_id = ?1 AND athlete_id IS NOT NULL)
+                   AND NOT EXISTS (SELECT 1 FROM athletes WHERE athletes.resource_id = access_log.resource_id)
+                 ORDER BY resource_id, day DESC, recipient_kind, recipient_id, client_id, category",
+                vec![t(principal_id)],
+            )
+            .await?;
+        Ok(rows.iter().map(access_log_row).collect())
     }
 
     /// Delete every directory row about one record (spec section 15.4), in a
     /// transaction the caller commits: for a copy on this host, its athlete
-    /// row, grants, app connections, invitations, read counts, notices,
-    /// guardians, moves, erasure notes, and remembered answers; and the chat
-    /// app approvals and consents of its database ID. The computer link of the
-    /// database ID stays, marked unlinked, so a computer that was asleep cannot
-    /// link the record again by itself until the athlete chooses Allow again
-    /// (D408). It holds no health data: the database ID, the `ath` version, the
+    /// row, grants, app connections, invitations, notices, guardians, moves,
+    /// erasure notes, and remembered answers; and the chat app approvals and
+    /// consents of its database ID. The computer link of the database ID
+    /// stays, marked unlinked, so a computer that was asleep cannot link the
+    /// record again by itself until the athlete chooses Allow again (D408). It
+    /// holds no health data: the database ID, the `ath` version, the
     /// computer's link identity, and times. The account's deletion removes it.
-    /// The audit log stays: it holds no values, and an operator needs it for a
-    /// breach notice. Only a deletion request runs this, through
+    /// The audit log and the record's read counts stay (D391,
+    /// D413): they hold IDs, data categories, days, and counts,
+    /// never a value, and an operator needs them for a breach notice about a
+    /// record that is gone. Only a deletion request runs this, through
     /// [`Directory::finish_record_deletion`], so its deletion record is kept in
     /// the same transaction.
     pub(super) async fn delete_record_rows_in(
@@ -206,7 +229,6 @@ impl Directory {
                 "erasure_intents",
                 "transfers",
                 "service_records",
-                "access_log",
                 "guardian_invitations",
                 "guardians",
                 "notices",
@@ -242,21 +264,20 @@ impl Directory {
     }
 
     /// Delete a person's remaining directory rows, and the person, once each of
-    /// their records is deleted, in a transaction the caller commits: the
-    /// grants and guardianships they hold for other people's records, their
-    /// invitations, remembered answers, chat app requests, approvals, consents,
-    /// computer links, page sessions, and the reads counted for them as a
-    /// coach. Every computer link goes, unlinked ones too. A computer that
-    /// wakes later cannot make the person again: the link route refuses a
-    /// person with an account deletion record and no principal row, until they
-    /// sign in to the host again (D408). Only an account's deletion request
+    /// their records is deleted, in a transaction the caller commits: their
+    /// principal row with their name, the grants and guardianships they hold
+    /// for other people's records, their invitations, remembered answers, chat
+    /// app requests, approvals, consents, computer links, and page sessions.
+    /// Every computer link goes, unlinked ones too. The reads counted for them,
+    /// as a coach or through an app, stay with the records they read, under
+    /// their principal ID, which holds no name (D413): the
+    /// operator's breach report needs them. A chat app, an app of the host
+    /// API, or a computer cannot make the person again: each is refused while
+    /// the host holds an account deletion record and no principal row for
+    /// them, until they sign in on the host's own pages (D408,
+    /// D414). Only an account's deletion request
     /// runs this, through [`Directory::finish_account_deletion`].
     pub(super) async fn delete_account_rows_in(transaction: &mut Tx, principal_id: &str) -> DbResult<()> {
-        let coach_id = transaction
-            .query("SELECT coach_id FROM principals WHERE principal_id = ?1", vec![t(principal_id)])
-            .await?
-            .first()
-            .map(|row| get_text(row, 0));
         let person = vec![t(principal_id)];
         for statement in [
             "DELETE FROM grants WHERE coach_principal_id = ?1",
@@ -269,12 +290,8 @@ impl Directory {
             "DELETE FROM consents WHERE principal_id = ?1",
             "DELETE FROM computer_links WHERE principal_id = ?1",
             "DELETE FROM page_sessions WHERE principal_id = ?1",
-            "DELETE FROM access_log WHERE recipient_id = ?1",
         ] {
             transaction.execute(statement, person.clone()).await?;
-        }
-        if let Some(coach_id) = coach_id {
-            transaction.execute("DELETE FROM access_log WHERE recipient_id = ?1", vec![t(&coach_id)]).await?;
         }
         transaction.execute("DELETE FROM principals WHERE principal_id = ?1", person).await?;
         Ok(())

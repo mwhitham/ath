@@ -801,13 +801,15 @@ fn check_sign_in_names_what_a_chat_app_would_refuse() {
     let config = &connected.host.state.config;
     let findings = check::check_sign_in(config);
     assert!(findings.iter().all(|finding| finding.ok), "{}", check::render(&findings));
-    assert!(check::render(&findings).ends_with("Claude and ChatGPT can sign in through this provider."));
+    assert!(check::render(&findings).ends_with(CHECK_SIGN_IN_OK), "{}", check::render(&findings));
     let settings = json!({ "issuer": "https://other.example", "code_challenge_methods_supported": ["plain"] });
     let findings = check::review(config, "https://other.example/.well-known/openid-configuration", &settings);
     let problems: Vec<&str> =
         findings.iter().filter(|finding| !finding.ok).map(|finding| finding.text.as_str()).collect();
     for expected in [
         "names itself https://other.example",
+        "authorization_endpoint",
+        "token_endpoint",
         "S256",
         "authorization_response_iss_parameter_supported",
         "client_id_metadata_document_supported",
@@ -815,7 +817,7 @@ fn check_sign_in_names_what_a_chat_app_would_refuse() {
     ] {
         assert!(problems.iter().any(|problem| problem.contains(expected)), "no problem names {expected}: {problems:?}");
     }
-    assert!(check::render(&findings).contains("5 problems"), "{}", check::render(&findings));
+    assert!(check::render(&findings).contains("7 problems"), "{}", check::render(&findings));
 }
 
 /// The client ID of an invented WorkOS environment. WorkOS gives it as the
@@ -980,6 +982,8 @@ fn connector_settings(issuer: &str, audience: &str) -> ath_host::config::Config 
 fn complete_provider_settings(issuer: &str) -> Value {
     json!({
         "issuer": issuer,
+        "authorization_endpoint": format!("{issuer}/oauth2/authorize"),
+        "token_endpoint": format!("{issuer}/oauth2/token"),
         "code_challenge_methods_supported": ["S256"],
         "authorization_response_iss_parameter_supported": true,
         "client_id_metadata_document_supported": true,
@@ -992,7 +996,7 @@ fn complete_provider_settings(issuer: &str) -> Value {
 
 /// On a WorkOS host whose audience is `public_url`, `ath-host check-sign-in`
 /// advises the environment's client ID. The advice is not a problem, so the
-/// report still ends with the line that chat apps can sign in.
+/// report still ends with the line that the settings look right.
 #[test]
 fn check_sign_in_advises_the_environment_client_id_on_workos() {
     use ath_host::connector::check;
@@ -1007,7 +1011,7 @@ fn check_sign_in_advises_the_environment_client_id_on_workos() {
     assert!(advice[0].text.contains("allowed_clients"), "{}", advice[0].text);
     let report = check::render(&findings);
     assert!(report.contains("\nadvice   sign_in.audience is the host's public_url"), "{report}");
-    assert!(report.ends_with("Claude and ChatGPT can sign in through this provider."), "{report}");
+    assert!(report.ends_with(CHECK_SIGN_IN_OK), "{report}");
 
     let set_up = connector_settings(workos, ENVIRONMENT_CLIENT);
     let findings = check::review(&set_up, &address, &complete_provider_settings(workos));
@@ -1022,6 +1026,63 @@ fn check_sign_in_advises_the_environment_client_id_on_workos() {
     );
     assert!(findings.iter().all(|finding| finding.ok && !finding.advice), "{}", check::render(&findings));
 }
+
+/// `ath-host check-sign-in` reports a problem when the provider's settings
+/// leave out the address where a sign-in starts, or the address that gives
+/// the tokens, or name one that a sign-in cannot use. Plain `http` is taken
+/// only on this machine, as for a test provider.
+#[test]
+fn check_sign_in_needs_both_sign_in_addresses() {
+    use ath_host::connector::check;
+    let other = "https://sign-in.example.org";
+    let config = connector_settings(other, "https://records.example.org");
+    let address = format!("{other}/.well-known/openid-configuration");
+    let complete = complete_provider_settings(other);
+    for field in ["authorization_endpoint", "token_endpoint"] {
+        let wrong = [
+            None,
+            Some(json!("")),
+            Some(json!("not an address")),
+            Some(json!("/oauth2/token")),
+            Some(json!(42)),
+            Some(json!("ftp://sign-in.example.org/oauth2/token")),
+            Some(json!("http://sign-in.example.org/oauth2/token")),
+        ];
+        for value in wrong {
+            let mut settings = complete.clone();
+            match &value {
+                None => {
+                    settings.as_object_mut().unwrap().remove(field);
+                }
+                Some(value) => settings[field] = value.clone(),
+            }
+            let findings = check::review(&config, &address, &settings);
+            let problems: Vec<&check::Finding> = findings.iter().filter(|finding| !finding.ok).collect();
+            let report = check::render(&findings);
+            assert_eq!(problems.len(), 1, "{field} = {value:?}: {report}");
+            assert!(problems[0].text.contains(field), "{field} = {value:?}: {report}");
+            assert!(
+                report.ends_with("1 problem: fix it before you add the connector to Claude or ChatGPT."),
+                "{report}"
+            );
+        }
+    }
+
+    let findings = check::review(&config, &address, &complete);
+    assert!(findings.iter().all(|finding| finding.ok), "{}", check::render(&findings));
+    let report = check::render(&findings);
+    assert!(report.ends_with(CHECK_SIGN_IN_OK), "{report}");
+    for local in ["http://127.0.0.1:8080/oauth2/token", "http://localhost:8080/oauth2/token", "http://[::1]/token"] {
+        let mut settings = complete.clone();
+        settings["token_endpoint"] = json!(local);
+        let findings = check::review(&config, &address, &settings);
+        assert!(findings.iter().all(|finding| finding.ok), "{local}: {}", check::render(&findings));
+    }
+}
+
+/// The last line of `ath-host check-sign-in` when nothing would be refused.
+const CHECK_SIGN_IN_OK: &str =
+    "The provider's settings look right for Claude and ChatGPT. A real sign-in from a chat app is the final test.";
 
 /// A connector host refuses to start when `sign_in.audience` is the `/mcp`
 /// address, because a chat app's token would then work on the host API.
@@ -2300,6 +2361,73 @@ fn a_computer_does_not_bring_back_a_deleted_account() {
     again.stop();
 }
 
+/// A chat app's call to `/mcp`, with its status and body.
+fn mcp_greeting(connected: &Connected, token: &str) -> (u16, String) {
+    let greeting = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": { "name": "probe-chat", "version": "1.2.3" } } });
+    let request = ureq::post(&format!("{}/mcp", connected.host.url))
+        .set("Accept", "application/json, text/event-stream")
+        .set("Authorization", &format!("Bearer {token}"));
+    match request.send_json(greeting) {
+        Ok(response) => (response.status(), response.into_string().unwrap_or_default()),
+        Err(ureq::Error::Status(status, response)) => (status, response.into_string().unwrap_or_default()),
+        Err(error) => panic!("{error}"),
+    }
+}
+
+/// After the whole account is deleted, neither a chat app nor an app of the
+/// host API makes the person again: each is refused with a message that names
+/// the account page, and the host holds no row for them. A computer is refused
+/// too. Once the person signs in on the account page, each works again.
+#[test]
+fn only_the_host_s_own_pages_bring_back_a_deleted_account() {
+    let connected = connector_host();
+    connected.host_copy("athlete-1");
+    let principal = connected.principal("athlete-1");
+    let directory = &connected.host.state.directory;
+    let record = demo_record();
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let gone = browser.post(
+        &format!("{}/account/delete", connected.host.url),
+        &[("csrf", &field(&account.body, "csrf")), ("confirm", "yes")],
+    );
+    assert_eq!(gone.status, 200, "{}", gone.body);
+    let person_row = || runtime().block_on(directory.principal_by_id(&principal)).unwrap();
+    assert!(person_row().is_none());
+    let account_page = format!("{}/account", connected.host.url);
+
+    let chat = connected.chat_token("athlete-1", "chat-app");
+    let (status, body) = mcp_greeting(&connected, &chat);
+    assert_eq!(status, 403, "{body}");
+    assert!(body.contains("deleted") && body.contains(&account_page), "{body}");
+    assert!(person_row().is_none(), "a chat app did not make the person again");
+
+    let api = connected.api_token("athlete-1", ATHLETE_APP);
+    let me = call("GET", &format!("{}/v1/me", connected.host.url), &api, None, None);
+    assert_eq!(me.status, 403, "{}", me.json);
+    assert!(me.json.to_string().contains(&account_page), "{}", me.json);
+    let create = format!("{}/v1/athletes", connected.host.url);
+    let created = call("POST", &create, &api, Some(json!({})), Some("a-key-the-app-keeps"));
+    assert_eq!(created.status, 403, "{}", created.json);
+    assert!(person_row().is_none(), "an app of the host API did not make the person again");
+    assert!(runtime().block_on(directory.all_athletes_of(&principal)).unwrap().is_empty());
+
+    let woke = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).err().unwrap();
+    assert_eq!(woke.0, 4002, "{woke:?}");
+    assert!(person_row().is_none(), "a computer did not make the person again");
+
+    let page = Browser::new("athlete-1").open(&account_page);
+    assert_eq!(page.status, 200, "{}", page.body);
+    assert!(person_row().is_some(), "signing in on the account page brings the person back");
+    let (status, body) = mcp_greeting(&connected, &chat);
+    assert_eq!(status, 200, "{body}");
+    let me = call("GET", &format!("{}/v1/me", connected.host.url), &api, None, None);
+    assert_eq!(me.status, 200, "{}", me.json);
+    let again = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    again.stop();
+}
+
 /// On a host that takes people by invitation only, a computer the athlete
 /// unlinked does not keep its person admitted.
 #[test]
@@ -3303,9 +3431,124 @@ fn deleting_the_account_keeps_a_deletion_record_for_every_copy() {
     assert_eq!(deletions.last().map(|deletion| deletion.kind.as_str()), Some("account"));
 }
 
+/// `ath-host report-access` for one day, as the operator runs it.
+fn breach_report(state: &ath_host::api::Shared, day: &str) -> Vec<ath_host::report::Reached> {
+    let from = ath_host::report::window_time(day, false).unwrap();
+    let to = ath_host::report::window_time(day, true).unwrap();
+    runtime().block_on(ath_host::report::report_access(state, &from, &to)).unwrap()
+}
+
+/// A host where coach-1 reads athlete-1's completed workouts through the
+/// coach app: the host, the record's athlete ID, and the coach's principal ID.
+fn a_coach_reads_a_record() -> (Connected, String, String) {
+    let connected = connector_host_with(|config| config.sign_in.allowed_clients.push(COACH_APP.into()));
+    let id = connected.host_copy("athlete-1");
+    let url = |path: &str| format!("{}/v1/athletes/{id}{path}", connected.host.url);
+    let owner = connected.api_token("athlete-1", ATHLETE_APP);
+    let access = json!([{ "category": "completed_workouts", "detail": "summary", "operations": ["read"],
+        "window_start": "2000-01-01" }]);
+    let offer =
+        call("POST", &url("/grant-offers"), &owner, Some(json!({ "client_id": COACH_APP, "access": access })), None);
+    assert_eq!(offer.status, 201, "{}", offer.json);
+    let coach = connected.api_token("coach-1", COACH_APP);
+    let accept = format!("{}/v1/grant-offers/accept", connected.host.url);
+    let accepted = call("POST", &accept, &coach, Some(json!({ "code": offer.json["code"] })), None);
+    assert_eq!(accepted.status, 200, "{}", accepted.json);
+    let read = call("GET", &url("/shared/records"), &coach, None, None);
+    assert_eq!(read.status, 200, "{}", read.json);
+    assert!(!read.json["records"].as_array().unwrap().is_empty(), "the coach read something: {}", read.json);
+    let coach_id = connected.principal("coach-1");
+    (connected, id, coach_id)
+}
+
+/// A coach's reads stay in the breach report after the coach deletes their
+/// account: the same reader for the same day, under the coach's ID, marked as
+/// deleted. The host keeps no name or account row for the coach. The athlete
+/// still sees the reads in the record's access log. When the athlete then
+/// deletes the record, its read counts stay for the report too.
+#[test]
+fn reads_stay_in_the_breach_report_after_the_reader_or_the_record_is_deleted() {
+    let (connected, id, coach_id) = a_coach_reads_a_record();
+    let url = |path: &str| format!("{}/v1/athletes/{id}{path}", connected.host.url);
+    let owner = connected.api_token("athlete-1", ATHLETE_APP);
+    let reader = format!("person:{coach_id}");
+    let state = connected.host.state.clone();
+    let directory = &connected.host.state.directory;
+    let today = ath_host::directory::now()[..10].to_string();
+    let before = breach_report(&state, &today);
+    let row = before.iter().find(|row| row.athlete == id).unwrap_or_else(|| panic!("{before:?}"));
+    assert!(row.readers.contains(&reader), "{row:?}");
+    assert!(row.categories.contains("completed_workouts"), "{row:?}");
+
+    let mut browser = Browser::new("coach-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let gone = browser.post(
+        &format!("{}/account/delete", connected.host.url),
+        &[("csrf", &field(&account.body, "csrf")), ("confirm", "yes")],
+    );
+    assert_eq!(gone.status, 200, "{}", gone.body);
+    assert!(
+        runtime().block_on(directory.principal_by_id(&coach_id)).unwrap().is_none(),
+        "the coach's name and account row are gone"
+    );
+    let deleted_reader = format!("{reader} (account deleted)");
+    let after = breach_report(&state, &today);
+    let row = after.iter().find(|row| row.athlete == id).unwrap_or_else(|| panic!("{after:?}"));
+    assert!(row.readers.contains(&deleted_reader), "the same reader, marked as deleted: {row:?}");
+    assert!(row.categories.contains("completed_workouts"), "{row:?}");
+    assert!(!ath_host::report::render(&after).contains("coach-1"), "the report names nobody");
+    let log = call("GET", &url("/access-log"), &owner, None, None);
+    assert_eq!(log.status, 200, "{}", log.json);
+    assert!(log.json.to_string().contains(&coach_id), "the athlete still sees the coach's reads: {}", log.json);
+
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let deleted = browser.post(
+        &format!("{}/account/records/delete", connected.host.url),
+        &[("csrf", &field(&account.body, "csrf")), ("athlete", &id), ("confirm", "yes")],
+    );
+    assert_eq!(deleted.status, 200, "{}", deleted.body);
+    assert!(runtime().block_on(directory.athlete(&id)).unwrap().is_none(), "the record is deleted");
+    let last = breach_report(&state, &today);
+    let row = last.iter().find(|row| row.athlete == id).unwrap_or_else(|| panic!("{last:?}"));
+    assert_eq!(row.owner, "deleted", "{row:?}");
+    assert!(row.readers.contains(&deleted_reader) && row.categories.contains("completed_workouts"), "{row:?}");
+}
+
+/// The account download lists the read counts of a record the athlete
+/// deleted, because the host keeps them (spec section 15.4): a coach reads,
+/// the athlete deletes the record, and the download still has the coach's
+/// reads, marked as reads of a deleted record.
+#[test]
+fn the_download_keeps_the_reads_of_a_deleted_record() {
+    let (connected, id, coach_id) = a_coach_reads_a_record();
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let deleted = browser.post(
+        &format!("{}/account/records/delete", connected.host.url),
+        &[("csrf", &field(&account.body, "csrf")), ("athlete", &id), ("confirm", "yes")],
+    );
+    assert_eq!(deleted.status, 200, "{}", deleted.body);
+    let directory = &connected.host.state.directory;
+    let kept = runtime().block_on(directory.reads_of_deleted_records(&connected.principal("athlete-1"))).unwrap();
+    assert!(kept.iter().any(|(athlete, entry)| *athlete == id && entry.recipient_id == coach_id), "{kept:?}");
+    let (status, _, bytes) = browser.download(&format!("{}/account/export", connected.host.url));
+    assert_eq!(status, 200);
+    let files = unzipped(&bytes);
+    let data: Value = serde_json::from_slice(&files["directory.json"]).unwrap();
+    let reads = data["reads"].as_array().unwrap();
+    let coach_read = reads.iter().find(|entry| entry["athlete_id"] == id && entry["read"]["recipient_id"] == coach_id);
+    let coach_read = coach_read.unwrap_or_else(|| panic!("the coach's reads of the deleted record: {data}"));
+    assert_eq!(coach_read["read"]["category"], "completed_workouts", "{coach_read}");
+    assert_eq!(coach_read["record_deleted"], true, "{coach_read}");
+    assert!(data["records"].as_array().unwrap().iter().all(|record| record["athlete_id"] != id), "{data}");
+}
+
 /// With libSQL storage, a photo list that cannot be read stops the deletion
 /// before the database goes, so no photo is left without its record. The
-/// deletion finishes once the list can be read.
+/// deletion finishes once the list can be read. The list is read from the
+/// server database, so a record at an older SQL step can be deleted too
+/// (D410).
 #[test]
 fn a_photo_list_that_cannot_be_read_stops_the_deletion_before_the_database() {
     let (connected, bucket, server) = remote_connector_host();
@@ -3313,9 +3556,19 @@ fn a_photo_list_that_cannot_be_read_stops_the_deletion_before_the_database() {
     let data = connected.host.state.config.data_directory.clone();
     let database = server.join(format!("{}.sqlite", id.replace('_', "-")));
     assert_eq!(bucket.objects.lock().unwrap().len(), 1, "the demo record's photo is in the bucket");
-    // The working copy's photo entry cannot be read.
+    // The server database's photo entry cannot be read.
     let working = data.join("working").join(&id);
-    rusqlite::Connection::open(working.join("athlete.ath.sqlite"))
+    let photo_entries: Vec<(String, i64, String)> = {
+        let server_database = rusqlite::Connection::open(&database).unwrap();
+        let mut statement = server_database
+            .prepare("SELECT record_id, revision, record_json FROM record_revisions WHERE record_type = 'attachment'")
+            .unwrap();
+        let entries =
+            statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?))).unwrap().map(Result::unwrap);
+        entries.collect()
+    };
+    assert_eq!(photo_entries.len(), 1, "the demo record has one photo entry");
+    rusqlite::Connection::open(&database)
         .unwrap()
         .execute_batch("UPDATE record_revisions SET record_json = '{}' WHERE record_type = 'attachment'")
         .unwrap();
@@ -3332,7 +3585,16 @@ fn a_photo_list_that_cannot_be_read_stops_the_deletion_before_the_database() {
     assert_eq!(bucket.objects.lock().unwrap().len(), 1, "the photo stays");
 
     // Once the list can be read, finishing removes everything.
-    std::fs::remove_dir_all(&working).unwrap();
+    let server_database = rusqlite::Connection::open(&database).unwrap();
+    for (record_id, revision, record_json) in &photo_entries {
+        server_database
+            .execute(
+                "UPDATE record_revisions SET record_json = ?3 WHERE record_id = ?1 AND revision = ?2",
+                rusqlite::params![record_id, revision, record_json],
+            )
+            .unwrap();
+    }
+    drop(server_database);
     let account = browser.open(&format!("{}/account", connected.host.url));
     let fields = form_fields(&account.body, "Finish deleting", &id);
     let finished = post_fields(&mut browser, &url, &fields);

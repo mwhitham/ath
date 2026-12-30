@@ -267,9 +267,14 @@ pub(crate) async fn mcp(State(state): State<Shared>, mut request: Request) -> Re
         return ApiError::permission_denied("A service adds data to records; it never uses the connector")
             .into_response();
     }
-    let principal = match state.directory.principal(&verified.issuer, &verified.subject, verified.name.as_deref()).await
+    // A chat app that still holds a token never brings back a deleted account.
+    let principal = match state
+        .directory
+        .principal_unless_deleted(&verified.issuer, &verified.subject, verified.name.as_deref())
+        .await
     {
-        Ok(principal) => principal,
+        Ok(Some(principal)) => principal,
+        Ok(None) => return crate::api::account_deleted(&state).into_response(),
         Err(error) => return ApiError::internal("directory", error).into_response(),
     };
     if let Err(error) = state.limiter.person(&state.config.limits, &principal.principal_id, request.headers()) {
@@ -498,8 +503,8 @@ const PREVIEWS_PER_PERSON: usize = 100;
 /// preview and its save could reach different ones.
 ///
 /// The host keeps no inputs and no plan here. An entry holds a digest of the
-/// call, the record's database ID, the home that answered, and for `log` or
-/// `grade` a digest of the plan. The digests use a key made when the host
+/// call, the record's database ID, the home that answered, and for `log`,
+/// `grade`, or `apply` a digest of the plan. The digests use a key made when the host
 /// starts, so they match nothing outside this run of the host.
 pub struct Previews {
     key: String,
@@ -513,7 +518,7 @@ struct Shown {
     call: String,
     database_id: String,
     home: Answered,
-    /// For `log` or `grade`, the plan the athlete saw, as a digest.
+    /// For `log`, `grade`, or `apply`, the plan the athlete saw, as a digest.
     plan: Option<String>,
     at: Instant,
 }
@@ -614,14 +619,14 @@ impl Previews {
         self.kept(|shown| shown.retain(|entry| !(entry.principal_id == principal_id && entry.call == call)));
     }
 
-    /// The plan a `log` or `grade` preview showed, as the digest an entry keeps.
+    /// The plan a `log`, `grade`, or `apply` preview showed, as the digest an entry keeps.
     fn plan(&self, preview: &Value) -> String {
         Previews::digest(&self.key, &[athleticstandard::mcp::local::plan_of(preview).as_bytes()])
     }
 }
 
-/// The plan a `log` or `grade` preview of the same record showed. A save of
-/// `log` or `grade` plans again, and saves only when that plan is the one the
+/// The plan a `log`, `grade`, or `apply` preview of the same record showed. A
+/// save of any of them plans again, and saves only when that plan is the one the
 /// athlete saw (spec section 12.4, D404). The host checks this when
 /// the save reaches another home than its preview, and on the copy always,
 /// because the copy's own memory of previews is shared by every person on
@@ -842,7 +847,7 @@ impl Backend for Answering {
         }
         // A save reaches only the record its preview ran on. It may land on
         // another home of that record: the copy on this host, or a computer on
-        // another link. Then a `log` or `grade` save is compared with the plan
+        // another link. Then a `log`, `grade`, or `apply` save is compared with the plan
         // shown (D404). A save with no preview remembered takes
         // the record that answers now.
         let previews = &state.connector.previews;

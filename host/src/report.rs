@@ -4,6 +4,10 @@
 //! It joins two logs. The access log counts reads through the host API by
 //! coaches, apps, and services, by day. The audit log keeps each chat app's call
 //! by the hosted connector. Neither holds a value, so the report holds none.
+//! Both stay after a record or a reader's account is deleted (D391,
+//! D413), so the report still lists those reads. A coach whose
+//! account was deleted is listed by their principal ID, which holds no name,
+//! marked `(account deleted)`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,8 +25,8 @@ pub struct Reached {
     pub owner: String,
     pub categories: BTreeSet<String>,
     /// Who read it: `person:<id>` for a coach, `app:<client>`, `service:<client>`,
-    /// `operator:<command>`, or
-    /// `chat_app:<client>`.
+    /// `operator:<command>`, or `chat_app:<client>`. A coach whose account was
+    /// deleted since is `person:<id> (account deleted)`.
     pub readers: BTreeSet<String>,
     /// The chat tools that read or changed it.
     pub tools: BTreeSet<String>,
@@ -49,13 +53,30 @@ pub async fn report_access(state: &AppState, from: &str, to: &str) -> Result<Vec
     }
     let mut reached: BTreeMap<String, Reached> = BTreeMap::new();
     let days = state.directory.access_log_days(&from[..10], &to[..10]).await.map_err(|error| error.to_string())?;
+    // Whether each coach's account was deleted, asked once for each coach.
+    let mut deleted: BTreeMap<String, bool> = BTreeMap::new();
     for (athlete, entry) in days {
-        let row = reached.entry(athlete.clone()).or_insert_with(|| Reached { athlete, ..Reached::default() });
-        row.categories.insert(entry.category);
         let reader = match entry.recipient_kind.as_str() {
-            "person" => format!("person:{}", entry.recipient_id),
+            "person" => {
+                let gone = match deleted.get(&entry.recipient_id) {
+                    Some(gone) => *gone,
+                    None => {
+                        let gone = state
+                            .directory
+                            .account_deleted(&entry.recipient_id)
+                            .await
+                            .map_err(|error| error.to_string())?;
+                        deleted.insert(entry.recipient_id.clone(), gone);
+                        gone
+                    }
+                };
+                let marked = if gone { " (account deleted)" } else { "" };
+                format!("person:{}{marked}", entry.recipient_id)
+            }
             kind => format!("{kind}:{}", entry.client_id),
         };
+        let row = reached.entry(athlete.clone()).or_insert_with(|| Reached { athlete, ..Reached::default() });
+        row.categories.insert(entry.category);
         row.readers.insert(reader);
     }
     let events = state.directory.audit_between(from, to).await.map_err(|error| error.to_string())?;

@@ -728,8 +728,58 @@ impl Directory {
         &self.db
     }
 
+    /// The principal for a verified issuer and subject, as [`Directory::principal`]
+    /// makes it, or `None` for a person whose account was deleted and who has not
+    /// signed in on the host's own pages since: the host holds an account deletion
+    /// record for them and no principal row (D408, D414).
+    /// A chat app's call and an app of the host API use this, and so does a
+    /// computer's link, through [`Directory::linking_principal`]. So none of
+    /// them brings the person back by itself. Only the sign-in of the
+    /// host's pages, such as the account page, uses [`Directory::principal`].
+    /// One statement checks and makes the row, so an account deletion that
+    /// finishes meanwhile is never undone.
+    pub async fn principal_unless_deleted(
+        &self,
+        issuer: &str,
+        subject: &str,
+        display_name: Option<&str>,
+    ) -> DbResult<Option<Principal>> {
+        let principal_id = principal_id_for(issuer, subject);
+        self.db
+            .execute(
+                "INSERT INTO principals (principal_id, issuer, subject, display_name, coach_id, created_at)
+                 SELECT ?1, ?2, ?3, ?4, ?5, ?6
+                 WHERE EXISTS (SELECT 1 FROM principals WHERE principal_id = ?1)
+                    OR NOT EXISTS (SELECT 1 FROM deletions WHERE kind = 'account' AND principal_id = ?1)
+                 ON CONFLICT (principal_id) DO UPDATE SET display_name = coalesce(excluded.display_name, principals.display_name)",
+                vec![t(&principal_id), t(issuer), t(subject), opt(display_name), t(&uuid::Uuid::new_v4().to_string()), t(&now())],
+            )
+            .await?;
+        self.principal_by_id(&principal_id).await
+    }
+
+    /// True when this person deleted their account and has not signed in on the
+    /// host's own pages since: the host holds an account deletion record for
+    /// them and no principal row.
+    pub async fn account_deleted(&self, principal_id: &str) -> DbResult<bool> {
+        let rows = self
+            .db
+            .query(
+                "SELECT EXISTS (SELECT 1 FROM deletions WHERE kind = 'account' AND principal_id = ?1)
+                    AND NOT EXISTS (SELECT 1 FROM principals WHERE principal_id = ?1)",
+                vec![t(principal_id)],
+            )
+            .await?;
+        Ok(crate::db::first_integer(&rows).unwrap_or(0) != 0)
+    }
+
     /// The principal for a verified issuer and subject, created on first sight. The ID
     /// is derived from the issuer and subject, never from an email address (D260).
+    /// It makes the person again after their account was deleted. So of the
+    /// routes a person signs in to, only the sign-in of the host's own pages
+    /// calls it. A chat app's call, an app of the host API, and a computer's
+    /// link use [`Directory::principal_unless_deleted`]
+    /// (D414).
     pub async fn principal(&self, issuer: &str, subject: &str, display_name: Option<&str>) -> DbResult<Principal> {
         let principal_id = principal_id_for(issuer, subject);
         self.db

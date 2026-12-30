@@ -199,7 +199,7 @@ To check that Claude and ChatGPT can sign in to the hosted connector, run:
 ath-host check-sign-in --config /etc/ath-host/ath-host.json
 ```
 
-It prints `ok`, `advice`, or `problem` for each part. It ends with `Claude and ChatGPT can sign in through this provider.` when nothing would be refused. It recognizes WorkOS only when `issuer` ends in `authkit.app` or `workos.com`. If AuthKit uses your own domain, it gives no advice about the audience.
+It prints `ok`, `advice`, or `problem` for each part. It ends with `The provider's settings look right for Claude and ChatGPT. A real sign-in from a chat app is the final test.` when nothing would be refused. The check reads only the settings that WorkOS publishes, so add the connector to a chat app and sign in once to be sure. It recognizes WorkOS only when `issuer` ends in `authkit.app` or `workos.com`. If AuthKit uses your own domain, it gives no advice about the audience.
 
 ## Change a host that uses public_url as the audience
 
