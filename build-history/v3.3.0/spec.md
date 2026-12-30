@@ -1,7 +1,7 @@
 # Athletic Standard 3.3.0 — profile fields, food targets, and an MCP connector built into `ath`
 
 Status: **in progress; not released.** The profile fields are built. The connector is
-being built. The decisions are D370–D420 in [decisions.md](decisions.md). Progress is
+being built. The decisions are D370–D422 in [decisions.md](decisions.md). Progress is
 in [progress.md](progress.md).
 
 Version 3.3.0 does two things in one release (D375):
@@ -348,8 +348,10 @@ says how many records it rebuilds. The change runs only when the athlete accepts
 and the typed ID matches. Declining, cancelling, or a wrong ID changes nothing. An
 app that cannot show forms gets a refusal that gives the exact terminal command
 instead. The connector builds it from the command's words: the inputs, `--file` with
-the record's path when the record is on the athlete's computer, and the ID. Each word
-is quoted for the athlete's shell, so the command runs as printed (D418).
+the record's path when the record is on the athlete's computer, and the ID. Without
+that path, as through a hosted connector, the refusal also says to run the command in
+the folder that holds the record. Each word is quoted for the athlete's shell, so the
+command runs as printed (D418).
 
 The typed ID holds only for the list the form named (D403). For `erase` the list is
 each record with its revision and each attached file. For `repair` it is each record
@@ -461,10 +463,10 @@ specification 2026-01-26) is the standard for these views.
   draws no positions, and says so.
 - Every tool still returns its whole result as text and JSON, because most apps show
   no views; Claude Code shows none.
-- The workout list says "No workouts" only for a result that holds no records and
-  whose `more` is false. Any other result without a workout says "No workouts in this
+- The workout list never says "No workouts" by itself. A result does not say which
+  type the app asked for, so a result without a workout says "No workouts in this
   answer". When `more` is true, the view adds "The record holds more records than
-  this answer shows." (D417).
+  this answer shows." (D417, D422).
 
 ### 12.10 Protocol
 
@@ -890,8 +892,12 @@ features (D382):
   (D402). On a libSQL server it deletes every one of the record's files in the
   bucket, and then the database the host made; a database the operator made by hand
   stays, and the page says so. The host saves each deletion before it starts and
-  marks each step. A deletion that stops partway is finished after the host starts,
-  while it serves, or when the athlete finishes it on the account page. Until then
+  marks each step. When the approvals, consents, and computer link go with it, the
+  host first unlinks the computer and withdraws the approvals and consents, so a
+  deletion that stops partway leaves nothing a chat app can reach
+  (D421). A deletion that stops partway is finished after the host
+  starts, while it serves, or when the athlete finishes it on the account page or
+  sends the delete form again. Until then
   nobody can read or change that copy, `ath-host backup` and `ath-host migrate`
   leave it out and print `skipped` for it, and the page names what was deleted and
   what is left (D401, D410). A deletion record with no health data is kept for each
@@ -909,10 +915,12 @@ features (D382):
 - **Backups:** of one athlete at a time (`ath-host backup --athlete`), kept for
   `backup_retention_days`, 30 by default. The newest backup of each record on the
   host stays past that, so a record whose backup fails keeps its last good backup
-  until a backup works or the record is deleted. One failed backup, or one folder
-  the cleanup cannot clean, does not stop the others (D410). A backup leaves no
-  copy of a record in its data folder, and one backup at a time uses a data folder
-  (D411).
+  until a backup works or the record is deleted. The newest copy of the directory,
+  `host-<time>.sqlite`, stays past that too (D421). One failed backup,
+  or one folder the cleanup cannot clean, does not stop the others (D410). A backup
+  leaves no copy of a record in its data folder, and one backup at a time uses a
+  data folder (D411). A host that starts while a backup runs leaves that backup's
+  trial restores (D421).
 - **Encryption at rest:** an encrypted disk for SQLite files and the host's working
   copies, and the storage service's own encryption for libSQL: Turso's disk
   encryption, or `sqld`'s server key (D390). A key for each database is not built.

@@ -1,7 +1,7 @@
 # v3.3.0 progress
 
 Status: **in progress; not released.** The plan is [spec.md](spec.md), and the
-decisions are D370–D402 in [decisions.md](decisions.md).
+decisions are D370–D422 in [decisions.md](decisions.md).
 
 ## Part A. Profile fields and food targets
 
@@ -949,6 +949,104 @@ an invented folder. Not checked: a real nvm-windows install.
   `cargo test --workspace`: 1,545 passed, 0 failed, 18 ignored; the npm typecheck
   and tests: 112 passed, 2 skipped; Vale found no errors on the 15 changed docs
   pages, and Mintlify found no build errors or broken links.
+
+## Review fixes, final round: what the final check found
+
+A final check read every batch's fixes against their tests and looked for problems
+between batches. These are its findings.
+
+- **A deletion that stopped partway left the record's chat app approvals and
+  computer link working (batch 2): fixed (D421).** Before it deletes any part of the
+  record, the host now unlinks the computer and withdraws the approvals and
+  consents. Test:
+  `a_deletion_that_stops_partway_has_withdrawn_the_approvals_and_unlinked_the_computer`.
+- **Sending the delete form again with only `record` did not finish a copy deletion
+  that stopped (batch 2): fixed (D421).** When two unfinished copy deletions name the
+  record, the host deletes nothing more and answers `400` "Choose a deletion to
+  finish". Test: `the_form_with_only_the_record_finishes_a_copy_deletion_that_stopped`.
+- **With libSQL storage, a photo fetched during a deletion could be written after it
+  (batch 2): fixed (D421).** The host still fetches photos without the record's lock.
+  It writes each one with the lock, and only while the record is not being deleted.
+  Test: `a_photo_fetched_while_the_record_is_deleted_is_not_written`.
+- **No deletion test used more photos than the old limit (batch 2 gap): test added.
+  The code was already right.** Test:
+  `deleting_a_record_with_more_photos_than_the_old_limit_leaves_none_in_the_bucket`,
+  with 10,001 photos. It takes about 3 seconds alone and over 60 seconds beside the
+  other host tests.
+- **No test deleted the last of two copies that share a database ID (across
+  batches): test added. The code was already right.** The test
+  `two_copies_of_one_record_are_both_downloaded_and_deleted_one_at_a_time` now links
+  a computer. It checks that the link stays after the first deletion, and that the
+  link is marked unlinked and the approvals and consents are gone after the second.
+- **The backup cleanup could delete every copy of the directory (batch 5): fixed
+  (D421).** The newest `host-<time>.sqlite` stays past `backup_retention_days`, and
+  `ath-host backup` prints it as `kept`. The backup guide and the operator duties
+  page say that, until a newer copy is saved, it still holds the entries of accounts
+  deleted since it was made. Test:
+  `the_newest_directory_copy_stays_past_the_retention_setting`.
+- **With libSQL storage, a backup that built the working copy and then failed logged
+  no data category (batch 5): fixed (D421).** A failure after the working copy is
+  built names every category. A failure while it is built names none. Test:
+  `a_libsql_backup_leaves_no_copy_of_a_record_in_its_data_folder`, extended with a
+  missing photo and a package folder that cannot be made.
+- **With folder storage, a host start during a backup removed that backup's trial
+  restores (across batches): fixed (D421).** The host leaves `staging/verify/` while
+  a backup holds `.ath-host-backup.lock`. When the host takes the lock itself, it
+  holds it until the staging folders are clear. Test:
+  `a_restart_during_a_backup_leaves_its_trial_restores`.
+- **The operator duties page read as if no chat app could reach the record on the
+  athlete's computer after a deletion: fixed.** It now says this of chat apps that
+  connect through the host, and says that apps set up on the computer with
+  `ath mcp install` still read the record there. No test, because only text
+  changed.
+- **`ath mcp remove` said "left alone" for an app whose settings it had cleared
+  (batch 1): fixed.** When the app's entry starts another program, the entry is left
+  alone, and the line now says that the saved settings were cleared and that the
+  connector refuses the app until `ath mcp install` sets it up again. Test:
+  `remove_says_it_cleared_the_settings_of_an_app_whose_entry_starts_another_program`.
+- **The erase preview read its list before the database revision (batch 3): fixed
+  (D403).** The preview reads the revision first. `ath erase` also checks that each
+  record is still at the revision the preview listed. Tests:
+  `a_dependent_saved_again_during_the_preview_is_not_erased`,
+  `a_preview_that_lists_an_older_revision_of_a_dependent_is_refused`.
+- **After the host accepted the check, a failed `ath mcp link` still said "nothing
+  was changed" (batch 4): fixed (D407).** The four failures after the check are
+  installing `ath`, saving the sign-in, saving the link settings, and adding the
+  login item. Each now says that the host already counts this computer as the one
+  linked to the record, and that it disconnected any other computer that held the
+  link. After a new browser sign-in, when this computer already linked the same
+  record, the first two also say that the earlier link may be refused. Tests:
+  `a_link_again_that_fails_after_the_check_keeps_the_identity_the_host_saved`,
+  `a_link_again_that_fails_after_a_new_sign_in_says_the_earlier_link_may_be_refused`,
+  `an_install_that_fails_after_the_check_says_what_the_host_changed`,
+  `link_settings_that_cannot_be_saved_after_the_check_say_what_the_host_changed`,
+  `link_keeps_what_another_command_saved_while_the_browser_was_open`.
+- **The workout view said "No workouts" for an empty list of another type (batch 6):
+  fixed (D422).** The view never says "No workouts" by itself. An answer without a
+  workout says "No workouts in this answer". This replaces the rule in the #10 entry
+  of batch 6. The test that entry names,
+  `the_workout_view_says_no_workouts_only_for_a_complete_empty_answer`, is now
+  `the_workout_view_says_only_that_an_answer_holds_no_workouts`. Tests: that one and
+  `an_empty_list_of_another_type_does_not_read_as_no_workouts`.
+- **Through a hosted connector, the terminal command for an app without forms named
+  no file and did not say where to run it (batch 6): fixed (D418).** The refusal now
+  says to run the command in the folder that holds the record. "Connect an AI app"
+  says the same. Test: `a_terminal_command_with_no_file_says_where_to_run_it`.
+- **The glossary and "What leaves your computer" still promised a preview before
+  every write (batch 6): fixed (D420).** Both now say that pulls on a schedule and
+  `ath pull --date` write without a preview. The glossary also names an AI app that
+  the athlete lets save without asking. No test, because only text changed.
+- **Open:** a backup that fails while it builds the working copy names no category,
+  though it may have fetched some tables first. D421 keeps that rule. A record that
+  is only a copy on the host has no terminal command for `migrate` or `repair`
+  through a hosted connector. The text of `POST /account/records/delete` does not
+  yet say that the approvals and the link end first.
+- Checks on macOS: `cargo fmt --check` and
+  `cargo clippy --workspace --all-targets -- -D warnings` clean;
+  `cargo test --workspace`: 1,560 passed, 0 failed, 18 ignored, where the 10 tests
+  that open a pseudo-terminal passed in a second run; the npm typecheck and tests:
+  112 passed, 2 skipped; Vale found no errors on the 6 changed docs pages, and
+  Mintlify found no build errors or broken links.
 
 ## Part B, step 6 review
 

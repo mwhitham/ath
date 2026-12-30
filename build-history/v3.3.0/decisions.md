@@ -2698,3 +2698,205 @@ Rejected alternatives:
 - Keep the guides' old wording. Rejected because it promised a confirmation that a
   chat app set to always allow, a scheduled pull, and `ath pull --date` never ask
   for.
+
+## D421. A deletion ends the record's approvals and link first, the newest copy of the directory stays, and a host start leaves a running backup's files
+
+A record deletion, the backup cleanup, and a host start follow these rules:
+
+- When a deletion request deletes the record's chat app approvals, consents, and
+  computer link, the host ends them before it deletes any part of the record. It
+  marks the record's `computer_links` row unlinked with `unlinked_by` set to
+  `deletion`, closes the live link with code 4001, and withdraws each chat app
+  approval and consent of the database ID that is in force. Then come D401's steps:
+  the photos, the database and the files on this machine, and the last directory
+  transaction. That transaction deletes the withdrawn approvals and consents, keeps
+  the deletion record, and marks the link again. Each part can run again. The
+  request keeps the database ID, so the last step still finds these rows. A copy
+  whose approvals and link stay for another copy of the same record changes none of
+  them (D402).
+- Sending the delete form again with only `record` finishes a copy's deletion that
+  stopped. The host first looks for an unfinished deletion of a record only on a
+  linked computer with that database ID, and then for the one unfinished copy
+  deletion that names it. When two unfinished copy deletions name it, the host
+  deletes nothing more and answers `400` "Choose a deletion to finish", which points
+  to Finish deleting on the account page.
+- With libSQL storage, a download or a backup fetches the photos that the working
+  copy lacks without the record's lock, so reads and writes of the record go on
+  meanwhile. It writes each photo into the working copy with the lock, and only
+  while the record's deletion has not begun and its working copy is there.
+- With libSQL storage, a backup brings the working copy, a whole copy of the record,
+  up to date before it fetches the photos. When any later step fails, the
+  `backup-failed` entry in the audit log names every data category, as for a backup
+  that failed in its trial restore. Those steps are listing the photos in the copy,
+  fetching a photo, making the package's folder, and reading the record into the
+  package. When building the working copy fails, the entry names no category, as D410
+  says for a backup that failed before it read the whole record.
+- The cleanup after `ath-host backup` keeps the newest copy of the directory,
+  `host-<time>.sqlite` at the top of the backups folder, even when it is older than
+  `backup_retention_days`, and prints `kept` and the file. The older copies go after
+  the setting, as before. A record's newest backup goes when the athlete deletes the
+  record, but the newest directory copy goes only once a newer copy is saved. Until
+  then it still holds the names, grants, and access logs of the people who deleted
+  their accounts after it was made. So a `kept` line for a copy of the directory
+  needs the operator to fix the directory's backup. The guide says that such a line
+  means that the directory has not been backed up for longer than the setting. The
+  guide and the operator duties page say that the kept copy still holds the entries
+  of accounts deleted since it was made.
+- A host that starts while a backup holds `.ath-host-backup.lock` leaves
+  `staging/verify/`, where that backup makes and checks its packages. It clears the
+  other staging folders as before. The backup removes its own folder when it ends,
+  and the next backup removes what a crashed one left. To find out, the host tries to
+  take the lock. When it gets the lock, it holds it until the staging folders are
+  clear, and then lets it go. A backup that starts in that time refuses with "another
+  ath-host backup is using this data folder", and the next run works. When the lock
+  file is not there, no backup has used the data folder yet, and the host clears it
+  without the lock, because the first backup creates the file.
+
+This also records how D408 changed D402. D402 says: "A single copy with a linked
+computer works as before: deleting the copy also removes the approvals and the
+link." Since D408, deleting the last copy of a database ID deletes the approvals and
+consents, and marks the computer link unlinked. The row stays, refused, until the
+athlete chooses Allow again or deletes the account. D402 rejects "Keep the shared
+rows until the account is deleted" because "deleting the last copy of a record must
+remove its approvals and link". That still holds for the approvals and consents. For
+the link, it is read as: deleting the last copy ends the link. Keeping the unlinked
+row is D408's rule, not the alternative D402 rejected, because an unlinked row lets
+nobody reach the record.
+
+The reasons:
+
+- The host unlinked and closed the computer link, and deleted the approvals, only
+  after the photo step and the storage step. A deletion that stopped at either step,
+  for example because the bucket did not answer, left the approval in force and the
+  computer linked. The chat app then went on reading and saving the record on the
+  athlete's computer, though the athlete had asked to delete its approvals. The page
+  said that the host no longer lets anyone read or change the record, and the
+  operator guide said that nobody can read, change, or restore what is left. The
+  approvals and the link are not needed to find the record's files, because the
+  request keeps the database ID.
+- With only `record` in the form, the host looked only for unfinished deletions of
+  records on a linked computer, so it missed the copy's own request. It then
+  answered `404` "That record is not one of yours on this host", though D401 and
+  the operation text of `POST /account/records/delete` say that sending the form
+  again finishes the deletion.
+- The host listed a record's photos with the lock, then fetched and wrote them
+  without it. A deletion that ran in between deleted the working copy, and the
+  photo that arrived after it made `working/<athlete id>/attachments/` again. The
+  deletion had already removed the copy from the idle list, so only the next host
+  start cleared that photo of a deleted record.
+- A backup that failed after it built the working copy, for example because a photo
+  could not be fetched or the package's folder could not be made, was logged as one
+  that never read the record. But the host had already copied the whole record from
+  the libSQL server into the working copy. D410 names every category when a backup read the record, so that
+  the breach report shows every read (D391).
+- The cleanup deleted each directory copy older than the setting, with no newest-copy
+  rule. When the separate `sqlite3` command that saves the directory stopped
+  working, every copy went once it was that old, and nothing warned the operator.
+  The guide says that without the directory the host cannot tell who owns which
+  record. D410 keeps the newest backup of each record for the same reason: a backup
+  is there for when something breaks, so the last good one must stay.
+- With folder storage, a backup runs while the host serves, and since D411 it does
+  all its work in `staging/verify/`. A host start cleared that folder. So a host
+  restart during a backup, as at an upgrade, made that athlete's backup fail and the
+  command exit with status 1. D411 says that one backup per data folder keeps a
+  running backup's trial restore safe, but the host start was not covered.
+- D408 changed D402's sentence about a deleted copy's computer link without saying
+  so, and D402 and D408 read as if they disagree.
+
+This changes D401: a deletion whose request deletes the approvals and link ends them
+first, before its three steps, and the delete form with only `record` finishes a
+stopped copy deletion. It extends D402 and D408 as described above, and keeps D402's
+rule that the approvals, consents, and link stay while another copy stays. It
+extends D410: the newest directory copy stays past the setting until a newer one is
+saved, and a backup that built the working copy and then failed names every
+category. It
+extends D411 and D268: a host start leaves the trial restores of a backup that holds
+its lock. It changes spec section 15.4 (deletion and backups),
+`docs/developers/host/duties-of-an-operator.mdx`, and
+`docs/developers/host/back-up-and-restore.mdx`.
+
+Rejected alternatives:
+
+- Make chat calls skip a database ID that an unfinished deletion names. Rejected
+  because every chat call would then read the open deletions, and the computer would
+  stay linked and connected until the deletion finished.
+- Delete the approvals and consents at the first step, instead of withdrawing them.
+  Rejected because D401 deletes the record's directory rows in one transaction with
+  its deletion record. Withdrawing stops every use at once, which is what a stopped
+  deletion needs, and it is the same change as the account page's withdraw button.
+- Keep the old order, and say on the page that chat apps can still reach the record
+  until the deletion finishes. Rejected because the athlete asked to delete the
+  approvals, and a bucket that does not answer can stay down for days.
+- Answer the form with only `record` with a message that points to Finish deleting,
+  in every case. Rejected because D401 and the operation text promise that sending
+  the form again finishes the deletion, and older pages and clients send only
+  `record`.
+- Finish both unfinished copy deletions that name one database ID. Rejected because
+  a database ID that two copies share names neither copy (D402).
+- Hold the record's lock while the photos are fetched. Rejected because a slow
+  bucket would then hold up every read and write of the record for the whole
+  download.
+- Fetch the photos into a staging folder and move them in with the lock. Rejected
+  because the check with the lock is what keeps the file out, and a staging folder
+  adds one more place where a photo of a deleted record can stay.
+- Log a backup that failed after it built the working copy with no category, and
+  say so. Rejected because the working copy is a read of the whole record, and D410
+  rejects an entry that hides a read.
+- Name every category when building the working copy fails. Rejected because the
+  copy was not made, and D410 rejects an entry that claims a read of the whole
+  record that did not happen.
+- Make `ath-host backup` exit with status 1 when the newest directory copy is older
+  than the setting, and still delete it. Rejected because the last good copy of the
+  directory would still be deleted, and a working backup of every record would fail
+  the command each night.
+- Keep every directory copy. Rejected because each copy holds the names, grants, and
+  access logs of the accounts deleted after it was made, which must go under the
+  setting (D410). The newest copy is kept despite that, because without any copy the
+  host cannot tell who owns which record. The `kept` line tells the operator to fix
+  the directory's backup, and the copy goes once a newer one is saved.
+- State in the guide that a host start during a folder backup makes the backup fail.
+  Rejected because an operator restarts the host at every upgrade, and the athlete's
+  backup would fail for a reason that has nothing to do with the record.
+- Make the host wait at start until the backup ends. Rejected because a backup of
+  many records takes a long time, and the host would not serve meanwhile.
+- Clear the trial restores at start when they are older than a set age. Rejected
+  for the reason D411 gives: the age is a guess, and the lock says exactly whether a
+  backup runs.
+- Test the lock, let it go, and then clear. Rejected because a backup that takes the
+  lock between the test and the clear makes a trial restore that the host then
+  removes.
+
+## D422. The workout view says only that an answer holds no workouts
+
+The workout view never says "No workouts" by itself. Its heading counts the
+workouts in the answer, such as "1 workout". An answer without a workout says "No
+workouts in this answer", whether or not it holds other records and whatever `more`
+says. The note "The record holds more records than this answer shows." still follows
+when `more` is `true`, and the note that names the other records the view does not
+draw is unchanged.
+
+The reason: the view is drawn beside every `records_list` call, and the result does
+not say which type the app asked for. A list of goals from a record with workouts and
+no goals is empty and complete, so the view said "No workouts" for a record that
+holds workouts. The view cannot tell that answer from an empty list of workouts. Only
+"No workouts in this answer" is true for both, and the chat's own text says what the
+app asked for.
+
+This changes D417's bullet "The workout view says "No workouts" only for an answer
+that holds no records and whose `more` is `false`", and the matching bullet of spec
+section 12.9. It keeps D417's `more` field and the note that uses it. It keeps D417's
+rejection of reading the tool's inputs in the view.
+
+Rejected alternatives:
+
+- Add the type the list was filtered to, such as `"type": "goal"`, to the result, and
+  say "No workouts" when no type was given or the type was `workout_session`.
+  Rejected because it changes the `ath records list --json` output that the 2.1.0
+  golden test pins a second time, for one heading in a view. D377 says the tool
+  returns the command's real result, so the field could not go in the tool's result
+  alone.
+- Read the type from the text of the result, where the command's words are shown.
+  Rejected because that text is written for people and apps to read, not for the view
+  to parse, and spec section 12.9 says a view draws only the result.
+- Keep "No workouts" for an empty, complete answer. Rejected because that heading is
+  false for an empty list of another type, as above.
