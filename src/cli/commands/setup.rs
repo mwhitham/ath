@@ -8,7 +8,7 @@ use crate::cli::runtime::{refuse, CommandResult, Context, Failure, VERSION};
 use crate::json;
 use crate::runtime::update::{self, InstallContext, Stream, UpdateRequest};
 use crate::store::migrate::{inspect_migration, MigrationOptions};
-use crate::store::repair::{execute_confirmed_repair, repair_preview, RepairOptions};
+use crate::store::repair::{execute_agreed_repair, repair_preview, RepairOptions};
 
 /// `ath skill`: where the skill is installed and whether each copy is current.
 pub fn skill_status(context: &mut Context<'_>, args: &Args) -> CommandResult {
@@ -159,7 +159,9 @@ fn repair_with(context: &mut Context<'_>, args: &Args, store: &mut crate::store:
             Some(_) => {}
         }
     }
-    let result = execute_confirmed_repair(store, &RepairOptions { from_revision, ..RepairOptions::default() })?;
+    // The list the person agreed to rebuild in the MCP connector's form.
+    let agreed = args.value("expect_revision_align");
+    let result = execute_agreed_repair(store, &RepairOptions { from_revision, ..RepairOptions::default() }, agreed)?;
     let backup = if result.backup_path.is_empty() {
         String::new()
     } else {

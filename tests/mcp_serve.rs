@@ -36,6 +36,11 @@ struct App {
     capabilities: Value,
     /// The answer to a form the connector asks the app to show.
     answer: Option<Value>,
+    /// What happens while a form is open, before the app answers it, such as
+    /// another command that saves.
+    while_form_open: Option<Box<dyn FnMut()>>,
+    /// The message of each form the connector asked the app to show.
+    forms: Vec<String>,
     /// What the athlete types on a page the connector asks the app to open.
     /// `None` declines the link.
     page_value: Option<String>,
@@ -144,6 +149,8 @@ impl App {
             modern,
             capabilities,
             answer: None,
+            while_form_open: None,
+            forms: Vec::new(),
             page_value: None,
             provider_root: None,
         }
@@ -197,6 +204,10 @@ impl App {
                 continue;
             }
             if message["method"] == "elicitation/create" {
+                self.forms.push(message["params"]["message"].as_str().unwrap_or_default().to_string());
+                if let Some(meanwhile) = self.while_form_open.as_mut() {
+                    meanwhile();
+                }
                 let answer = self.answer.clone().unwrap_or(json!({ "action": "decline" }));
                 let reply = json!({ "jsonrpc": "2.0", "id": message["id"].clone(), "result": answer });
                 self.send(reply);
@@ -265,7 +276,17 @@ fn an_app_sees_one_tool_for_each_command_with_titles_hints_and_schemas() {
     assert_eq!(stats["annotations"]["readOnlyHint"], true);
     let erase = tools.iter().find(|tool| tool["name"] == "erase").unwrap();
     assert_eq!(erase["annotations"]["destructiveHint"], true);
-    assert!(!erase["inputSchema"]["properties"].as_object().unwrap().contains_key("confirm_erasure"));
+    // The connector supplies the typed ID, and the code of the list the
+    // athlete confirmed, so an app is offered neither.
+    let inputs = |tool: &Value| tool["inputSchema"]["properties"].as_object().unwrap().clone();
+    for input in ["confirm_erasure", "expect_erasure"] {
+        assert!(!inputs(erase).contains_key(input), "erase offers {input}");
+    }
+    let repair = tools.iter().find(|tool| tool["name"] == "repair").unwrap();
+    assert!(inputs(repair).contains_key("from_revision"));
+    for input in ["confirm_revision_align", "expect_revision_align"] {
+        assert!(!inputs(repair).contains_key(input), "repair offers {input}");
+    }
 }
 
 #[test]
@@ -403,6 +424,230 @@ fn on_mcp_2026_07_28_the_form_comes_back_as_input_required_and_is_sealed() {
     assert_eq!(done["resultType"], "complete", "{done}");
     assert_eq!(done["structuredContent"]["erased_record_ids"], json!([id]));
     assert!(records(&record, "goal").is_empty());
+}
+
+/// The demo's workout. Erasing it removes 9 records: the workout and the
+/// records that depend on it.
+const WORKOUT: &str = "01890f3e-e7d3-7cc0-88c8-00000000000a";
+
+/// Run `ath` on the record, and expect it to succeed.
+fn ath_ok(record: &Path, words: &[&str]) {
+    let output = Command::new(env!("CARGO_BIN_EXE_ath"))
+        .args(words)
+        .arg("--file")
+        .arg(record)
+        .current_dir(record.parent().unwrap())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{words:?}: {}", String::from_utf8_lossy(&output.stderr));
+}
+
+/// What another command saves while the athlete reads the form.
+#[derive(Clone, Copy, Debug)]
+enum Meanwhile {
+    /// A new Fran result, linked to the workout, which the erasure would
+    /// then remove too.
+    LinkedResult,
+    /// A new heart rate recording of the workout, which the erasure would
+    /// then remove too.
+    Recording,
+    /// A soreness report, which has nothing to do with the workout.
+    Unrelated,
+}
+
+impl Meanwhile {
+    const ALL: [Meanwhile; 3] = [Meanwhile::LinkedResult, Meanwhile::Recording, Meanwhile::Unrelated];
+
+    fn save(self, record: &Path) {
+        match self {
+            Meanwhile::LinkedResult => {
+                ath_ok(record, &["log", "Fran 4:10", "--yes"]);
+                let result = records(record, "benchmark_result")
+                    .into_iter()
+                    .find(|result| result["data"]["input_score_text"] == "4:10")
+                    .unwrap();
+                ath_ok(record, &["link", result["record_id"].as_str().unwrap(), WORKOUT, "--revision", "1", "--yes"]);
+            }
+            Meanwhile::Recording => {
+                use athleticstandard::model::{Reading, ReadingValue, RecordActor, RecordData, RecordType};
+                use athleticstandard::store::recording::RecordingReadings;
+                use athleticstandard::store::{Changes, NewRecord, OpenOptions, Store};
+                let id = "01890f3e-e7d3-7cc0-88c8-0000000000a1";
+                let at = "2026-08-10T17:25:00.000Z";
+                let data = json!({ "source_id": "01890f3e-e7d3-7cc0-88c8-000000000003", "received_at": "2026-08-10T18:00:00.000Z",
+                    "received_at_basis": "import_time", "quantity": "heart_rate", "unit": "bpm", "reading_kind": "instant",
+                    "start_at": at, "end_at": at, "input_start_timestamp": { "timestamp_text": at, "utc_offset_text": "Z",
+                    "utc_offset_meaning": "documented_recording_offset", "timestamp_basis": "source_instant" },
+                    "window_ms": 1, "reading_count": 0, "workout_session_id": WORKOUT, "blocks": [] });
+                let data = athleticstandard::json::parse(&data.to_string()).unwrap();
+                let data = RecordData::decode(RecordType::DeviceRecording, &data).unwrap();
+                let mut store = Store::open(record, OpenOptions::default()).unwrap();
+                let mut recording = NewRecord::new(data, RecordActor::Athlete);
+                recording.record_id = Some(id.into());
+                let reading = Reading { offset_ms: 0, value: ReadingValue::Number(121.0), duration_ms: None };
+                let recording_readings = vec![RecordingReadings { record_id: id.into(), readings: vec![reading] }];
+                store.apply(Changes { creates: vec![recording], recording_readings, ..Changes::default() }).unwrap();
+                store.close().unwrap();
+            }
+            Meanwhile::Unrelated => ath_ok(record, &["log", "sore quads 4/5", "--yes"]),
+        }
+    }
+
+    /// True when the erasure would now remove more than the form named.
+    fn stops(self) -> bool {
+        !matches!(self, Meanwhile::Unrelated)
+    }
+}
+
+/// Every record ID the record holds now.
+fn every_id(record: &Path) -> Vec<String> {
+    let mut ids = Vec::new();
+    for record_type in ["workout_session", "benchmark_result", "device_recording", "athlete_report", "approval"] {
+        ids.extend(records(record, record_type).iter().map(|item| item["record_id"].as_str().unwrap().to_string()));
+    }
+    ids
+}
+
+/// The erasure the athlete confirmed, or nothing when its list changed.
+fn check_erasure(meanwhile: Meanwhile, record: &Path, result: &Value, before: &[String]) {
+    if meanwhile.stops() {
+        assert_eq!(result["isError"], true, "{meanwhile:?}: {result}");
+        let said = text(result);
+        assert!(said.contains("changed after the athlete saw the form"), "{meanwhile:?}: {said}");
+        assert!(said.contains("9 records and no files") && said.contains("10 records and no files"), "{said}");
+        assert!(said.contains("Call erase again"), "{said}");
+        let left = every_id(record);
+        assert!(before.iter().all(|id| left.contains(id)), "{meanwhile:?}: nothing was erased");
+    } else {
+        assert_eq!(result["isError"], false, "{meanwhile:?}: {result}");
+        let erased = result["structuredContent"]["erased_record_ids"].as_array().unwrap();
+        assert_eq!(erased.len(), 9, "{meanwhile:?}: {result}");
+        assert!(records(record, "workout_session").is_empty());
+        assert_eq!(records(record, "athlete_report").len(), 1, "the new report stays");
+    }
+}
+
+#[test]
+fn an_erasure_stops_when_what_it_removes_changes_while_the_form_is_open() {
+    for meanwhile in Meanwhile::ALL {
+        let (_folder, record) = demo();
+        let before = every_id(&record);
+        let mut app = App::start(&record, json!({ "elicitation": { "form": {} } }));
+        app.answer = Some(json!({ "action": "accept", "content": { "id": WORKOUT } }));
+        let path = record.clone();
+        app.while_form_open = Some(Box::new(move || meanwhile.save(&path)));
+        let result = app.call("erase", json!({ "record_id": WORKOUT, "revision": 1 }));
+        check_erasure(meanwhile, &record, &result, &before);
+        assert_eq!(app.forms.len(), 1, "{:?}", app.forms);
+        assert!(app.forms[0].contains(WORKOUT) && app.forms[0].contains("9 records and no files"), "{:?}", app.forms);
+    }
+}
+
+#[test]
+fn on_mcp_2026_07_28_an_erasure_stops_when_what_it_removes_changes_between_the_two_calls() {
+    for meanwhile in Meanwhile::ALL {
+        let (_folder, record) = demo();
+        let before = every_id(&record);
+        let mut app = App::modern(&record, json!({ "elicitation": { "form": {} } }));
+        let arguments = json!({ "record_id": WORKOUT, "revision": 1 });
+        let first =
+            app.request("tools/call", json!({ "name": "erase", "arguments": arguments.clone() }))["result"].clone();
+        assert_eq!(first["resultType"], "input_required", "{first}");
+        let message = first["inputRequests"]["confirm"]["params"]["message"].as_str().unwrap().to_string();
+        meanwhile.save(&record);
+        let answer = json!({ "confirm": { "action": "accept", "content": { "id": WORKOUT } } });
+        let state = first["requestState"].clone();
+        let result = app.request(
+            "tools/call",
+            json!({ "name": "erase", "arguments": arguments, "inputResponses": answer, "requestState": state }),
+        )["result"]
+            .clone();
+        check_erasure(meanwhile, &record, &result, &before);
+        assert!(message.contains("9 records and no files"), "{message}");
+    }
+}
+
+#[test]
+fn the_form_names_how_many_records_and_files_go() {
+    let (_folder, record) = demo();
+    let attachment = records(&record, "attachment").remove(0);
+    let mut app = App::modern(&record, json!({ "elicitation": { "form": {} } }));
+    let one = app.request(
+        "tools/call",
+        json!({ "name": "erase", "arguments": { "record_id": attachment["record_id"], "revision": 1 } }),
+    )["result"]
+        .clone();
+    let message = one["inputRequests"]["confirm"]["params"]["message"].as_str().unwrap();
+    assert!(message.contains("3 records and 1 file"), "the photo, its meal, and its reading: {message}");
+    let (goal, revision) = first_goal(&record);
+    let alone = app
+        .request("tools/call", json!({ "name": "erase", "arguments": { "record_id": goal, "revision": revision } }))
+        ["result"]
+        .clone();
+    let message = alone["inputRequests"]["confirm"]["params"]["message"].as_str().unwrap();
+    assert!(message.contains("1 record and no files"), "{message}");
+}
+
+/// Make the copy that commands read differ from the saved version, as a
+/// direct edit of the database file would.
+fn damage(record: &Path, table: &str, record_id: &str) {
+    let connection = rusqlite::Connection::open(record).unwrap();
+    connection.execute_batch("PRAGMA busy_timeout = 5000;").unwrap();
+    let sql = format!("UPDATE {table} SET data_json = '{{\"x\":1}}' WHERE record_id = ?1");
+    assert_eq!(connection.execute(&sql, [record_id]).unwrap(), 1);
+}
+
+fn damaged(record: &Path, table: &str, record_id: &str) -> bool {
+    let connection = rusqlite::Connection::open(record).unwrap();
+    let sql = format!("SELECT data_json FROM {table} WHERE record_id = ?1");
+    connection.query_row(&sql, [record_id], |row| row.get::<_, String>(0)).unwrap() == "{\"x\":1}"
+}
+
+#[test]
+fn a_repair_from_the_saved_versions_stops_when_its_list_changes_on_either_protocol() {
+    let measurement = "01890f3e-e7d3-7cc0-88c8-000000000007";
+    let sleep = "01890f3e-e7d3-7cc0-88c8-000000000009";
+    let database_id = "01890f3e-e7d3-7cc0-88c8-000000000001";
+    let forms = json!({ "elicitation": { "form": {} } });
+    let arguments = json!({ "from_revision": true });
+    for (modern, changes) in [(false, true), (true, true), (false, false), (true, false)] {
+        let (_folder, record) = demo();
+        damage(&record, "point_measurements", measurement);
+        let (result, message) = if modern {
+            let mut app = App::modern(&record, forms.clone());
+            let first = app.request("tools/call", json!({ "name": "repair", "arguments": arguments.clone() }))
+                ["result"]
+                .clone();
+            assert_eq!(first["resultType"], "input_required", "{first}");
+            let message = first["inputRequests"]["confirm"]["params"]["message"].as_str().unwrap().to_string();
+            if changes {
+                damage(&record, "sleep_sessions", sleep);
+            }
+            let answer = json!({ "confirm": { "action": "accept", "content": { "id": database_id } } });
+            let second = json!({ "name": "repair", "arguments": arguments.clone(), "inputResponses": answer, "requestState": first["requestState"] });
+            (app.request("tools/call", second)["result"].clone(), message)
+        } else {
+            let mut app = App::start(&record, forms.clone());
+            app.answer = Some(json!({ "action": "accept", "content": { "id": database_id } }));
+            let path = record.clone();
+            if changes {
+                app.while_form_open = Some(Box::new(move || damage(&path, "sleep_sessions", sleep)));
+            }
+            let result = app.call("repair", arguments.clone());
+            (result, app.forms.first().cloned().unwrap_or_default())
+        };
+        if changes {
+            assert_eq!(result["isError"], true, "modern {modern}: {result}");
+            let said = text(&result);
+            assert!(said.contains("changed after the athlete saw the form"), "{said}");
+            assert!(said.contains("1 record") && said.contains("2 records"), "{said}");
+            assert!(damaged(&record, "point_measurements", measurement), "nothing was rebuilt");
+        } else {
+            assert_eq!(result["isError"], false, "modern {modern}: {result}");
+            assert!(!damaged(&record, "point_measurements", measurement), "the record was rebuilt");
+        }
+        assert!(message.contains(database_id) && message.contains("rebuild 1 record "), "{message}");
+    }
 }
 
 fn names(app: &mut App) -> Vec<String> {

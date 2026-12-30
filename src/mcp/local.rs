@@ -74,6 +74,7 @@ pub fn execute(
             mode,
             hosted,
             confirmation: call.confirmation.clone(),
+            confirmed_list: call.confirmed_list.clone(),
             agent: call.agent.clone(),
         };
         run::run_attaching(&borrowed, env, &[], services(), &attachments)
@@ -141,8 +142,10 @@ pub fn execute(
 }
 
 /// The saving tools whose save makes its plan again from the record and takes
-/// no revision to check it against: `ath log` (spec section 12.4).
-fn remembers_preview(tool: &super::catalog::ToolSpec) -> bool {
+/// no revision to check it against: `ath log` (spec section 12.4). A hosted
+/// connector keeps the plan of these too, for each person, and checks a save
+/// on another home of the record, or on its copy (D404).
+pub fn remembers_preview(tool: &super::catalog::ToolSpec) -> bool {
     tool.path == ["log"]
 }
 
@@ -151,7 +154,9 @@ fn remembers_preview(tool: &super::catalog::ToolSpec) -> bool {
 /// entry time (spec section 12.4). `planned` is the plan as `ath log --json`
 /// prints it. A call with no preview shown here has nothing to match. A
 /// connector that saves with its own code, such as the host's copy, calls this
-/// with its plan before it writes.
+/// with its plan before it writes. This memory is shared by every call in the
+/// process and keeps at most 100 previews, so a hosted connector also checks a
+/// save against the previews it keeps for each person.
 pub fn check_shown_preview(call: &ToolCall, record: &Path, planned: &Value) -> Result<(), String> {
     let Some(shown) = previews::shown(&preview_key(call, record)) else { return Ok(()) };
     if shown == plan_of(planned) {
@@ -188,8 +193,9 @@ fn preview_key(call: &ToolCall, record: &Path) -> String {
 
 /// A plan as the athlete reads it in a preview, without what changes each time
 /// it is made: the new records' IDs, the entry time a plan takes from the
-/// clock, and the record's path.
-fn plan_of(preview: &Value) -> String {
+/// clock, and the record's path. Two plans are the same plan when this text
+/// is the same.
+pub fn plan_of(preview: &Value) -> String {
     let mut plan = preview.clone();
     if let Some(map) = plan.as_object_mut() {
         map.remove("file");

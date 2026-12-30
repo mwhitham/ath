@@ -327,6 +327,9 @@ pub fn input(path: &[&str], id: &str) -> Input {
         // The connector supplies these (spec section 12.2).
         (_, "file" | "json" | "yes" | "dry_run" | "version" | "update") => Input::Hidden,
         (_, "confirm_erasure" | "confirm_migration" | "confirm_revision_align") => Input::Hidden,
+        // The code of the list the athlete confirmed in the form, which the
+        // connector passes with the typed ID (D403).
+        (["erase"], "expect_erasure") | (["repair"], "expect_revision_align") => Input::Hidden,
         // The AI app is named at install, and a model must not choose where a
         // provider key is sent.
         (["log"] | ["correct"] | ["predict"], "agent") => Input::Hidden,

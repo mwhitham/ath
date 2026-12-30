@@ -127,6 +127,14 @@ impl Connected {
         id
     }
 
+    /// The athlete ID of the one copy on this host that `subject` owns.
+    fn copy_of(&self, subject: &str) -> String {
+        let principal = self.principal(subject);
+        let owned = runtime().block_on(self.host.state.directory.athletes_owned_by(&principal)).unwrap();
+        assert_eq!(owned.len(), 1, "{owned:?}");
+        owned[0].resource_id.clone()
+    }
+
     /// The records of one type in the copy on this host.
     fn copy_records(&self, id: &str, record_type: RecordType) -> Vec<athleticstandard::model::CurrentRecord> {
         let options = ListOptions { record_type: Some(record_type), include_deleted: false, limit: 1000 };
@@ -1098,6 +1106,7 @@ fn an_approved_app_reads_and_saves_on_the_copy_on_the_host() {
             inputs: inputs.as_object().cloned().unwrap(),
             mode: athleticstandard::mcp::run::Mode::Run,
             confirmation: None,
+            confirmed_list: None,
             agent: None,
             agent_version: None,
             files: Vec::new(),
@@ -1604,6 +1613,336 @@ fn a_replaced_record_file_asks_for_a_new_approval() {
     computer.stop();
 }
 
+/// A new, empty record in a private folder, with its own database ID.
+fn empty_record() -> PathBuf {
+    let folder = temporary("ath-host-second-");
+    let record = folder.join("athlete.ath.sqlite");
+    drop(athleticstandard::store::Store::create(&record, Default::default()).unwrap());
+    record
+}
+
+/// One app approved for two records, each on its own laptop. The newest
+/// approval is for the second record.
+fn two_laptops_approved(connected: &Connected) -> (PathBuf, PathBuf, Chat) {
+    let (first, second) = (demo_record(), empty_record());
+    assert_ne!(database_id(&first), database_id(&second));
+    let laptop = link_computer(connected, "athlete-1", &first, Access::Full, PROTOCOL).unwrap();
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    approve(&approval_link(&chat.call("stats", json!({}))), "athlete-1", &[("level", "full")]);
+    laptop.stop();
+    let other = link_computer(connected, "athlete-1", &second, Access::Full, PROTOCOL).unwrap();
+    let link = approval_link(&chat.call("stats", json!({})));
+    approve(&link, "athlete-1", &[("level", "full"), ("record", database_id(&second).as_str())]);
+    other.stop();
+    let principal = connected.principal("athlete-1");
+    let approvals =
+        runtime().block_on(connected.host.state.directory.chat_app_approvals_for(&principal, "chat-app")).unwrap();
+    assert_eq!(approvals.len(), 2, "{approvals:?}");
+    (first, second, chat)
+}
+
+/// Each call picks its record again, so a preview and its save could reach two
+/// records. The host remembers which record answered a preview. A save of the
+/// same call that would reach another record saves nothing and asks for a new
+/// preview; a new preview on that record can then be saved
+/// (D404).
+#[test]
+fn a_save_goes_only_to_the_record_its_preview_showed() {
+    let connected = connector_host();
+    let (first, second, mut chat) = two_laptops_approved(&connected);
+    let (first_id, second_id) = (database_id(&first), database_id(&second));
+    let entry = json!({ "entry": "sore quads 4/5" });
+
+    // The second laptop is off, so the first answers the preview.
+    let laptop = link_computer(&connected, "athlete-1", &first, Access::Full, PROTOCOL).unwrap();
+    let preview = chat.preview("log", entry.clone());
+    assert_eq!(preview["isError"], false, "{preview}");
+    assert!(text(&preview).ends_with("The athlete's computer answered."), "{preview}");
+    assert_eq!(laptop.calls.load(Ordering::SeqCst), 1);
+    laptop.stop();
+
+    // The first laptop goes off and the second comes on, so the save would
+    // reach the second record, which the athlete never saw a preview of.
+    let other = link_computer(&connected, "athlete-1", &second, Access::Full, PROTOCOL).unwrap();
+    let before = (local_records(&first, RecordType::AthleteReport), local_records(&second, RecordType::AthleteReport));
+    let moved = chat.call("log", entry.clone());
+    assert_eq!(moved["isError"], true, "{moved}");
+    let said = text(&moved);
+    assert!(said.contains(&first_id) && said.contains(&second_id), "it names both records: {said}");
+    assert!(said.contains("nothing was saved") && said.contains("preview again"), "{said}");
+    assert!(!said.contains("answered"), "no home ran it: {said}");
+    assert_eq!(other.calls.load(Ordering::SeqCst), 0, "nothing reached the second laptop");
+    let after = (local_records(&first, RecordType::AthleteReport), local_records(&second, RecordType::AthleteReport));
+    assert_eq!(after, before, "neither record changed");
+
+    // A new preview runs on the second record, and its save goes ahead.
+    let again = chat.preview("log", entry.clone());
+    assert_eq!(again["isError"], false, "{again}");
+    let saved = chat.call("log", entry.clone());
+    assert_eq!(saved["isError"], false, "{saved}");
+    assert!(text(&saved).ends_with("The athlete's computer answered."), "{saved}");
+    assert_eq!(local_records(&second, RecordType::AthleteReport), before.1 + 1);
+    assert_eq!(local_records(&first, RecordType::AthleteReport), before.0);
+
+    // The save forgot its preview, so a later save of the same call, without
+    // a preview, takes the record that answers then, as before.
+    other.stop();
+    let laptop = link_computer(&connected, "athlete-1", &first, Access::Full, PROTOCOL).unwrap();
+    let separate = chat.call("log", entry);
+    assert_eq!(separate["isError"], false, "{separate}");
+    assert_eq!(local_records(&first, RecordType::AthleteReport), before.0 + 1);
+    laptop.stop();
+}
+
+/// Before an erase, the connector makes its own preview and asks the athlete to
+/// type the ID in a form. When the app's preview ran on another record, the
+/// erase is refused before that form, so the athlete never types an ID for a
+/// record the preview did not show (D404).
+#[test]
+fn an_erase_previewed_on_another_record_is_refused_before_its_form() {
+    let connected = connector_host();
+    let (first, second, _) = two_laptops_approved(&connected);
+    let forms = json!({ "elicitation": { "form": {} } });
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), forms);
+    let goal = {
+        let store = athleticstandard::store::Store::open(&first, Default::default()).unwrap();
+        let options = ListOptions { record_type: Some(RecordType::Goal), include_deleted: false, limit: 10 };
+        store.list_records(&options).unwrap().remove(0)
+    };
+    chat.answer = json!({ "action": "accept", "content": { "id": goal.record_id } });
+    let inputs = json!({ "record_id": goal.record_id, "revision": goal.current_revision });
+
+    let laptop = link_computer(&connected, "athlete-1", &first, Access::Full, PROTOCOL).unwrap();
+    let preview = chat.preview("erase", inputs.clone());
+    assert_eq!(preview["isError"], false, "{preview}");
+    laptop.stop();
+    let other = link_computer(&connected, "athlete-1", &second, Access::Full, PROTOCOL).unwrap();
+    let refused = chat.call("erase", inputs.clone());
+    assert_eq!(refused["isError"], true, "{refused}");
+    let said = text(&refused);
+    assert!(said.contains(&database_id(&first)) && said.contains(&database_id(&second)), "{said}");
+    assert!(chat.asked.is_empty(), "no form was shown: {:?}", chat.asked);
+    assert_eq!(other.calls.load(Ordering::SeqCst), 0, "nothing reached the second laptop");
+    other.stop();
+
+    // On the record the preview showed, the form comes and the erase goes ahead.
+    let laptop = link_computer(&connected, "athlete-1", &first, Access::Full, PROTOCOL).unwrap();
+    let erased = chat.call("erase", inputs);
+    assert_eq!(erased["isError"], false, "{erased}");
+    assert_eq!(chat.asked.len(), 1, "{:?}", chat.asked);
+    assert_eq!(local_records(&first, RecordType::Goal), 0, "the goal is erased");
+    laptop.stop();
+}
+
+/// The computer and the copy on the host hold one record, under one database
+/// ID, and the athlete approved that record. A save may land on the other home
+/// from its preview when the plans agree (D404).
+#[test]
+fn a_save_may_move_between_the_computer_and_the_copy_of_one_record() {
+    let (connected, record, computer, mut chat) = linked_and_approved(Timing::default());
+    let id = connected.copy_of("athlete-1");
+    let copy_before = connected.copy_records(&id, RecordType::AthleteReport).len();
+    let computer_before = local_records(&record, RecordType::AthleteReport);
+
+    // From the computer to the copy.
+    let quads = json!({ "entry": "sore quads 4/5" });
+    let preview = chat.preview("log", quads.clone());
+    assert!(text(&preview).ends_with("The athlete's computer answered."), "{preview}");
+    computer.stop();
+    let saved = chat.call("log", quads);
+    assert_eq!(saved["isError"], false, "{saved}");
+    assert!(text(&saved).ends_with("The copy on this host answered."), "{saved}");
+    assert_eq!(connected.copy_records(&id, RecordType::AthleteReport).len(), copy_before + 1);
+
+    // From the copy to the computer.
+    let slept = json!({ "entry": "slept badly 2/5" });
+    let preview = chat.preview("log", slept.clone());
+    assert!(text(&preview).ends_with("The copy on this host answered."), "{preview}");
+    let computer = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    let saved = chat.call("log", slept);
+    assert_eq!(saved["isError"], false, "{saved}");
+    assert!(text(&saved).ends_with("The athlete's computer answered."), "{saved}");
+    assert_eq!(local_records(&record, RecordType::AthleteReport), computer_before + 1);
+    assert_eq!(connected.copy_records(&id, RecordType::AthleteReport).len(), copy_before + 1);
+    computer.stop();
+}
+
+/// The copy on the host can be behind the computer, or ahead of it, until the
+/// next `ath host sync`. A `log` save that lands on the other home plans the
+/// entry again there, and is refused when that plan differs from the preview
+/// the athlete saw (spec section 12.4, D404).
+#[test]
+fn a_save_that_moves_to_the_other_home_is_compared_with_the_preview_shown() {
+    let (connected, record, computer, mut chat) = linked_and_approved(Timing::default());
+    let id = connected.copy_of("athlete-1");
+    let knee =
+        json!({ "entry": "left knee pain gradually since yesterday", "answer": { "training_impact": "reduced" } });
+
+    // The computer shows a new problem.
+    let preview = chat.preview("log", knee.clone());
+    assert!(text(&preview).ends_with("The athlete's computer answered."), "{preview}");
+    assert_eq!(preview["structuredContent"]["records"][0]["data"]["problem_status"], "new", "{preview}");
+    computer.stop();
+
+    // Meanwhile the copy gets a report of the same knee, so the same inputs
+    // there would ask whether it is the same problem.
+    let other = json!({ "entry": "left knee pain gradually since monday", "answer": { "training_impact": "full" } });
+    let logged = chat.call("log", other);
+    assert_eq!(logged["isError"], false, "{logged}");
+    let copy_before = connected.copy_records(&id, RecordType::AthleteReport).len();
+    let moved = chat.call("log", knee.clone());
+    assert_eq!(moved["isError"], true, "the copy would save what the athlete did not see: {moved}");
+    assert!(text(&moved).contains("preview again"), "{moved}");
+    assert_eq!(connected.copy_records(&id, RecordType::AthleteReport).len(), copy_before, "nothing was saved");
+    // A new preview on the copy shows the question, and its save goes ahead.
+    let again = chat.preview("log", knee.clone());
+    assert_eq!(again["structuredContent"]["questions"][0]["id"], "same_problem", "{again}");
+    let saved = chat.call("log", knee);
+    assert_eq!(saved["isError"], false, "{saved}");
+    assert_eq!(connected.copy_records(&id, RecordType::AthleteReport).len(), copy_before + 1);
+
+    // The other way: the copy, with two reports of the knee, asks about the
+    // same problem, and the computer, with none, would save a new problem.
+    let later = json!({ "entry": "left knee pain gradually since sunday", "answer": { "training_impact": "reduced" } });
+    let preview = chat.preview("log", later.clone());
+    assert!(text(&preview).ends_with("The copy on this host answered."), "{preview}");
+    assert_eq!(preview["structuredContent"]["questions"][0]["id"], "same_problem", "{preview}");
+    let computer = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    let computer_before = local_records(&record, RecordType::AthleteReport);
+    let moved = chat.call("log", later.clone());
+    assert_eq!(moved["isError"], true, "the computer would save what the athlete did not see: {moved}");
+    assert!(text(&moved).contains("preview again"), "{moved}");
+    assert_eq!(local_records(&record, RecordType::AthleteReport), computer_before, "nothing was saved");
+    let again = chat.preview("log", later.clone());
+    assert!(text(&again).ends_with("The athlete's computer answered."), "{again}");
+    let saved = chat.call("log", later);
+    assert_eq!(saved["isError"], false, "{saved}");
+    assert_eq!(local_records(&record, RecordType::AthleteReport), computer_before + 1);
+    computer.stop();
+}
+
+/// The same record in another private folder, as on a second computer: one
+/// database ID, in a file of its own.
+fn same_record_elsewhere(record: &Path) -> PathBuf {
+    let folder = temporary("ath-host-other-computer-");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    copy_folder(record.parent().unwrap(), &folder);
+    folder.join(record.file_name().unwrap())
+}
+
+/// Two computers can hold one record under one database ID, and `ath mcp
+/// link` can start again between a preview and its save. Each link keeps its
+/// own previews, so a `log` save that reaches another link than its preview is
+/// compared on the host with the plan the athlete saw (spec section 12.4,
+/// D404).
+#[test]
+fn a_log_save_on_another_link_of_the_record_is_compared_with_the_preview_shown() {
+    let connected = connector_host();
+    let first = demo_record();
+    let second = same_record_elsewhere(&first);
+    assert_eq!(database_id(&first), database_id(&second));
+    let knee =
+        json!({ "entry": "left knee pain gradually since yesterday", "answer": { "training_impact": "reduced" } });
+
+    // The second computer gets a report of the same knee, and the first does not.
+    let other = link_computer(&connected, "athlete-1", &second, Access::Full, PROTOCOL).unwrap();
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    approve(&approval_link(&chat.call("stats", json!({}))), "athlete-1", &[("level", "full")]);
+    let monday = json!({ "entry": "left knee pain gradually since monday", "answer": { "training_impact": "full" } });
+    let logged = chat.call("log", monday);
+    assert_eq!(logged["isError"], false, "{logged}");
+    other.stop();
+
+    // The first computer shows a new problem.
+    let laptop = link_computer(&connected, "athlete-1", &first, Access::Full, PROTOCOL).unwrap();
+    let preview = chat.preview("log", knee.clone());
+    assert_eq!(preview["structuredContent"]["records"][0]["data"]["problem_status"], "new", "{preview}");
+    laptop.stop();
+
+    // The second computer links the record again. The same inputs there would
+    // ask whether it is the same problem, so the save saves nothing.
+    let other = link_computer(&connected, "athlete-1", &second, Access::Full, PROTOCOL).unwrap();
+    let before = local_records(&second, RecordType::AthleteReport);
+    let moved = chat.call("log", knee.clone());
+    assert_eq!(moved["isError"], true, "the second computer would save what the athlete did not see: {moved}");
+    let said = text(&moved);
+    assert!(said.contains("Nothing was saved") && said.contains("preview again"), "{said}");
+    assert_eq!(local_records(&second, RecordType::AthleteReport), before, "nothing was saved");
+    assert_eq!(other.calls.load(Ordering::SeqCst), 1, "the host asked the second computer only for a preview");
+    // A new preview there shows the question, and its save goes ahead.
+    let again = chat.preview("log", knee.clone());
+    assert_eq!(again["structuredContent"]["questions"][0]["id"], "same_problem", "{again}");
+    let saved = chat.call("log", knee);
+    assert_eq!(saved["isError"], false, "{saved}");
+    assert_eq!(local_records(&second, RecordType::AthleteReport), before + 1);
+    other.stop();
+
+    // When `ath mcp link` starts again on the computer that showed the
+    // preview, the host asks it for the preview once more, and the same plan
+    // is saved.
+    let slept = json!({ "entry": "slept badly 2/5" });
+    let laptop = link_computer(&connected, "athlete-1", &first, Access::Full, PROTOCOL).unwrap();
+    let preview = chat.preview("log", slept.clone());
+    assert_eq!(preview["isError"], false, "{preview}");
+    laptop.stop();
+    let laptop = link_computer(&connected, "athlete-1", &first, Access::Full, PROTOCOL).unwrap();
+    let first_before = local_records(&first, RecordType::AthleteReport);
+    let saved = chat.call("log", slept);
+    assert_eq!(saved["isError"], false, "{saved}");
+    assert_eq!(laptop.calls.load(Ordering::SeqCst), 2, "a preview, then the save");
+    assert_eq!(local_records(&first, RecordType::AthleteReport), first_before + 1);
+    laptop.stop();
+}
+
+/// The copy's own memory of previews is shared by every person on the host,
+/// and keeps at most 100. The host also keeps each person's previews apart, so
+/// a `log` save on the copy is compared with the plan the athlete saw even
+/// after many other previews on the host (spec section 12.4,
+/// D404).
+#[test]
+fn a_log_save_on_the_copy_is_compared_after_many_other_previews_on_the_host() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    approve(&approval_link(&chat.call("stats", json!({}))), "athlete-1", &[("level", "full")]);
+    let knee =
+        json!({ "entry": "left knee pain gradually since yesterday", "answer": { "training_impact": "reduced" } });
+    let preview = chat.preview("log", knee.clone());
+    assert!(text(&preview).ends_with("The copy on this host answered."), "{preview}");
+    assert_eq!(preview["structuredContent"]["records"][0]["data"]["problem_status"], "new", "{preview}");
+
+    // Another report of the same knee, so the same inputs would now ask
+    // whether it is the same problem.
+    let monday = json!({ "entry": "left knee pain gradually since monday", "answer": { "training_impact": "full" } });
+    let logged = chat.call("log", monday);
+    assert_eq!(logged["isError"], false, "{logged}");
+
+    // 100 previews that other people's chats make on this host. They run in
+    // this process, as the copy's previews do, so they fill the same memory.
+    let elsewhere = empty_record();
+    for index in 0..100 {
+        let call: ToolCall = serde_json::from_value(json!({
+            "tool": "log", "inputs": { "entry": "sore quads 3/5" }, "mode": "preview",
+            "confirmation": null, "agent": format!("other-chat-{index}"), "agent_version": null,
+        }))
+        .unwrap();
+        let shown =
+            athleticstandard::mcp::local::execute(&call, &elsewhere, &BTreeMap::new(), &Access::Full, true, None)
+                .unwrap();
+        assert_eq!(shown.ran.status, 0, "{shown:?}");
+    }
+
+    let before = connected.copy_records(&id, RecordType::AthleteReport).len();
+    let saved = chat.call("log", knee);
+    assert_eq!(saved["isError"], true, "the copy would save what the athlete did not see: {saved}");
+    assert!(text(&saved).contains("preview again"), "{saved}");
+    assert_eq!(connected.copy_records(&id, RecordType::AthleteReport).len(), before, "nothing was saved");
+}
+
 #[test]
 fn an_unlinked_computer_and_an_old_ath_are_refused() {
     let connected = connector_host();
@@ -1952,6 +2291,100 @@ fn the_approval_names_the_app_as_the_sign_in_provider_knows_it() {
     let sha = ath_host::directory::hex(&<sha2::Sha256 as sha2::Digest>::digest(lines.join("\n").as_bytes()));
     assert_eq!(consents[0].text_sha256, sha, "the consent's hash is of the text with the provider's name");
     assert_eq!(ath_host::connector::pages::verified_app("chat-app"), "chat-app");
+}
+
+/// The demo's workout. Erasing it removes 9 records: the workout and the
+/// records that depend on it.
+const WORKOUT: &str = "01890f3e-e7d3-7cc0-88c8-00000000000a";
+
+/// Add a heart rate recording of the workout, as a wearable sync would.
+/// Erasing the workout then removes it too.
+fn add_workout_recording(record: &Path) {
+    use athleticstandard::model::{Reading, ReadingValue, RecordActor, RecordData};
+    use athleticstandard::store::recording::RecordingReadings;
+    use athleticstandard::store::{Changes, NewRecord, Store};
+    let id = "01890f3e-e7d3-7cc0-88c8-0000000000a1";
+    let at = "2026-08-10T17:25:00.000Z";
+    let data = json!({ "source_id": "01890f3e-e7d3-7cc0-88c8-000000000003", "received_at": "2026-08-10T18:00:00.000Z",
+        "received_at_basis": "import_time", "quantity": "heart_rate", "unit": "bpm", "reading_kind": "instant",
+        "start_at": at, "end_at": at, "input_start_timestamp": { "timestamp_text": at, "utc_offset_text": "Z",
+        "utc_offset_meaning": "documented_recording_offset", "timestamp_basis": "source_instant" },
+        "window_ms": 1, "reading_count": 0, "workout_session_id": WORKOUT, "blocks": [] });
+    let data = athleticstandard::json::parse(&data.to_string()).unwrap();
+    let data = RecordData::decode(RecordType::DeviceRecording, &data).unwrap();
+    let mut store = Store::open(record, Default::default()).unwrap();
+    let mut recording = NewRecord::new(data, RecordActor::Athlete);
+    recording.record_id = Some(id.into());
+    let reading = Reading { offset_ms: 0, value: ReadingValue::Number(121.0), duration_ms: None };
+    let recording_readings = vec![RecordingReadings { record_id: id.into(), readings: vec![reading] }];
+    store.apply(Changes { creates: vec![recording], recording_readings, ..Changes::default() }).unwrap();
+    store.close().unwrap();
+}
+
+/// The message that sends the erase itself, not a preview, to the computer.
+fn erase_sent(text: &str) -> Option<Value> {
+    let message: Value = serde_json::from_str(text).ok()?;
+    (message["call"]["tool"] == "erase" && message["call"]["mode"] == "save").then_some(message)
+}
+
+/// The athlete confirms, in the hosted form, the list of what an erase
+/// removes. The list's code goes with the erase to the linked computer, and
+/// the command there erases only that list. So a recording of the workout
+/// that arrives after the host last looked is not erased with it, on either
+/// protocol (D403).
+#[test]
+fn a_hosted_erase_reaches_the_computer_with_the_list_the_athlete_confirmed() {
+    for modern in [false, true] {
+        let (connected, record, computer, _chat) = linked_and_approved(Timing::default());
+        let (url, token) = (connected.host.url.clone(), connected.chat_token("athlete-1", "chat-app"));
+        let forms = json!({ "elicitation": { "form": {} } });
+        let mut chat = if modern { Chat::modern(&url, token, forms) } else { Chat::legacy(&url, token, forms) };
+        chat.answer = json!({ "action": "accept", "content": { "id": WORKOUT } });
+        let inputs = json!({ "record_id": WORKOUT, "revision": 1 });
+        let erase = |chat: &mut Chat| -> (Value, String) {
+            if !modern {
+                let result = chat.call("erase", inputs.clone());
+                let form = chat.asked.last().map(|asked| asked["message"].to_string()).unwrap_or_default();
+                return (result, form);
+            }
+            let first = chat.call("erase", inputs.clone());
+            assert_eq!(first["resultType"], "input_required", "{first}");
+            let form = first["inputRequests"]["confirm"]["params"]["message"].to_string();
+            let second = json!({ "name": "erase", "arguments": inputs.clone(),
+                "inputResponses": { "confirm": chat.answer.clone() }, "requestState": first["requestState"].clone() });
+            (chat.request("tools/call", second)["result"].clone(), form)
+        };
+
+        // The computer waits before it runs each call. The recording arrives
+        // while the erase itself waits there.
+        computer.slow_down(Duration::from_millis(1000));
+        let (seen, path) = (computer.seen.clone(), record.clone());
+        let meanwhile = std::thread::spawn(move || {
+            wait_until("the erase reached the computer", || {
+                seen.lock().unwrap().iter().any(|text| erase_sent(text).is_some())
+            });
+            add_workout_recording(&path);
+        });
+        let (refused, form) = erase(&mut chat);
+        meanwhile.join().unwrap();
+        assert!(form.contains("9 records and no files"), "modern {modern}: {form}");
+        assert_eq!(refused["isError"], true, "modern {modern}: {refused}");
+        assert!(text(&refused).contains("changed after the preview, so nothing was erased"), "{refused}");
+        assert!(text(&refused).contains("10 records and no files"), "{refused}");
+        assert_eq!(local_records(&record, RecordType::WorkoutSession), 1, "modern {modern}: nothing was erased");
+        let sent = computer.seen.lock().unwrap().iter().find_map(|text| erase_sent(text)).unwrap();
+        assert_eq!(sent["call"]["confirmation"], WORKOUT, "{sent}");
+        assert_eq!(sent["call"]["confirmed_list"].as_str().map(str::len), Some(64), "{sent}");
+
+        // A new form names the new list, and the erase removes it.
+        computer.slow_down(Duration::ZERO);
+        let (erased, form) = erase(&mut chat);
+        assert!(form.contains("10 records and no files"), "modern {modern}: {form}");
+        assert_eq!(erased["isError"], false, "modern {modern}: {erased}");
+        assert_eq!(erased["structuredContent"]["erased_record_ids"].as_array().unwrap().len(), 10, "{erased}");
+        assert_eq!(local_records(&record, RecordType::WorkoutSession), 0);
+        computer.stop();
+    }
 }
 
 // ---- Asking to open the approval link ----------------------------------------------------------

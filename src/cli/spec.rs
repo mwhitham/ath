@@ -531,6 +531,11 @@ pub const REPAIR: CommandSpec = CommandSpec {
             "--confirm-revision-align <database-id>",
             "the record's database ID from the preview, typed exactly, to confirm --from-revision",
         ),
+        value(
+            "expect_revision_align",
+            "--expect-revision-align <code>",
+            "the code of the list of records the person agreed to rebuild, which the MCP connector passes; nothing is repaired when that list has changed",
+        ),
         flag("dry_run", "--dry-run", "show how many records would change, and change nothing"),
         flag("json", "--json", "print the preview as JSON, for an agent or a script; it never repairs"),
     ],
@@ -892,6 +897,11 @@ pub const ERASE: CommandSpec = CommandSpec {
             "confirm_erasure",
             "--confirm-erasure <record-id>",
             "the second confirmation: the record ID again, typed exactly",
+        ),
+        value(
+            "expect_erasure",
+            "--expect-erasure <code>",
+            "the code of the list of records and files the person agreed to erase, which the MCP connector passes; nothing is erased when that list has changed",
         ),
         value("file", "--file <path>", "change a record file other than the one in this folder"),
         flag("yes", "-y, --yes", "give the first confirmation, after you read the preview"),

@@ -55,6 +55,13 @@ pub struct ToolCall {
     pub mode: Mode,
     /// The ID the athlete typed to confirm a change that cannot be undone.
     pub confirmation: Option<String>,
+    /// For `erase`, and `repair` from the saved versions: the code of the list
+    /// the form named, which the athlete confirmed with that ID. The command
+    /// changes nothing when its own list differs, and a confirmation without
+    /// this code is refused (D403). Older calls leave
+    /// it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmed_list: Option<String>,
     /// The AI app, recorded as the agent of what it saves.
     pub agent: Option<String>,
     /// The app's version, when it is a version number.
@@ -172,21 +179,24 @@ impl<B: Backend> Handler<B> {
         // Only a version the record can hold: one that fails the model's own
         // check would make the revision unreadable later.
         let agent_version = client.map(|client| client.version).filter(|version| crate::model::is_semver(version));
-        let mut call =
-            ToolCall { tool: tool.name(), inputs, mode, confirmation: None, agent, agent_version, files: Vec::new() };
+        let mut call = ToolCall {
+            tool: tool.name(),
+            inputs,
+            mode,
+            confirmation: None,
+            confirmed_list: None,
+            agent,
+            agent_version,
+            files: Vec::new(),
+        };
         if tool.person.is_some() && mode == Mode::Run {
             return Ok(super::person::call(self, tool, call, request, context).await);
         }
         if mode == Mode::Save && needs_typed(tool, &call.inputs) {
-            let preview =
-                match self.backend.execute(ToolCall { mode: Mode::Preview, ..call.clone() }, self.access.clone()).await
-                {
-                    Ok(executed) => executed,
-                    Err(message) => return Ok(refusal(message)),
-                };
-            if preview.ran.status != 0 {
-                return Ok(result(Mode::Preview, &preview).into());
-            }
+            let preview = match self.preview(&call).await {
+                Ok(executed) => executed,
+                Err(response) => return Ok(*response),
+            };
             if preview.value.as_ref().is_some_and(|value| confirm::nothing_to_confirm(tool, value)) {
                 // Nothing would change, so the command says so without an ID.
                 return Ok(match self.backend.execute(call, self.access.clone()).await {
@@ -201,27 +211,65 @@ impl<B: Backend> Handler<B> {
             if let Some(record) = self.backend.record_shown() {
                 terminal.push_str(&format!(" --file {}", shell_quoted(&record)));
             }
-            let Some(expected) = preview.value.as_ref().and_then(|value| confirm::expected_id(tool, value)) else {
+            let Some(now) = preview.value.as_ref().and_then(|value| confirm::shown(tool, value)) else {
                 return Ok(refusal("The preview named no ID to confirm, so nothing was changed."));
             };
-            match confirm::ask(tool, request, context, &self.codec, &expected).await {
-                Answer::Typed(id) if id == expected => call.confirmation = Some(id),
-                Answer::Typed(_) => return Ok(said("The ID the athlete typed did not match, so nothing was changed.")),
-                Answer::Declined => return Ok(said("The athlete did not confirm, so nothing was changed.")),
-                Answer::NoForms => return Ok(refusal(confirm::terminal_command(&terminal))),
-                Answer::Tampered => {
-                    return Ok(refusal(
+            let shown =
+                match confirm::ask(tool, request, context, &self.codec, &now).await {
+                    Answer::Typed(id, shown) if id == shown.id => shown,
+                    Answer::Typed(..) => {
+                        return Ok(said("The ID the athlete typed did not match, so nothing was changed."))
+                    }
+                    Answer::Declined => return Ok(said("The athlete did not confirm, so nothing was changed.")),
+                    Answer::NoForms => return Ok(refusal(confirm::terminal_command(&terminal))),
+                    Answer::Tampered => return Ok(refusal(
                         "The confirmation does not match this request, so nothing was changed. Call the tool again.",
-                    ))
-                }
-                Answer::Ask(input_required) => return Ok(CallToolResponse::InputRequired(input_required)),
+                    )),
+                    Answer::Ask(input_required) => return Ok(CallToolResponse::InputRequired(input_required)),
+                };
+            // The answer holds for the list the form showed. On MCP 2026-07-28
+            // this second call made its own preview, `now`. On earlier versions
+            // the form was open while this call waited, so the list is made
+            // again (D403).
+            let now = if confirm::modern(context) || shown.list.is_none() {
+                now
+            } else {
+                let again = match self.preview(&call).await {
+                    Ok(executed) => executed,
+                    Err(response) => return Ok(*response),
+                };
+                let Some(again) = again.value.as_ref().and_then(|value| confirm::shown(tool, value)) else {
+                    return Ok(refusal("The preview named no ID to confirm, so nothing was changed."));
+                };
+                again
+            };
+            if now.list != shown.list {
+                return Ok(refusal(confirm::changed(tool, &shown, &now)));
             }
+            // The command gets the list's code with the ID, and makes its own
+            // list again in the step that changes the record. So a list that
+            // changed after this check changes nothing either.
+            call.confirmed_list = shown.list;
+            call.confirmation = Some(shown.id);
         }
         Ok(match self.backend.execute(call, self.access.clone()).await {
             Ok(executed) => result(mode, &executed),
             Err(message) => CallToolResult::error(vec![ContentBlock::text(message)]),
         }
         .into())
+    }
+}
+
+impl<B: Backend> Handler<B> {
+    /// The preview of a save, or the response that ends the call when it
+    /// cannot be made.
+    async fn preview(&self, call: &ToolCall) -> Result<Executed, Box<CallToolResponse>> {
+        let preview = ToolCall { mode: Mode::Preview, ..call.clone() };
+        match self.backend.execute(preview, self.access.clone()).await {
+            Ok(executed) if executed.ran.status == 0 => Ok(executed),
+            Ok(executed) => Err(Box::new(result(Mode::Preview, &executed).into())),
+            Err(message) => Err(Box::new(refusal(message))),
+        }
     }
 }
 

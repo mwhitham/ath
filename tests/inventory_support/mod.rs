@@ -151,6 +151,21 @@ const CHANGES: &[Change] = &[
     Change { path: "", usage: None, arguments: None, added_options: &[], added_commands: &["mcp"] },
     // build-history/v3.3.0/appendix/cli-changes.md, change 8.
     Change { path: "predict", usage: None, arguments: None, added_options: &["--agent <name>"], added_commands: &[] },
+    // build-history/v3.3.0/appendix/cli-changes.md, change 10.
+    Change {
+        path: "erase",
+        usage: None,
+        arguments: None,
+        added_options: &["--expect-erasure <code>"],
+        added_commands: &[],
+    },
+    Change {
+        path: "repair",
+        usage: None,
+        arguments: None,
+        added_options: &["--expect-revision-align <code>"],
+        added_commands: &[],
+    },
 ];
 
 fn flags(options: &Value) -> Vec<String> {

@@ -10,6 +10,7 @@ pub mod backup;
 pub mod check;
 pub mod contract;
 pub mod encode;
+pub mod fingerprint;
 pub mod hosting;
 pub mod intensity;
 pub mod lookup;

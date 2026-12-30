@@ -42,6 +42,9 @@ pub struct Call<'a> {
     pub hosted: bool,
     /// The ID the athlete typed to confirm a change that cannot be undone.
     pub confirmation: Option<String>,
+    /// The code of the list the athlete confirmed with that ID, for `erase`
+    /// and `repair` from the saved versions (D403).
+    pub confirmed_list: Option<String>,
     /// The AI app, recorded as the agent that wrote an entry (spec section
     /// 12.8).
     pub agent: Option<String>,
@@ -166,6 +169,8 @@ pub fn words(call: &Call<'_>) -> Result<Vec<String>, String> {
                 (Some(Typed::RecordId), Some(id)) => {
                     words.push("--confirm-erasure".into());
                     words.push(id.clone());
+                    words.push("--expect-erasure".into());
+                    words.push(confirmed_list(call)?);
                 }
                 (Some(Typed::Migration), Some(id)) => {
                     words.push("--confirm-migration".into());
@@ -174,6 +179,8 @@ pub fn words(call: &Call<'_>) -> Result<Vec<String>, String> {
                 (Some(Typed::RevisionAlign), Some(id)) => {
                     words.push("--confirm-revision-align".into());
                     words.push(id.clone());
+                    words.push("--expect-revision-align".into());
+                    words.push(confirmed_list(call)?);
                 }
                 _ => {}
             }
@@ -229,6 +236,19 @@ pub fn words(call: &Call<'_>) -> Result<Vec<String>, String> {
         words.extend(positional);
     }
     Ok(words)
+}
+
+/// The code of the list the athlete confirmed with the typed ID. The ID holds
+/// for that list only, so a call that brings the ID without it changes
+/// nothing (D403).
+fn confirmed_list(call: &Call<'_>) -> Result<String, String> {
+    call.confirmed_list.clone().ok_or_else(|| {
+        format!(
+            "{} came with the ID the athlete typed but without the list the athlete confirmed, so nothing was changed. An ath-host older than this computer sends no list: update ath-host, then call {} again.",
+            call.tool.name(),
+            call.tool.name()
+        )
+    })
 }
 
 /// A path input must be a full path: the connector runs beside the record, not
@@ -375,6 +395,7 @@ mod tests {
             mode,
             hosted: false,
             confirmation: None,
+            confirmed_list: None,
             agent: Some("codex".into()),
         }
     }
@@ -488,9 +509,42 @@ mod tests {
         let given = inputs(serde_json::json!({ "record_id": "0193", "revision": 2 }));
         let mut erase = call("erase", &given, Mode::Save);
         erase.confirmation = Some("0193".into());
+        erase.confirmed_list = Some("code-of-the-list".into());
         let words = words(&erase).unwrap();
         assert!(words.windows(2).any(|pair| pair == ["--confirm-erasure", "0193"]));
+        assert!(words.windows(2).any(|pair| pair == ["--expect-erasure", "code-of-the-list"]));
         assert!(words.windows(2).any(|pair| pair == ["--revision", "2"]));
+        let given = inputs(serde_json::json!({ "from_revision": true }));
+        let mut repair = call("repair", &given, Mode::Save);
+        repair.confirmation = Some("database".into());
+        repair.confirmed_list = Some("code-of-the-list".into());
+        let words = super::words(&repair).unwrap();
+        assert!(words.windows(2).any(|pair| pair == ["--confirm-revision-align", "database"]));
+        assert!(words.windows(2).any(|pair| pair == ["--expect-revision-align", "code-of-the-list"]));
+    }
+
+    /// The typed ID holds only for the list the athlete confirmed, so a call
+    /// with the ID and no list changes nothing, and an app cannot send the
+    /// list itself (D403).
+    #[test]
+    fn a_typed_id_without_the_confirmed_list_is_refused() {
+        let given = inputs(serde_json::json!({ "record_id": "0193", "revision": 2 }));
+        let mut erase = call("erase", &given, Mode::Save);
+        erase.confirmation = Some("0193".into());
+        assert!(words(&erase).unwrap_err().contains("without the list the athlete confirmed"));
+        let given = inputs(serde_json::json!({ "from_revision": true }));
+        let mut repair = call("repair", &given, Mode::Save);
+        repair.confirmation = Some("database".into());
+        assert!(words(&repair).unwrap_err().contains("without the list the athlete confirmed"));
+        let erase = serde_json::json!({ "record_id": "0193", "revision": 2, "expect_erasure": "a-code" });
+        let repair = serde_json::json!({ "from_revision": true, "expect_revision_align": "a-code" });
+        for (tool, input, sent) in [("erase", "expect_erasure", erase), ("repair", "expect_revision_align", repair)] {
+            let sent = inputs(sent);
+            for mode in [Mode::Preview, Mode::Save] {
+                let refused = words(&call(tool, &sent, mode)).unwrap_err();
+                assert!(refused.contains(&format!("no input named {input}")), "{tool}: {refused}");
+            }
+        }
     }
 
     #[test]
@@ -508,11 +562,29 @@ mod tests {
         let record = Path::new("/athlete/athlete.ath.sqlite");
         let short = serde_json::json!({ "entry": "sore quads 4/5", "attachment": ["photo.jpg"] });
         let inputs = short.as_object().unwrap();
-        let call = Call { tool, inputs, record, mode: Mode::Preview, hosted: false, confirmation: None, agent: None };
+        let call = Call {
+            tool,
+            inputs,
+            record,
+            mode: Mode::Preview,
+            hosted: false,
+            confirmation: None,
+            confirmed_list: None,
+            agent: None,
+        };
         assert!(words(&call).unwrap_err().contains("attachment must be a full path"));
         let full = serde_json::json!({ "entry": "sore quads 4/5", "attachment": [if cfg!(windows) { "C:\\photos\\photo.jpg" } else { "/photos/photo.jpg" }] });
         let inputs = full.as_object().unwrap();
-        let call = Call { tool, inputs, record, mode: Mode::Preview, hosted: false, confirmation: None, agent: None };
+        let call = Call {
+            tool,
+            inputs,
+            record,
+            mode: Mode::Preview,
+            hosted: false,
+            confirmation: None,
+            confirmed_list: None,
+            agent: None,
+        };
         assert!(words(&call).is_ok());
     }
 }

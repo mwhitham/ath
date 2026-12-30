@@ -561,6 +561,7 @@ mod tests {
             inputs: Default::default(),
             mode: athleticstandard::mcp::run::Mode::Run,
             confirmation: None,
+            confirmed_list: None,
             agent: None,
             agent_version: None,
             files: Vec::new(),

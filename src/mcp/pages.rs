@@ -178,6 +178,7 @@ fn overview(groups: &[(&'static str, Vec<&'static ToolSpec>)]) -> String {
         "## Steps only the athlete takes".into(),
         String::new(),
         "- A change that cannot be undone, through `erase`, `migrate`, or `repair` with `from_revision`, asks the athlete to type the record ID or the record's database ID in a form the app shows. An app that cannot show forms gets the terminal command instead.".into(),
+        "- The form for `erase` says how many records and files go, and the form for `repair` says how many records it rebuilds. If that list changes before the change is saved, nothing changes. The app then calls the tool again, and the athlete sees a new form.".into(),
         "- A tool that needs a secret or a sign-in asks the app to open a link: a page on the athlete's computer where they type the secret, or the provider's own sign-in page. The secret never passes through the chat. An app that cannot open links gets the terminal command instead.".into(),
         String::new(),
         "## Through a hosted connector".into(),

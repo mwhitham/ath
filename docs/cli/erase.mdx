@@ -30,6 +30,7 @@ ath erase [options] <record-id>
 | `--revision <number>` | The record's current revision, its version number, as `ath records list` shows it. Required. |
 | `--reason <code>` | Why you erase it: `athlete_request`, `legal_requirement`, `recorded_in_error`, or `other`. Default: `"athlete_request"`. |
 | `--confirm-erasure <record-id>` | The second confirmation: the record ID again, typed exactly. |
+| `--expect-erasure <code>` | The code of the list of records and files the person agreed to erase, which the MCP connector passes; nothing is erased when that list has changed. |
 | `--file <path>` | Change a record file other than the one in this folder. |
 | `-y, --yes` | Give the first confirmation, after you read the preview. |
 | `--dry-run` | Show everything that would be erased, and erase nothing. |

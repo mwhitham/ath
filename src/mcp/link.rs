@@ -122,6 +122,7 @@ mod tests {
             inputs: inputs.as_object().cloned().unwrap_or_else(Map::new),
             mode: Mode::Run,
             confirmation: None,
+            confirmed_list: None,
             agent: Some("claude".into()),
             agent_version: None,
             files: Vec::new(),

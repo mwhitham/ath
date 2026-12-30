@@ -39,6 +39,7 @@ fn call(record: &Path, access: &Access, tool: &str, inputs: Value, mode: Mode) -
         inputs: inputs.as_object().cloned().unwrap(),
         mode,
         confirmation: None,
+        confirmed_list: None,
         agent: Some("probe".into()),
         agent_version: None,
         files: Vec::new(),
@@ -224,16 +225,22 @@ fn a_lookup_with_chosen_data_finds_only_what_the_app_may_see() {
         same_as_missing(&hidden, &goal, &missing);
     }
     // An erased record leaves only a marker without its category, so chosen
-    // data cannot tell whether the app could see it.
-    let erase = ToolCall {
+    // data cannot tell whether the app could see it. The athlete confirms the
+    // ID for the list the connector's preview names.
+    let preview = ToolCall {
         tool: "erase".into(),
         inputs: json!({ "record_id": goal, "revision": 1 }).as_object().cloned().unwrap(),
-        mode: Mode::Save,
-        confirmation: Some(goal.clone()),
+        mode: Mode::Preview,
+        confirmation: None,
+        confirmed_list: None,
         agent: None,
         agent_version: None,
         files: Vec::new(),
     };
+    let previewed = local::execute(&preview, &record, &BTreeMap::new(), &Access::Full, false, None).unwrap();
+    let tool = athleticstandard::mcp::catalog::find("erase").unwrap();
+    let shown = athleticstandard::mcp::confirm::shown(tool, previewed.value.as_ref().unwrap()).unwrap();
+    let erase = ToolCall { mode: Mode::Save, confirmation: Some(goal.clone()), confirmed_list: shown.list, ..preview };
     let erased = local::execute(&erase, &record, &BTreeMap::new(), &Access::Full, false, None).unwrap();
     assert_eq!(erased.ran.status, 0, "{:?}", erased.ran);
     let reference = |id: &str| json!({ "reference": format!("athleticstandard:{DATABASE}/{id}@1") });

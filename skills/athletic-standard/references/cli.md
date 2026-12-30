@@ -1806,6 +1806,10 @@ Options:
                                  (default: "athlete_request")
   --confirm-erasure <record-id>  the second confirmation: the record ID again,
                                  typed exactly
+  --expect-erasure <code>        the code of the list of records and files the
+                                 person agreed to erase, which the MCP connector
+                                 passes; nothing is erased when that list has
+                                 changed
   --file <path>                  change a record file other than the one in this
                                  folder
   -y, --yes                      give the first confirmation, after you read the
@@ -2208,6 +2212,7 @@ Options:
   -y, --yes                               make the repair, after you read the preview
   --from-revision                         also rebuild the part that commands read where its values differ from the saved version, such as after a direct edit to the database file
   --confirm-revision-align <database-id>  the record's database ID from the preview, typed exactly, to confirm --from-revision
+  --expect-revision-align <code>          the code of the list of records the person agreed to rebuild, which the MCP connector passes; nothing is repaired when that list has changed
   --dry-run                               show how many records would change, and change nothing
   --json                                  print the preview as JSON, for an agent or a script; it never repairs
   -h, --help                              show this help

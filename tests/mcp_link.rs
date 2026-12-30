@@ -650,6 +650,7 @@ fn call_approved(id: &str, tool: &str, inputs: Value, mode: Mode, access: Access
             inputs: inputs.as_object().cloned().unwrap_or_default(),
             mode,
             confirmation: None,
+            confirmed_list: None,
             agent: Some("claude".to_string()),
             agent_version: None,
             files: Vec::new(),
@@ -1049,6 +1050,66 @@ fn the_link_runs_calls_and_pings_and_stops_when_the_host_unlinks_it() {
     assert!(log.contains("Linked to"), "{log}");
     // The sign-in stays; the athlete may allow the computer again.
     assert!(store.get(&relay::account(&host.base)).is_some());
+}
+
+/// The demo's workout. Erasing it removes 9 records: the workout and the
+/// records that depend on it.
+const WORKOUT: &str = "01890f3e-e7d3-7cc0-88c8-00000000000a";
+
+/// A call of `erase` that the athlete confirmed on the host, with the code of
+/// the list the form named, or without one.
+fn erase_confirmed(id: &str, list: Option<&str>) -> String {
+    let inputs = json!({ "record_id": WORKOUT, "revision": 1 });
+    let mut message: Value = serde_json::from_str(&call_in(id, "erase", inputs, Mode::Save)).unwrap();
+    message["call"]["confirmation"] = json!(WORKOUT);
+    if let Some(list) = list {
+        message["call"]["confirmed_list"] = json!(list);
+    }
+    message.to_string()
+}
+
+/// The code of what erasing the workout removes now.
+fn erasure_list(record: &Path) -> String {
+    use athleticstandard::store::{OpenOptions, Store};
+    let store = Store::open(record, OpenOptions { read_only: true, ..OpenOptions::default() }).unwrap();
+    let preview = athleticstandard::package::preview_erasure(&store, WORKOUT, 1).unwrap();
+    athleticstandard::store::fingerprint::erasure(
+        preview.records.iter().map(|record| (record.record_id.as_str(), record.current_revision)),
+        preview.attachments.iter().map(|file| file.record_id.as_str()),
+    )
+}
+
+#[test]
+fn a_linked_computer_erases_only_the_list_the_athlete_confirmed() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+    let shown = erasure_list(&computer.record);
+    let other = athleticstandard::store::fingerprint::erasure([(WORKOUT, 1)], [] as [&str; 0]);
+    host.then(vec![
+        Step::Welcome,
+        Step::Ask(erase_confirmed("1", None)),
+        Step::Ask(erase_confirmed("2", Some(&other))),
+        Step::Ask(erase_confirmed("3", Some(&shown))),
+        Step::Close(4001, "This computer was unlinked on the host's account page."),
+    ]);
+    let mut waits = Waits::allowing(5);
+    let (status, log) = run_link(&computer, &store, &mut waits);
+    assert_eq!(status, 0, "{log}");
+    let seen = host.seen.lock().unwrap();
+    // A host that sends no list gets a refusal, and nothing is erased.
+    let missing = seen.answers[0]["refused"].as_str().unwrap_or_default();
+    assert!(missing.contains("without the list"), "{}", seen.answers[0]);
+    // A list that is not the one the record holds now erases nothing.
+    let changed = &seen.answers[1]["executed"]["ran"];
+    assert_ne!(changed["status"], 0, "{}", seen.answers[1]);
+    assert!(changed["stderr"].as_str().unwrap().contains("changed after the preview"), "{changed}");
+    // The list the athlete confirmed erases those 9 records, so nothing was
+    // erased before.
+    let done = &seen.answers[2]["executed"];
+    assert_eq!(done["ran"]["status"], 0, "{}", seen.answers[2]);
+    assert_eq!(done["value"]["erased_record_ids"].as_array().unwrap().len(), 9, "{done}");
 }
 
 #[test]

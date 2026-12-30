@@ -77,14 +77,20 @@ pub struct HostCopy {
 pub type CopyAnswer = (Executed, Option<String>);
 
 impl HostCopy {
-    /// Run one call on the copy.
-    pub async fn execute(&self, call: ToolCall, access: Access) -> Result<CopyAnswer, String> {
+    /// Run one call on the copy. `remembered` is the plan the host remembers
+    /// for a `log` save: the preview ran here, or on the athlete's computer.
+    pub async fn execute(
+        &self,
+        call: ToolCall,
+        access: Access,
+        remembered: Option<super::ShownPlan>,
+    ) -> Result<CopyAnswer, String> {
         let tool = call.spec()?;
         if !runs_on_copy(tool) {
             return Err(needs_computer(tool));
         }
         match call.mode {
-            Mode::Save => self.save(call, access).await,
+            Mode::Save => self.save(call, access, remembered).await,
             Mode::Run | Mode::Preview => self.read(call, access).await.map(|executed| (executed, None)),
         }
     }
@@ -103,7 +109,12 @@ impl HostCopy {
         ran
     }
 
-    async fn save(&self, call: ToolCall, access: Access) -> Result<CopyAnswer, String> {
+    async fn save(
+        &self,
+        call: ToolCall,
+        access: Access,
+        remembered: Option<super::ShownPlan>,
+    ) -> Result<CopyAnswer, String> {
         let state = &self.state;
         let id = &self.athlete.resource_id;
         if self.athlete.state != "active" {
@@ -118,7 +129,9 @@ impl HostCopy {
         let receipts = receipts(&state.receipt_key, &self.principal_id, &self.client_id, &call);
         state
             .storage
-            .write(id, Some(epoch), move |store, epoch| Ok(save_on(store, epoch, &call, &access, &receipts)))
+            .write(id, Some(epoch), move |store, epoch| {
+                Ok(save_on(store, epoch, &call, &access, &receipts, remembered.as_ref()))
+            })
             .await
             .map_err(|error| error.message)
     }
@@ -196,10 +209,18 @@ fn stopped(shown: String, message: &str) -> Executed {
     }
 }
 
-fn save_on(store: &mut Store, epoch: Option<u64>, call: &ToolCall, access: &Access, receipts: &Receipts) -> CopyAnswer {
+fn save_on(
+    store: &mut Store,
+    epoch: Option<u64>,
+    call: &ToolCall,
+    access: &Access,
+    receipts: &Receipts,
+    remembered: Option<&super::ShownPlan>,
+) -> CopyAnswer {
     let path = store.path().to_path_buf();
     let mut shown = format!("ath {}", call.tool.replace('_', " "));
-    match saved(store, epoch, call, access, receipts, &path, &mut shown) {
+    let request = Request { call, access, receipts, remembered };
+    match saved(store, epoch, &request, &path, &mut shown) {
         Ok((value, note)) => (scrubbed(done(shown, value), &path), note),
         Err(message) => (scrubbed(stopped(shown, &message), &path), None),
     }
@@ -219,6 +240,7 @@ fn arguments(
         mode: Mode::Save,
         hosted: true,
         confirmation: None,
+        confirmed_list: None,
         agent: call.agent.clone(),
     };
     let words = run::words(&borrowed)?;
@@ -230,15 +252,23 @@ fn arguments(
     }
 }
 
+/// One save on the copy: the call, the access it runs with, its receipts, and
+/// the plan the host remembers its preview showed.
+struct Request<'a> {
+    call: &'a ToolCall,
+    access: &'a Access,
+    receipts: &'a Receipts,
+    remembered: Option<&'a super::ShownPlan>,
+}
+
 fn saved(
     store: &mut Store,
     epoch: Option<u64>,
-    call: &ToolCall,
-    access: &Access,
-    receipts: &Receipts,
+    request: &Request<'_>,
     path: &Path,
     shown: &mut String,
 ) -> Result<(Value, Option<String>), String> {
+    let Request { call, access, receipts, remembered } = *request;
     let tool = call.spec()?;
     let (sent, words) = arguments(call, tool, &call.inputs, path)?;
     *shown = words;
@@ -282,7 +312,10 @@ fn saved(
     let files: Vec<std::path::PathBuf> = received.as_ref().map(|received| received.paths.clone()).unwrap_or_default();
     let mut prepared = Vec::new();
     let (mut changes, outcome): (Changes, fn(&Applied, &Args) -> Value) = match tool.path {
-        ["log"] => (log_changes(store, &args, actor(), access, &files, &mut prepared, (call, path))?, applied_value),
+        ["log"] => {
+            let changes = log_changes(store, &args, actor(), access, &files, &mut prepared, (call, path, remembered))?;
+            (changes, applied_value)
+        }
         ["correct"] => {
             let mut changes = correct_changes(store, &args, actor(), &files, &mut prepared)?;
             // The attachment records go in the same change, and with chosen
@@ -423,7 +456,7 @@ fn log_changes(
     access: &Access,
     files: &[std::path::PathBuf],
     prepared: &mut Vec<PreparedAttachment>,
-    shown: (&ToolCall, &Path),
+    shown: (&ToolCall, &Path, Option<&super::ShownPlan>),
 ) -> Result<Changes, String> {
     let words = args.arguments("entry");
     if words.is_empty() {
@@ -463,9 +496,19 @@ fn log_changes(
         access::check_planned(access, &planned)?;
     }
     // The save must be what the athlete saw in the preview on this copy (spec
-    // section 12.4).
-    let (call, path) = shown;
+    // section 12.4), or on the athlete's computer when the preview ran there.
+    // The host remembers each person's previews apart, while this process's
+    // memory holds every person's, so both are checked. The host's plan is the
+    // one the app was shown, so this plan is compared as the app may see it
+    // (D404).
+    let (call, path, remembered) = shown;
     athleticstandard::mcp::local::check_shown_preview(call, path, &planned)?;
+    if let Some(remembered) = remembered {
+        let tool = call.spec()?;
+        if !remembered.matches(&access::after(access, tool, &call.inputs, planned, path)?) {
+            return Err(remembered.refusal(&call.tool));
+        }
+    }
     Ok(plan.changes())
 }
 

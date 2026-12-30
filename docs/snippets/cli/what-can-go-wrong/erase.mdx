@@ -4,6 +4,8 @@
 
 **`ath: second confirmation did not exactly match the record ID; nothing was erased`.** The ID you typed or passed does not match. Copy it again, with every character.
 
+**`ath: the records and files to erase changed after the preview, so nothing was erased. It now lists …`.** The list to erase is not the one that `--expect-erasure` names. A record was linked to the one you named, or a file was added, after the preview. The command erased nothing. Preview again, and confirm the new list. Through the MCP connector, the app calls `erase` again, and the athlete sees a new form.
+
 **`ath: Record … is at revision 1, not expected revision 2`.** The revision you gave is not the record's current one. Check it with `ath records list`, and preview again before you erase.
 
 **`ath: Record was already erased: …`.** The record is gone already, so there is nothing more to erase.

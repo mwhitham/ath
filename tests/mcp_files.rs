@@ -32,6 +32,7 @@ fn call(tool: &str, inputs: Value, files: Vec<CallFile>, mode: Mode) -> ToolCall
         inputs: inputs.as_object().cloned().unwrap(),
         mode,
         confirmation: None,
+        confirmed_list: None,
         agent: Some("chatgpt".into()),
         agent_version: None,
         files,
