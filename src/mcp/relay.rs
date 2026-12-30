@@ -2,11 +2,16 @@
 //! computer linked to a hosted connector (spec section 15.2).
 //!
 //! It keeps one WebSocket open to the link address the host named. Its first
-//! message is `hello`, with the record's database ID, and the host answers
-//! `welcome`. Each later host message is answered with [`link::answer`], the
-//! same tool code as `ath mcp serve`, with the chat app's approval as the host
-//! sends it. The host's token never reaches this computer;
-//! this computer's own token, from its saved sign-in, is sent only to the host.
+//! message is `hello`, with the record's database ID and this computer's link
+//! identity from its link settings, and the host answers `welcome`. The host
+//! refuses the hello with code 4003 when another computer ran `ath mcp link`
+//! for the record after this one (D407), so an old computer that wakes never
+//! takes the link back. It refuses it with code 4002 when it holds no link of
+//! the record for this computer, as after that other computer ran `ath mcp
+//! unlink`. Each later host message is answered with [`link::answer`], the same
+//! tool code as `ath mcp serve`, with the chat app's approval as the host sends
+//! it. The host's token never reaches this computer; this computer's own token,
+//! from its saved sign-in, is sent only to the host.
 //!
 //! Each call runs on its own thread, and the link keeps reading while it runs,
 //! so the host's `ping` messages and WebSocket ping frames are answered at once.
@@ -46,8 +51,8 @@ use crate::runtime::keyring::SecretStore;
 use crate::runtime::sign_in;
 
 use super::link::{
-    self, ComputerMessage, HostMessage, CLOSE_REFUSED, CLOSE_REPLACED, CLOSE_SILENT, CLOSE_STOPPING, CLOSE_TOO_MANY,
-    CLOSE_UNLINKED, CLOSE_UPDATE, PROTOCOL,
+    self, ComputerMessage, HostMessage, CLOSE_GOODBYE, CLOSE_REFUSED, CLOSE_REPLACED, CLOSE_SILENT, CLOSE_STOPPING,
+    CLOSE_TOO_MANY, CLOSE_UNLINKED, CLOSE_UPDATE, PROTOCOL,
 };
 use super::settings::{self, Access, LinkSettings};
 
@@ -268,14 +273,108 @@ pub fn link_host(links: &str) -> Result<(String, u16), String> {
     Ok((host, port))
 }
 
-/// Open the link: connect, sign in with `token`, say hello for the record with
-/// `database_id`, and wait for the host's welcome. Returns the open link and
-/// the host's version.
-pub fn open(links: &str, token: &str, database_id: &str, wait: Duration) -> Result<(Socket, String), OpenError> {
-    let (host, port) = link_host(links).map_err(OpenError::Address)?;
-    let unreachable = |error: &dyn std::fmt::Display| {
-        OpenError::Unreachable(format!("the link address {links} could not be reached: {error}"))
+/// The hello this computer opens a link with: the record's database ID, and
+/// the link identity from its settings. `new_link` is true only for the check
+/// `ath mcp link` makes, which takes the record's link from any other computer.
+pub fn hello(database_id: &str, computer_id: Option<&str>, new_link: bool) -> ComputerMessage {
+    ComputerMessage::Hello {
+        protocol: PROTOCOL,
+        ath_version: VERSION.to_string(),
+        database_id: Some(database_id.to_string()),
+        computer_id: computer_id.map(str::to_string),
+        new_link,
+    }
+}
+
+/// This computer's link identity from its link settings. Settings written
+/// before the identity have none.
+pub fn computer_id(link: &LinkSettings) -> Option<&str> {
+    Some(link.computer_id.as_str()).filter(|id| !id.is_empty())
+}
+
+/// A WebSocket to the host, signed in, before its first message.
+type Raw = WebSocket<MaybeTlsStream<TcpStream>>;
+
+fn unreachable(links: &str, error: &dyn std::fmt::Display) -> OpenError {
+    OpenError::Unreachable(format!("the link address {links} could not be reached: {error}"))
+}
+
+/// Open the link: connect, sign in with `token`, send `hello`, made with
+/// [`hello`], and wait for the host's welcome. Returns the open link and the
+/// host's version.
+pub fn open(links: &str, token: &str, hello: &ComputerMessage, wait: Duration) -> Result<(Socket, String), OpenError> {
+    let (mut socket, deadline) = connect(links, token, wait)?;
+    let text = serde_json::to_string(hello).expect("computer messages serialize");
+    socket.send(Message::text(text)).map_err(|error| unreachable(links, &error))?;
+    loop {
+        if Instant::now() > deadline {
+            return Err(OpenError::Unreachable(format!(
+                "the link address {links} did not answer this computer's hello in time"
+            )));
+        }
+        match socket.read() {
+            Ok(Message::Text(text)) => {
+                if let Ok(HostMessage::Welcome { host_version, .. }) = serde_json::from_str(&text) {
+                    return Ok((Socket { socket }, host_version));
+                }
+            }
+            Ok(Message::Close(frame)) => {
+                let _ = socket.flush();
+                return Err(closed(frame));
+            }
+            Ok(_) => {}
+            Err(tungstenite::Error::Io(error)) if quiet(&error) => {}
+            Err(error) => return Err(unreachable(links, &error)),
+        }
+    }
+}
+
+/// Tell the host to forget this computer's link of the record, for `ath mcp
+/// unlink`: connect, sign in with `token`, and send a goodbye in place of a
+/// hello, which links nothing and never ends another computer's link. Returns
+/// the host's answer, the reason it closed with [`CLOSE_GOODBYE`], which says
+/// what it did.
+pub fn goodbye(
+    links: &str,
+    token: &str,
+    database_id: &str,
+    computer_id: Option<&str>,
+    wait: Duration,
+) -> Result<String, OpenError> {
+    let (mut socket, deadline) = connect(links, token, wait)?;
+    let goodbye = ComputerMessage::Goodbye {
+        protocol: PROTOCOL,
+        database_id: database_id.to_string(),
+        computer_id: computer_id.map(str::to_string),
     };
+    let text = serde_json::to_string(&goodbye).expect("computer messages serialize");
+    socket.send(Message::text(text)).map_err(|error| unreachable(links, &error))?;
+    loop {
+        if Instant::now() > deadline {
+            return Err(OpenError::Unreachable(format!(
+                "the link address {links} did not answer this computer's goodbye in time"
+            )));
+        }
+        match socket.read() {
+            Ok(Message::Close(frame)) => {
+                let _ = socket.flush();
+                return match closed(frame) {
+                    OpenError::Closed(CLOSE_GOODBYE, reason) => Ok(reason),
+                    other => Err(other),
+                };
+            }
+            Ok(_) => {}
+            Err(tungstenite::Error::Io(error)) if quiet(&error) => {}
+            Err(error) => return Err(unreachable(links, &error)),
+        }
+    }
+}
+
+/// Connect to the link address and sign in with `token`. Returns the
+/// WebSocket and when the host must have answered the first message.
+fn connect(links: &str, token: &str, wait: Duration) -> Result<(Raw, Instant), OpenError> {
+    let (host, port) = link_host(links).map_err(OpenError::Address)?;
+    let unreachable = |error: &dyn std::fmt::Display| unreachable(links, error);
     let addresses: Vec<_> = (host.trim_start_matches('[').trim_end_matches(']'), port)
         .to_socket_addrs()
         .map_err(|error| unreachable(&error))?
@@ -306,7 +405,7 @@ pub fn open(links: &str, token: &str, database_id: &str, wait: Duration) -> Resu
         .max_frame_size(Some(LARGEST_MESSAGE))
         .max_message_size(Some(LARGEST_MESSAGE));
     let mut attempt = tungstenite::client_tls_with_config(request, stream, Some(config), None);
-    let mut socket = loop {
+    let socket = loop {
         match attempt {
             Ok((socket, _)) => break socket,
             Err(HandshakeError::Interrupted(middle)) if Instant::now() < deadline => attempt = middle.handshake(),
@@ -328,34 +427,7 @@ pub fn open(links: &str, token: &str, database_id: &str, wait: Duration) -> Resu
             Err(HandshakeError::Failure(error)) => return Err(unreachable(&error)),
         }
     };
-    let hello = ComputerMessage::Hello {
-        protocol: PROTOCOL,
-        ath_version: VERSION.to_string(),
-        database_id: Some(database_id.to_string()),
-    };
-    let text = serde_json::to_string(&hello).expect("computer messages serialize");
-    socket.send(Message::text(text)).map_err(|error| unreachable(&error))?;
-    loop {
-        if Instant::now() > deadline {
-            return Err(OpenError::Unreachable(format!(
-                "the link address {links} did not answer this computer's hello in time"
-            )));
-        }
-        match socket.read() {
-            Ok(Message::Text(text)) => {
-                if let Ok(HostMessage::Welcome { host_version, .. }) = serde_json::from_str(&text) {
-                    return Ok((Socket { socket }, host_version));
-                }
-            }
-            Ok(Message::Close(frame)) => {
-                let _ = socket.flush();
-                return Err(closed(frame));
-            }
-            Ok(_) => {}
-            Err(tungstenite::Error::Io(error)) if quiet(&error) => {}
-            Err(error) => return Err(unreachable(&error)),
-        }
-    }
+    Ok((socket, deadline))
 }
 
 fn closed(frame: Option<CloseFrame>) -> OpenError {
@@ -391,11 +463,16 @@ pub fn stop_for(code: u16, reason: &str, host: &str) -> Option<String> {
             "The host needs another version of ath. Update ath with ath --update, and the link starts again; with another way of updating, run ath mcp link {host} after it."
         ),
         CLOSE_UNLINKED => format!(
-            "This computer was unlinked on the host's account page. Choose Allow again there, then run ath mcp link {host} again."
+            "This computer was unlinked on the host's account page, or its record was deleted there. Choose Allow again there, then run ath mcp link {host} again."
         ),
         CLOSE_REFUSED => "The host refused the link.".to_string(),
         CLOSE_REPLACED => format!(
-            "This record was linked again on another connection, such as a second computer with a copy of it, so this link stopped. Run ath mcp link {host} to link this computer again."
+            "This record was linked again on another connection, such as a second computer with a copy of it, so this link stopped. Run ath mcp link {host} on this computer to take the link back."
+        ),
+        // Another computer with this computer's link settings, such as a copy
+        // of its settings folder, said goodbye for both.
+        CLOSE_GOODBYE => format!(
+            "The link was removed with ath mcp unlink on a computer with the same link settings. Run ath mcp link {host} to link this computer again."
         ),
         // Trying again cannot help until another computer is unlinked.
         CLOSE_TOO_MANY => format!(
@@ -727,7 +804,7 @@ impl<'a> Runner<'a> {
                 },
             };
             self.record(Phase::Connecting, &format!("Linking to {}.", link.host));
-            match open(&link.links, &current.value, &database_id, CONNECT_WAIT) {
+            match open(&link.links, &current.value, &hello(&database_id, computer_id(&link), false), CONNECT_WAIT) {
                 Ok((mut socket, _)) => {
                     token = Some(current);
                     self.record(
@@ -744,6 +821,12 @@ impl<'a> Runner<'a> {
                         backoff.reset();
                     }
                     match ended {
+                        // The host forgot this link for this computer's own
+                        // `ath mcp unlink`.
+                        Ended::Closed(CLOSE_GOODBYE, _) if !still_linked(&self.env, &link) => {
+                            let _ = writeln!(self.log, "ath: the link was removed with ath mcp unlink, so it ended.");
+                            return 0;
+                        }
                         Ended::Closed(code, reason) => {
                             if let Some(stop) = stop_for(code, &reason, &link.host) {
                                 return self.stop_for_code(&stop, code);
@@ -1356,6 +1439,7 @@ mod tests {
         assert!(stop_for(CLOSE_UNLINKED, "", host).unwrap().contains("Allow again"));
         assert!(stop_for(CLOSE_REFUSED, "no hello", host).unwrap().contains("no hello"));
         assert!(stop_for(CLOSE_REPLACED, "", host).unwrap().contains("second computer"));
+        assert!(stop_for(CLOSE_GOODBYE, "", host).unwrap().contains("ath mcp unlink"));
         assert!(stop_for(CLOSE_TOO_MANY, "", host).unwrap().contains("as many computers as the host allows"));
         for code in [CLOSE_STOPPING, CLOSE_SILENT, 1000, 1005, 1006, 1011] {
             assert_eq!(stop_for(code, "", host), None, "{code} tries again");

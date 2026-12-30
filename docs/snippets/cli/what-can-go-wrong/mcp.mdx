@@ -20,10 +20,14 @@
 
 **`ath: … names no app for computers to sign in with`.** The host has no app set up for `ath mcp link`. Ask the host's operator to set `connector.computer_client_id`.
 
-**`This computer was unlinked on the host's account page`.** Someone signed in to your account unlinked this computer on the host. Choose **Allow again** there, then run `ath mcp link` again.
+**`This computer was unlinked on the host's account page`.** Someone signed in to your account unlinked this computer on the host, or deleted its record there. The host refuses the computer until you choose **Allow again** on its account page. Then run `ath mcp link` again.
+
+**`The host refused the link. The host said: The host holds no link of this record for this computer now`.** The host has no link of this record for this computer. This happens when another computer ran `ath mcp link` for the record after this one and was then unlinked, or when your account on the host was deleted. Run `ath mcp link` on this computer to link it again.
+
+**`The host refused the link. The host said: Your account on this host was deleted`.** Your account on the host was deleted, so the host links no computer of yours. To use the host again, sign in on its account page, then run `ath mcp link`.
 
 **`The host needs another version of ath`.** The host and this `ath` speak different versions of the link. Run `ath --update`, and the link starts again with the new `ath`. If you update `ath` another way, run `ath mcp link` after it. On Windows, close the "Athletic Standard link" window first, because Windows cannot replace a program that is running.
 
 **`Not connected since …: … could not be reached`.** This computer is offline, or the host is down. The link tries again by itself. It waits longer each time, up to 5 minutes.
 
-**`This record was linked again on another connection`.** Another computer with a copy of this record linked it to the same host. Only one computer answers for a record. Run `ath mcp link` on the computer that should answer.
+**`This record was linked again on another connection`.** Another computer with a copy of this record ran `ath mcp link` for the same host after this one. Only one computer answers for a record: the one where you last ran `ath mcp link`. To use this computer instead, run `ath mcp link` on it.

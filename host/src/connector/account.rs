@@ -3,8 +3,11 @@
 //! whole account.
 //!
 //! Deleting a record removes its photos, its storage, its directory rows, the
-//! copies a restore, a migration, or a move kept, and its chat app approvals,
-//! consents, and computer links. Its backups go when they are older than the
+//! copies a restore, a migration, or a move kept, and its chat app approvals
+//! and consents. Its computer link stays, marked unlinked, so a computer that
+//! was asleep cannot link the record again until the athlete chooses Allow
+//! again (D408). Deleting the account removes every link.
+//! Its backups go when they are older than the
 //! retention setting. A deletion record keeps what was deleted and when, and
 //! no health data. The record on the athlete's own computer stays theirs.
 //!
@@ -86,7 +89,9 @@ fn label(request: &DeletionRequest) -> String {
         _ if request.kind == "account" => "your account".to_string(),
         (Some(athlete), Some(database)) => format!("the copy {athlete} of record {database} on this host"),
         (Some(athlete), None) => format!("the copy {athlete} on this host"),
-        (None, Some(database)) => format!("the approvals and the link of record {database} on your computer"),
+        (None, Some(database)) => {
+            format!("the approvals of record {database} on your computer, and the link of that computer")
+        }
         (None, None) => "a record".to_string(),
     }
 }
@@ -161,7 +166,15 @@ async fn finish_record(state: &AppState, request: &DeletionRequest) -> ApiResult
         }
     }
     if let (true, Some(database_id)) = (request.shared_rows, &request.database_id) {
-        let reason = "This record was deleted on the host's account page, so the host links it no more.";
+        // The row is unlinked before the live link ends, so a computer that
+        // links again meanwhile is refused (D408).
+        state.directory.unlink_deleted_record(&request.principal_id, database_id).await.map_err(internal)?;
+        let open = state.directory.open_deletions(Some(&request.principal_id)).await.map_err(internal)?;
+        let reason = if open.iter().any(|open| open.kind == "account") {
+            links::ACCOUNT_DELETING
+        } else {
+            links::RECORD_DELETED
+        };
         for link in state.directory.computer_links(&request.principal_id).await.map_err(internal)? {
             if &link.database_id == database_id {
                 state.connector.links.close(&link.link_id, links::CLOSE_UNLINKED, reason);
@@ -390,7 +403,7 @@ pub(crate) async fn data_section(state: &AppState, principal_id: &str, csrf: &st
             None => (format!("Copy <code>{id}</code>, which the host could not read"), String::new()),
         };
         let what = if target.shared_rows {
-            "delete the copy on this host, and its approvals and links"
+            "delete the copy on this host and its approvals, and unlink any computer that links the record"
         } else if copy.database_id.is_some() {
             "delete this copy. Its approvals and links stay, because another copy of the same record is on this host"
         } else {
@@ -403,7 +416,7 @@ pub(crate) async fn data_section(state: &AppState, principal_id: &str, csrf: &st
     }
     for link in &links {
         body.push_str(&format!(
-            "<form method=\"post\" action=\"/account/records/delete\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"record\" value=\"{id}\"><p>Record <code>{id}</code> on your computer: delete its approvals and its link.</p><label><input type=\"checkbox\" name=\"confirm\" value=\"yes\" required> I understand this cannot be undone.</label><button type=\"submit\">Delete this record</button></form>",
+            "<form method=\"post\" action=\"/account/records/delete\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"record\" value=\"{id}\"><p>Record <code>{id}</code> on your computer: delete its approvals, and unlink the computer. The computer stays unlinked until you choose Allow again above.</p><label><input type=\"checkbox\" name=\"confirm\" value=\"yes\" required> I understand this cannot be undone.</label><button type=\"submit\">Delete this record</button></form>",
             id = escape(&link.database_id),
         ));
     }
@@ -557,7 +570,7 @@ pub(crate) async fn delete_record(State(state): State<Shared>, headers: HeaderMa
         Ok(outcome) if outcome.left.is_empty() => message(
             StatusCode::OK,
             "The record is deleted",
-            &format!("This host no longer holds the record, its approvals, or its links.{}", left_note(&state)),
+            &format!("This host no longer holds the record or its approvals. A computer that linked the record stays unlinked until you choose Allow again on your account page.{}", left_note(&state)),
         ),
         Ok(outcome) => unfinished(&outcome),
         // The request was not saved, so nothing was deleted.

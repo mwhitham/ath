@@ -534,7 +534,8 @@ fn link_status(connected: &Connected, token: &str) -> u16 {
     })
 }
 
-/// Link a computer, or the code and reason the host closed the link with.
+/// Link a computer that sends no link identity, or the code and reason the
+/// host closed the link with.
 fn link_computer(
     connected: &Connected,
     subject: &str,
@@ -542,10 +543,34 @@ fn link_computer(
     limit: Access,
     protocol: u32,
 ) -> Result<Computer, (u16, String)> {
+    let hello = ComputerMessage::Hello {
+        protocol,
+        ath_version: "3.3.0".into(),
+        database_id: Some(database_id(record)),
+        computer_id: None,
+        new_link: false,
+    };
+    link_with(connected, subject, record, limit, hello)
+}
+
+/// Link the computer with the link identity `computer_id`, as `ath mcp link`
+/// does when `new_link` is true, and as `ath mcp link --run` does when it is
+/// false.
+fn link_as(connected: &Connected, record: &Path, computer_id: &str, new_link: bool) -> Result<Computer, (u16, String)> {
+    let hello = athleticstandard::mcp::relay::hello(&database_id(record), Some(computer_id), new_link);
+    link_with(connected, "athlete-1", record, Access::Full, hello)
+}
+
+/// Link a computer that says `hello`.
+fn link_with(
+    connected: &Connected,
+    subject: &str,
+    record: &Path,
+    limit: Access,
+    hello: ComputerMessage,
+) -> Result<Computer, (u16, String)> {
     let address = format!("{}/v1/links", connected.host.url.replace("http://", "ws://"));
     let token = connected.api_token(subject, COMPUTER_APP);
-    let hello =
-        ComputerMessage::Hello { protocol, ath_version: "3.3.0".into(), database_id: Some(database_id(record)) };
     let record = record.to_path_buf();
     runtime().block_on(async move {
         let mut request = address.into_client_request().unwrap();
@@ -1994,7 +2019,8 @@ fn a_computer_that_unlinks_itself_can_link_again() {
     let record = demo_record();
     let links = format!("{}/v1/links", connected.host.url.replace("http://", "ws://"));
     let token = connected.api_token("athlete-1", COMPUTER_APP);
-    let opened = athleticstandard::mcp::relay::open(&links, &token, &database_id(&record), Duration::from_secs(10));
+    let hello = athleticstandard::mcp::relay::hello(&database_id(&record), Some("this-computer"), true);
+    let opened = athleticstandard::mcp::relay::open(&links, &token, &hello, Duration::from_secs(10));
     let (socket, _) = opened.unwrap_or_else(|error| panic!("{error}"));
     let principal = connected.principal("athlete-1");
     let directory = &connected.host.state.directory;
@@ -2009,6 +2035,305 @@ fn a_computer_that_unlinks_itself_can_link_again() {
     let again = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
     assert_eq!(runtime().block_on(directory.computer_links(&principal)).unwrap().len(), 1, "it linked again");
     again.stop();
+}
+
+/// `ath mcp unlink` on the computer with the link identity `computer_id`, as
+/// it says goodbye to the host. Returns what the host said it did.
+fn say_goodbye_as(connected: &Connected, record: &Path, computer_id: Option<&str>) -> String {
+    let links = format!("{}/v1/links", connected.host.url.replace("http://", "ws://"));
+    let token = connected.api_token("athlete-1", COMPUTER_APP);
+    let said = athleticstandard::mcp::relay::goodbye(
+        &links,
+        &token,
+        &database_id(record),
+        computer_id,
+        Duration::from_secs(10),
+    );
+    let said = said.unwrap_or_else(|error| panic!("{error}"));
+    std::thread::sleep(Duration::from_millis(200));
+    said
+}
+
+/// The link identity the host's row for this record names now.
+fn holder(connected: &Connected, record: &Path) -> Option<String> {
+    let principal = connected.principal("athlete-1");
+    let links = runtime().block_on(connected.host.state.directory.computer_links(&principal)).unwrap();
+    let row = links.into_iter().find(|link| link.database_id == database_id(record));
+    row.expect("the record's row stays").computer_id
+}
+
+/// The athlete moves to a new computer with a copy of the record and runs `ath
+/// mcp link` there, then `ath mcp unlink` on the old one. The new computer stays
+/// connected, answers chat, and keeps its row (D407).
+#[test]
+fn unlinking_the_old_computer_leaves_the_new_one_linked() {
+    let connected = connector_host();
+    let record = demo_record();
+    let old = link_as(&connected, &record, "old-computer", true).unwrap();
+    let new = link_as(&connected, &record, "new-computer", true).unwrap();
+    let replaced = old.closed().expect("the new computer took the link");
+    assert_eq!(replaced.0, 4003, "{replaced:?}");
+    assert!(replaced.1.contains("Another computer linked this record"), "{replaced:?}");
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    approve(&approval_link(&chat.call("stats", json!({}))), "athlete-1", &[("level", "full")]);
+
+    let said = say_goodbye_as(&connected, &record, Some("old-computer"));
+    assert!(said.contains("keeps that computer's link"), "{said}");
+    assert_eq!(new.closed(), None, "the new computer is still connected");
+    let answered = chat.call("stats", json!({}));
+    assert!(text(&answered).ends_with("The athlete's computer answered."), "{answered}");
+    assert_eq!(holder(&connected, &record).as_deref(), Some("new-computer"), "its row stays");
+
+    // The new computer's own goodbye forgets the link, and ends its live link.
+    let said = say_goodbye_as(&connected, &record, Some("new-computer"));
+    assert!(said.contains("forgot this computer's link"), "{said}");
+    assert_eq!(new.closed().map(|closed| closed.0), Some(4006));
+    let principal = connected.principal("athlete-1");
+    assert!(runtime().block_on(connected.host.state.directory.computer_links(&principal)).unwrap().is_empty());
+}
+
+/// An old computer that was asleep when a new computer linked the same record
+/// never learned that it was replaced. When it wakes, it does not take the
+/// link back, and its `ath mcp unlink` leaves the new computer linked. Only
+/// `ath mcp link` on the old computer takes the link back.
+#[test]
+fn an_old_computer_that_wakes_does_not_take_the_link_back() {
+    let connected = connector_host();
+    let record = demo_record();
+    let old = link_as(&connected, &record, "old-computer", true).unwrap();
+    old.stop();
+    let new = link_as(&connected, &record, "new-computer", true).unwrap();
+    // `ath mcp link --run` on the old computer, after it wakes.
+    let refused = link_as(&connected, &record, "old-computer", false).err().expect("the old computer is refused");
+    assert_eq!(refused.0, 4003, "{refused:?}");
+    assert!(refused.1.contains("ath mcp link"), "it says how to take the link back: {refused:?}");
+    assert_eq!(new.closed(), None, "the new computer is still connected");
+    assert_eq!(connected.host.state.connector.links.count(), 1);
+
+    // Its saved state says nothing of the new computer, so it says goodbye.
+    let said = say_goodbye_as(&connected, &record, Some("old-computer"));
+    assert!(said.contains("keeps that computer's link"), "{said}");
+    assert_eq!(new.closed(), None, "the new computer is still connected");
+    assert_eq!(holder(&connected, &record).as_deref(), Some("new-computer"));
+
+    // A restart of the new computer's link keeps it.
+    new.stop();
+    let restarted = link_as(&connected, &record, "new-computer", false).unwrap();
+    // `ath mcp link` on the old computer takes the link back.
+    let back = link_as(&connected, &record, "old-computer-again", true).unwrap();
+    assert_eq!(restarted.closed().map(|closed| closed.0), Some(4003));
+    assert_eq!(holder(&connected, &record).as_deref(), Some("old-computer-again"));
+    back.stop();
+}
+
+/// An old computer that slept through both the new computer's `ath mcp link`
+/// and its `ath mcp unlink` finds no link of its own when it wakes. Its `ath
+/// mcp link --run` is refused for good, and makes no row, so a chat app
+/// approved for the record does not reach it. Only `ath mcp link` on it links
+/// it again.
+#[test]
+fn an_old_computer_that_slept_through_the_new_one_s_unlink_stays_unlinked() {
+    let connected = connector_host();
+    let record = demo_record();
+    let old = link_as(&connected, &record, "old-computer", true).unwrap();
+    old.stop();
+    let new = link_as(&connected, &record, "new-computer", true).unwrap();
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    approve(&approval_link(&chat.call("stats", json!({}))), "athlete-1", &[("level", "full")]);
+    let said = say_goodbye_as(&connected, &record, Some("new-computer"));
+    assert!(said.contains("forgot this computer's link"), "{said}");
+    assert_eq!(new.closed().map(|closed| closed.0), Some(4006));
+
+    // `ath mcp link --run` on the old computer, after it wakes.
+    let refused = link_as(&connected, &record, "old-computer", false).err().expect("the old computer is refused");
+    assert_eq!(refused.0, 4002, "a refusal that lasts: {refused:?}");
+    assert!(refused.1.contains("Run ath mcp link here"), "it says how to link it again: {refused:?}");
+    let principal = connected.principal("athlete-1");
+    let directory = &connected.host.state.directory;
+    assert!(runtime().block_on(directory.computer_links(&principal)).unwrap().is_empty(), "no row was made");
+    assert_eq!(connected.host.state.connector.links.count(), 0);
+    let answered = chat.call("stats", json!({}));
+    assert!(!text(&answered).ends_with("The athlete's computer answered."), "{answered}");
+
+    // `ath mcp link` on the old computer links it again.
+    let back = link_as(&connected, &record, "old-computer-again", true).unwrap();
+    assert_eq!(holder(&connected, &record).as_deref(), Some("old-computer-again"));
+    back.stop();
+}
+
+/// On macOS and Linux, `ath mcp unlink` stops the link process before it says
+/// goodbye. The stopping process closes its link with code 4006, so the host
+/// has forgotten the link when the goodbye arrives. The host's answer is still
+/// true: it does not say that there was no link to forget.
+#[test]
+fn a_goodbye_after_the_link_process_ended_its_link_says_what_the_host_holds_now() {
+    let connected = connector_host();
+    let record = demo_record();
+    let links = format!("{}/v1/links", connected.host.url.replace("http://", "ws://"));
+    let token = connected.api_token("athlete-1", COMPUTER_APP);
+    let hello = athleticstandard::mcp::relay::hello(&database_id(&record), Some("this-computer"), true);
+    let opened = athleticstandard::mcp::relay::open(&links, &token, &hello, Duration::from_secs(10));
+    let (socket, _) = opened.unwrap_or_else(|error| panic!("{error}"));
+    let principal = connected.principal("athlete-1");
+    let directory = &connected.host.state.directory;
+    socket.goodbye();
+    wait_until("the host forgot the link", || {
+        connected.host.state.connector.links.count() == 0
+            && runtime().block_on(directory.computer_links(&principal)).unwrap().is_empty()
+    });
+    let said = say_goodbye_as(&connected, &record, Some("this-computer"));
+    assert!(!said.contains("had no link"), "the link was there until a moment ago: {said}");
+    assert!(said.contains("holds no link of this computer now"), "{said}");
+}
+
+/// A computer that sends no link identity, as another program may, links as
+/// before while no computer with an identity holds the record. It never takes
+/// the link from one that does, and its goodbye never ends a live link.
+#[test]
+fn a_computer_without_an_identity_never_takes_or_ends_another_link() {
+    let connected = connector_host();
+    let record = demo_record();
+    let first = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    let second = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    assert_eq!(first.closed().map(|closed| closed.0), Some(4003), "the last connection wins among them");
+    let said = say_goodbye_as(&connected, &record, None);
+    assert!(said.contains("connected with this record now"), "{said}");
+    assert_eq!(second.closed(), None);
+    second.stop();
+
+    let held = link_as(&connected, &record, "a-computer", true).unwrap();
+    let refused = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).err().unwrap();
+    assert_eq!(refused.0, 4003, "{refused:?}");
+    let said = say_goodbye_as(&connected, &record, None);
+    assert!(said.contains("connected with this record now"), "{said}");
+    assert_eq!(held.closed(), None);
+    held.stop();
+    let said = say_goodbye_as(&connected, &record, None);
+    assert!(said.contains("keeps that computer's link"), "{said}");
+    assert_eq!(holder(&connected, &record).as_deref(), Some("a-computer"));
+}
+
+/// A computer that is asleep while the athlete deletes its record on the
+/// account page is refused when it wakes, with a reason that says the record
+/// was deleted, until the athlete chooses Allow again.
+#[test]
+fn a_computer_whose_record_was_deleted_stays_unlinked_until_the_athlete_allows_it() {
+    let connected = connector_host();
+    let record = demo_record();
+    let computer = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    approve(&approval_link(&chat.call("stats", json!({}))), "athlete-1", &[("level", "full")]);
+    let principal = connected.principal("athlete-1");
+    let directory = &connected.host.state.directory;
+    computer.stop();
+
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let deleted = browser.post(
+        &format!("{}/account/records/delete", connected.host.url),
+        &[("csrf", &field(&account.body, "csrf")), ("record", &database_id(&record)), ("confirm", "yes")],
+    );
+    assert_eq!(deleted.status, 200, "{}", deleted.body);
+    assert!(runtime().block_on(directory.chat_app_approvals(&principal)).unwrap().is_empty());
+    assert!(runtime().block_on(directory.consents(&principal)).unwrap().is_empty());
+
+    let woke = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL);
+    let refused = woke.err().expect("the computer is refused");
+    assert_eq!(refused.0, 4001, "{refused:?}");
+    assert!(refused.1.contains("deleted"), "{refused:?}");
+    let links = runtime().block_on(directory.computer_links(&principal)).unwrap();
+    assert_eq!(links.len(), 1, "{links:?}");
+    assert!(links[0].unlinked_at.is_some(), "{links:?}");
+
+    let said = say_goodbye_as(&connected, &record, None);
+    assert!(said.contains("already deleted") && said.contains("Allow again"), "{said}");
+
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    assert!(account.body.contains("Allow again"), "{}", account.body);
+    let allowed = browser.post(
+        &format!("{}/account/computers/allow", connected.host.url),
+        &[("csrf", &field(&account.body, "csrf")), ("link_id", &links[0].link_id)],
+    );
+    assert_eq!(allowed.status, 200, "{}", allowed.body);
+    let again = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    again.stop();
+}
+
+/// After the whole account is deleted, a computer that was asleep cannot make
+/// the person and its link again by itself. Once the person signs in on the
+/// account page, the computer links again.
+#[test]
+fn a_computer_does_not_bring_back_a_deleted_account() {
+    let connected = connector_host();
+    let record = demo_record();
+    let computer = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    // A second computer, with another record, stays awake.
+    let awake = link_computer(&connected, "athlete-1", &empty_record(), Access::Full, PROTOCOL).unwrap();
+    let principal = connected.principal("athlete-1");
+    let directory = &connected.host.state.directory;
+    computer.stop();
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let gone = browser.post(
+        &format!("{}/account/delete", connected.host.url),
+        &[("csrf", &field(&account.body, "csrf")), ("confirm", "yes")],
+    );
+    assert_eq!(gone.status, 200, "{}", gone.body);
+    assert!(runtime().block_on(directory.principal_by_id(&principal)).unwrap().is_none());
+    let closed = awake.closed().expect("the awake computer's link ended");
+    assert_eq!(closed.0, 4001, "{closed:?}");
+    assert!(closed.1.contains("account on this host is being deleted"), "not the record's reason: {closed:?}");
+
+    let woke = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL);
+    let refused = woke.err().expect("the computer is refused");
+    assert_eq!(refused.0, 4002, "{refused:?}");
+    assert!(refused.1.contains("deleted") && refused.1.contains("account page"), "{refused:?}");
+    assert!(
+        runtime().block_on(directory.principal_by_id(&principal)).unwrap().is_none(),
+        "the computer did not make the person again"
+    );
+    assert!(runtime().block_on(directory.computer_links(&principal)).unwrap().is_empty());
+
+    let page = Browser::new("athlete-1").open(&format!("{}/account", connected.host.url));
+    assert_eq!(page.status, 200, "{}", page.body);
+    let again = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    again.stop();
+}
+
+/// On a host that takes people by invitation only, a computer the athlete
+/// unlinked does not keep its person admitted.
+#[test]
+fn an_unlinked_computer_alone_does_not_admit_its_person() {
+    let connected = connector_host_with(|config| config.open_enrollment = false);
+    let directory = &connected.host.state.directory;
+    let principal = connected.principal("loner");
+    let record = database_id(&demo_record());
+    let linked = runtime().block_on(directory.link_computer(&principal, &record, "3.3.0", None, false)).unwrap();
+    let Some(ath_host::directory::LinkStanding::Linked(row)) = linked else { panic!("the computer is linked") };
+    assert!(runtime().block_on(directory.knows(&principal)).unwrap(), "a linked computer admits its person");
+    assert!(runtime().block_on(directory.unlink_computer(&principal, &row.link_id)).unwrap());
+    assert!(!runtime().block_on(directory.knows(&principal)).unwrap(), "an unlinked one does not");
+
+    // The chat app is refused, but the computer still hears why it is
+    // unlinked, and its goodbye is answered.
+    let chat = connected.chat_token("loner", "chat-app");
+    let greeting = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": { "name": "probe-chat", "version": "1.2.3" } } });
+    let refused = ureq::post(&format!("{}/mcp", connected.host.url))
+        .set("Accept", "application/json, text/event-stream")
+        .set("Authorization", &format!("Bearer {chat}"))
+        .send_json(greeting);
+    assert!(matches!(refused, Err(ureq::Error::Status(403, _))), "{refused:?}");
+    let unlinked = link_computer(&connected, "loner", &demo_record(), Access::Full, PROTOCOL).err().unwrap();
+    assert_eq!(unlinked.0, 4001, "{unlinked:?}");
+    let other = link_computer(&connected, "loner", &empty_record(), Access::Full, PROTOCOL).err().unwrap();
+    assert_eq!(other.0, 4002, "{other:?}");
+    assert!(other.1.contains("invitation"), "{other:?}");
+    let links = format!("{}/v1/links", connected.host.url.replace("http://", "ws://"));
+    let token = connected.api_token("loner", COMPUTER_APP);
+    let said = athleticstandard::mcp::relay::goodbye(&links, &token, &record, None, Duration::from_secs(10)).unwrap();
+    assert!(said.contains("already unlinked"), "{said}");
+    assert_eq!(link_status(&connected, &connected.api_token("stranger", COMPUTER_APP)), 403, "a stranger is not");
 }
 
 /// On a host that takes people by invitation only (`open_enrollment` false),
@@ -2119,6 +2444,8 @@ fn an_answer_too_large_is_refused_and_the_link_stays() {
         protocol: PROTOCOL,
         ath_version: "3.3.0".into(),
         database_id: Some(database_id(&record)),
+        computer_id: None,
+        new_link: false,
     };
     // A computer that answers its first call with 49 MiB, then answers plainly.
     let answers = runtime().spawn(async move {
@@ -3381,7 +3708,10 @@ fn directory_step_2_becomes_step_3() {
         assert_eq!(runtime().block_on(directory.count(table)).unwrap(), 0, "{table}");
     }
     // The new tables work, and opening again changes nothing.
-    runtime().block_on(directory.link_computer("p_owner", "01890f3e-e7d3-7cc0-88c8-000000000001", "3.3.0")).unwrap();
+    runtime()
+        .block_on(directory.link_computer("p_owner", "01890f3e-e7d3-7cc0-88c8-000000000001", "3.3.0", None, false))
+        .unwrap()
+        .expect("a computer with no identity makes its row");
     drop(directory);
     let db = ath_host::db::Db::open_local(&path).unwrap();
     let directory = runtime().block_on(ath_host::directory::Directory::open(db)).unwrap();

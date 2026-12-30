@@ -11,6 +11,16 @@
 //! The host pings each link, and the computer answers every ping, also while a
 //! call runs. A link that misses three pings is closed, and its calls end with
 //! a plain message.
+//!
+//! The hello names the computer by its link identity, which `ath mcp link`
+//! makes fresh each time it runs (D407). The computer that last ran `ath mcp
+//! link` for a record keeps its link: a hello from `ath mcp link` takes it, and
+//! a hello from `ath mcp link --run` on another computer is refused with
+//! code 4003. A hello from `ath mcp link --run` that finds no row for the record
+//! is refused with code 4002, so it never makes a link again by itself. `ath mcp
+//! unlink` sends `goodbye` in place of a hello. The host answers it without
+//! linking anything, never ends another computer's link for it, and forgets the
+//! link only when the row names the computer that says goodbye.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -22,11 +32,12 @@ use athleticstandard::mcp::link::{ComputerMessage, HostMessage, PROTOCOL};
 use athleticstandard::mcp::settings::Access;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::extract::State;
+use axum::http::{header, HeaderMap};
 use axum::response::{IntoResponse, Response};
 use tokio::sync::{mpsc, oneshot, OwnedMutexGuard};
 
-use crate::api::{Caller, Shared};
-use crate::directory::LinkStanding;
+use crate::api::Shared;
+use crate::directory::{Farewell, LinkStanding};
 use crate::error::ApiError;
 
 /// How many calls may wait behind the one a computer is running.
@@ -96,6 +107,81 @@ pub use athleticstandard::mcp::link::{
     CLOSE_UPDATE,
 };
 
+// A close frame's reason holds at most 123 bytes, so each reason is short. The
+// computer puts its own sentence about what to do before it.
+
+/// Why a computer the athlete unlinked on the account page is refused, or its
+/// live link ended.
+pub const UNLINKED_ON_PAGE: &str =
+    "This computer was unlinked on the host's account page. Allow it again there to link it.";
+/// Why a computer whose record the athlete deleted is refused, or its live link
+/// ended.
+pub const RECORD_DELETED: &str =
+    "This record was deleted on the host's account page. Choose Allow again there to link it again.";
+/// Why a live link ends while the athlete deletes the whole account.
+pub const ACCOUNT_DELETING: &str =
+    "Your account on this host is being deleted, so the host links this computer no more.";
+/// Why a computer is refused when another computer ran `ath mcp link` for the
+/// record after it.
+const OTHER_COMPUTER: &str =
+    "Another computer ran ath mcp link for this record after this one. Run ath mcp link here to take the link back.";
+/// Why a live link ends when another computer ran `ath mcp link` for its record.
+const TAKEN: &str = "Another computer linked this record with ath mcp link, so the host ended this link.";
+/// Why a live link ends when the same computer linked the record again.
+const LINKED_AGAIN: &str = "This computer linked again on another connection.";
+/// Why a hello from `ath mcp link --run` with a link identity is refused when
+/// the host has no row for the record, as after the computer that held the
+/// link said goodbye. Only `ath mcp link` makes a row for such a computer.
+const NOT_LINKED_HERE: &str =
+    "The host holds no link of this record for this computer now. Run ath mcp link here to link it again.";
+/// Why a computer of a person an invitation-only host does not know is
+/// refused, when the person reaches the link only through unlinked computers.
+const INVITATION_NEEDED: &str =
+    "This host takes people by invitation. Enter your invitation code on its account page, then run ath mcp link.";
+/// Why a computer of a person whose account was deleted is refused.
+const ACCOUNT_DELETED: &str =
+    "Your account on this host was deleted. Sign in on its account page to use the host again, then run ath mcp link.";
+
+/// The host's answers to a goodbye, each the reason of its close.
+const FORGOT: &str = "The host forgot this computer's link, so its account page lists it no more.";
+const ALREADY_UNLINKED: &str =
+    "This computer was already unlinked on the host's account page. It stays unlinked until you choose Allow again there.";
+const ALREADY_DELETED: &str =
+    "This record was already deleted on the host's account page. It stays unlinked until you choose Allow again there.";
+const KEPT_FOR_OTHER: &str =
+    "Another computer ran ath mcp link for this record after this one, so the host keeps that computer's link.";
+// The link process that `ath mcp unlink` stops may have closed its link with
+// code 4006 just before, and the host then forgot the link already.
+const NO_LINK: &str = "The host holds no link of this computer now, so its account page does not list it.";
+const NO_ACCOUNT: &str = "Your account on this host was deleted, so the host had no link of this computer to forget.";
+const CONNECTED_NOW: &str = "A computer is connected with this record now, so the host keeps its link.";
+/// The live link of the computer that says goodbye, if it is still connected.
+const UNLINKED_HERE: &str = "This computer was unlinked with ath mcp unlink.";
+
+/// Why the host closes a link that did not say hello first.
+const HELLO_FIRST: &str = "The computer must say hello first.";
+/// Why the host refuses a hello that names no record.
+const NO_RECORD: &str = "This computer has no record to link. Run `ath init` first.";
+/// Why the host refuses a goodbye that names no record.
+const GOODBYE_NO_RECORD: &str = "This goodbye names no record.";
+/// Why the host refuses a link it could not write down.
+const NOT_RECORDED: &str = "The host could not record the link. Try again later.";
+/// Why the host closes a goodbye it could not act on.
+const NOT_FORGOTTEN: &str = "The host could not forget the link. Try again later.";
+/// Why the host closes a link that missed its pings.
+const SILENT: &str = "The computer did not answer the host's pings, so the host ended the link.";
+/// Why the host closes every link when it stops.
+const STOPPING: &str = "The host is stopping. The computer links again when it is back.";
+
+/// The reason for a computer that is unlinked.
+fn unlinked(record_deleted: bool) -> &'static str {
+    if record_deleted {
+        RECORD_DELETED
+    } else {
+        UNLINKED_ON_PAGE
+    }
+}
+
 const WENT_OFFLINE: &str = "The athlete's computer went offline before it answered, so the result is unknown. Check the record before calling again.";
 const BUSY: &str = "The athlete's computer is busy with other calls from this chat, so this call was not sent. Wait a moment, then call again.";
 const TOO_SLOW: &str =
@@ -137,6 +223,8 @@ pub struct Link {
     pub principal_id: String,
     /// The database ID of the record on the computer.
     pub database_id: String,
+    /// The computer's link identity, from its hello.
+    pub computer_id: Option<String>,
     outbox: mpsc::UnboundedSender<Outgoing>,
     pending: Mutex<Pending>,
     turn: Arc<tokio::sync::Mutex<()>>,
@@ -168,6 +256,7 @@ impl Link {
         link_id: String,
         principal_id: String,
         database_id: String,
+        computer_id: Option<String>,
         outbox: mpsc::UnboundedSender<Outgoing>,
         timing: Timing,
     ) -> Link {
@@ -175,6 +264,7 @@ impl Link {
             link_id,
             principal_id,
             database_id,
+            computer_id,
             outbox,
             pending: Mutex::new(Pending::default()),
             turn: Arc::new(tokio::sync::Mutex::new(())),
@@ -314,6 +404,35 @@ impl Links {
         *self.timing.lock().expect("timing")
     }
 
+    /// True while any connection of this person holds this record, also one
+    /// that missed a ping.
+    fn holds(&self, principal_id: &str, database_id: &str) -> bool {
+        self.open
+            .lock()
+            .expect("links")
+            .iter()
+            .any(|link| link.principal_id == principal_id && link.database_id == database_id)
+    }
+
+    /// Close this person's connections of one record that the computer with
+    /// `computer_id` holds.
+    fn close_computer(
+        &self,
+        principal_id: &str,
+        database_id: &str,
+        computer_id: Option<&str>,
+        code: u16,
+        reason: &str,
+    ) {
+        for link in self.open.lock().expect("links").iter().filter(|link| {
+            link.principal_id == principal_id
+                && link.database_id == database_id
+                && link.computer_id.as_deref() == computer_id
+        }) {
+            link.close(code, reason);
+        }
+    }
+
     /// Add a link. An earlier connection for the same person and record is
     /// returned, so it can be closed.
     fn add(&self, link: Arc<Link>) -> Option<Arc<Link>> {
@@ -340,7 +459,7 @@ impl Links {
     /// Close every link, when the host stops.
     pub fn close_all(&self) {
         for link in self.open.lock().expect("links").iter() {
-            link.close(CLOSE_STOPPING, "The host is stopping. The computer links again when it is back.");
+            link.close(CLOSE_STOPPING, STOPPING);
         }
     }
 
@@ -365,13 +484,51 @@ impl Links {
     }
 }
 
+/// Who a computer's sign-in names, as the link route found them.
+enum Person {
+    /// A person the host knows, or one it takes on an open host.
+    Admitted(String),
+    /// A person an invitation-only host does not know, whose computer links
+    /// are all unlinked. Such a computer may still say goodbye, and hears why
+    /// it stays unlinked.
+    Unknown(String),
+    /// A person whose account was deleted, who has not signed in to the host
+    /// since (D408).
+    Deleted,
+}
+
+/// The sign-in of a request to `/v1/links`, checked as the host API's caller
+/// is, except that the principal row of a deleted account is not made again.
+async fn signed_in(state: &Shared, headers: &HeaderMap) -> Result<(crate::auth::Verified, Option<String>), ApiError> {
+    let token = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(crate::api::bearer_token)
+        .ok_or_else(|| ApiError::sign_in_required("Sign in and send the access token as a Bearer token"))?;
+    let verified = state.verifier.verify(token.trim(), state.config.host_resource()).await?;
+    let principal = state
+        .directory
+        .linking_principal(&verified.issuer, &verified.subject, verified.name.as_deref())
+        .await
+        .map_err(|error| ApiError::internal("directory", error))?;
+    let principal_id = principal.as_ref().map(|principal| principal.principal_id.clone());
+    let limited =
+        principal_id.clone().unwrap_or_else(|| crate::directory::principal_id_for(&verified.issuer, &verified.subject));
+    state.limiter.person(&state.config.limits, &limited, headers)?;
+    Ok((verified, principal_id))
+}
+
 /// `GET /v1/links`: a computer links its record (spec section 15.2). Only a
 /// token issued to the connector's computer app links. Another app of the same
 /// person would otherwise receive every chat call for the record, and its
 /// answers would be shown as the record's.
-pub(crate) async fn route(State(state): State<Shared>, caller: Caller, upgrade: WebSocketUpgrade) -> Response {
+pub(crate) async fn route(State(state): State<Shared>, headers: HeaderMap, upgrade: WebSocketUpgrade) -> Response {
+    let (verified, principal_id) = match signed_in(&state, &headers).await {
+        Ok(signed_in) => signed_in,
+        Err(error) => return error.into_response(),
+    };
     let Some(connector) = &state.config.connector else { return super::not_running() };
-    if caller.service {
+    if verified.service {
         return ApiError::permission_denied("A service adds data to records; it never links a computer")
             .into_response();
     }
@@ -381,22 +538,29 @@ pub(crate) async fn route(State(state): State<Shared>, caller: Caller, upgrade: 
         )
         .into_response();
     };
-    if caller.client_id != computer_app {
+    if verified.client_id != computer_app {
         return ApiError::permission_denied(
             "Only `ath mcp link` links a computer, and this token was issued to another app",
         )
         .into_response();
     }
-    if let Err(error) = super::admitted(&state, &caller.principal.principal_id).await {
-        return error.into_response();
-    }
-    let principal_id = caller.principal.principal_id;
+    let person = match principal_id {
+        None => Person::Deleted,
+        Some(principal_id) => match super::admitted(&state, &principal_id).await {
+            Ok(()) => Person::Admitted(principal_id),
+            Err(refused) => match state.directory.computer_links(&principal_id).await {
+                Ok(links) if !links.is_empty() => Person::Unknown(principal_id),
+                Ok(_) => return refused.into_response(),
+                Err(error) => return ApiError::internal("directory", error).into_response(),
+            },
+        },
+    };
     let task = state.connector.links.tasks.enter();
     // An answer can be as large as the computer sends, 48 MiB, and more is
     // refused for its call only.
     let upgrade = upgrade.max_frame_size(LARGEST_MESSAGE).max_message_size(LARGEST_MESSAGE);
     upgrade.on_upgrade(move |socket| async move {
-        serve(state, principal_id, socket).await;
+        serve(state, person, socket).await;
         drop(task);
     })
 }
@@ -427,39 +591,70 @@ async fn send_within(socket: &mut WebSocket, message: Message, limit: Duration) 
     matches!(tokio::time::timeout(limit, socket.send(message)).await, Ok(Ok(())))
 }
 
-async fn serve(state: Shared, principal_id: String, mut socket: WebSocket) {
+fn update_reason() -> String {
+    format!("This host speaks link protocol {PROTOCOL}. Update ath with `ath --update`, then link again.")
+}
+
+/// Why a person who links as many computers as the host allows is refused.
+fn too_many_reason(most: usize) -> String {
+    format!("This host links at most {most} computers for one person. Unlink one on the host's account page first.")
+}
+
+async fn serve(state: Shared, person: Person, mut socket: WebSocket) {
     let Ok(Some(first)) = tokio::time::timeout(HELLO_WAIT, first_text(&mut socket)).await else {
-        return close(&mut socket, CLOSE_REFUSED, "The computer must say hello first.").await;
+        return close(&mut socket, CLOSE_REFUSED, HELLO_FIRST).await;
     };
-    let Ok(ComputerMessage::Hello { protocol, ath_version, database_id }) = serde_json::from_str(&first) else {
-        return close(&mut socket, CLOSE_REFUSED, "The computer must say hello first.").await;
+    let (protocol, ath_version, database_id, computer_id, new_link) = match serde_json::from_str(&first) {
+        Ok(ComputerMessage::Hello { protocol, ath_version, database_id, computer_id, new_link }) => {
+            (protocol, ath_version, database_id, computer_id, new_link)
+        }
+        Ok(ComputerMessage::Goodbye { protocol, database_id, computer_id }) => {
+            return goodbye(&state, &person, protocol, &database_id, computer_id.as_deref(), &mut socket).await;
+        }
+        _ => return close(&mut socket, CLOSE_REFUSED, HELLO_FIRST).await,
     };
     if protocol != PROTOCOL {
-        let reason =
-            format!("This host speaks link protocol {PROTOCOL}. Update ath with `ath --update`, then link again.");
-        return close(&mut socket, CLOSE_UPDATE, &reason).await;
+        return close(&mut socket, CLOSE_UPDATE, &update_reason()).await;
     }
     let Some(database_id) = database_id.filter(|id| athleticstandard::model::is_record_id(id)) else {
-        return close(&mut socket, CLOSE_REFUSED, "This computer has no record to link. Run `ath init` first.").await;
+        return close(&mut socket, CLOSE_REFUSED, NO_RECORD).await;
+    };
+    let principal_id = match person {
+        Person::Admitted(principal_id) => principal_id,
+        Person::Deleted => return close(&mut socket, CLOSE_REFUSED, ACCOUNT_DELETED).await,
+        // Every link of this person is unlinked. Only "Allow again" on the
+        // account page admits them again.
+        Person::Unknown(principal_id) => {
+            return match state.directory.link_standing(&principal_id, &database_id, computer_id.as_deref()).await {
+                Ok(Some(LinkStanding::Unlinked { record_deleted })) => {
+                    close(&mut socket, CLOSE_UNLINKED, unlinked(record_deleted)).await
+                }
+                _ => close(&mut socket, CLOSE_REFUSED, INVITATION_NEEDED).await,
+            };
+        }
     };
     // A computer that links its record again replaces its own earlier link, so
     // only other records count.
     let most = state.config.limits.computer_links_per_person;
     if state.connector.links.others_of(&principal_id, &database_id) >= most {
-        let reason = format!(
-            "This host links at most {most} computers for one person. Unlink one on the host's account page first."
-        );
-        return close(&mut socket, CLOSE_TOO_MANY, &reason).await;
+        return close(&mut socket, CLOSE_TOO_MANY, &too_many_reason(most)).await;
     }
-    let row = match state.directory.link_computer(&principal_id, &database_id, &ath_version).await {
-        Ok(LinkStanding::Linked(row)) => row,
-        Ok(LinkStanding::Unlinked) => {
-            let reason = "This computer was unlinked on the host's account page. Allow it again there to link it.";
-            return close(&mut socket, CLOSE_UNLINKED, reason).await;
+    let linked = state
+        .directory
+        .link_computer(&principal_id, &database_id, &ath_version, computer_id.as_deref(), new_link)
+        .await;
+    let row = match linked {
+        Ok(Some(LinkStanding::Linked(row))) => row,
+        Ok(Some(LinkStanding::Unlinked { record_deleted })) => {
+            return close(&mut socket, CLOSE_UNLINKED, unlinked(record_deleted)).await;
         }
+        Ok(Some(LinkStanding::OtherComputer)) => return close(&mut socket, CLOSE_REPLACED, OTHER_COMPUTER).await,
+        // The refusal lasts on the computer: an old computer that slept through
+        // another computer's `ath mcp link` and `ath mcp unlink` stays unlinked.
+        Ok(None) => return close(&mut socket, CLOSE_REFUSED, NOT_LINKED_HERE).await,
         Err(error) => {
             crate::error::log("recording a computer link", error);
-            return close(&mut socket, 1011, "The host could not record the link. Try again later.").await;
+            return close(&mut socket, 1011, NOT_RECORDED).await;
         }
     };
     // The link is in the list before the computer hears welcome, so a computer
@@ -467,9 +662,30 @@ async fn serve(state: Shared, principal_id: String, mut socket: WebSocket) {
     // outbox, and goes out after the welcome.
     let timing = state.connector.links.timing();
     let (outbox, mut inbox) = mpsc::unbounded_channel();
-    let link = Arc::new(Link::new(row.link_id.clone(), principal_id.clone(), database_id, outbox, timing));
+    let link = Arc::new(Link::new(row.link_id.clone(), principal_id.clone(), database_id, computer_id, outbox, timing));
     if let Some(earlier) = state.connector.links.add(link.clone()) {
-        earlier.close(CLOSE_REPLACED, "This computer linked again on another connection.");
+        let reason = if earlier.computer_id == link.computer_id { LINKED_AGAIN } else { TAKEN };
+        earlier.close(CLOSE_REPLACED, reason);
+    }
+    // The row is read again now that the link is in the list. An unlink, a
+    // deletion, or another computer's new link that changed the row meanwhile
+    // either shows here, or finds this link in the list and closes it.
+    match state.directory.link_standing(&link.principal_id, &link.database_id, link.computer_id.as_deref()).await {
+        Ok(Some(LinkStanding::Unlinked { record_deleted })) => {
+            state.connector.links.remove(&link);
+            return close(&mut socket, CLOSE_UNLINKED, unlinked(record_deleted)).await;
+        }
+        Ok(Some(LinkStanding::OtherComputer)) => {
+            state.connector.links.remove(&link);
+            return close(&mut socket, CLOSE_REPLACED, OTHER_COMPUTER).await;
+        }
+        // The row went meanwhile, as for a goodbye or an account deletion.
+        Ok(None) if link.computer_id.is_some() => {
+            state.connector.links.remove(&link);
+            return close(&mut socket, CLOSE_REFUSED, NOT_LINKED_HERE).await;
+        }
+        Ok(_) => {}
+        Err(error) => crate::error::log("reading a computer link", error),
     }
     let welcome = HostMessage::Welcome { protocol: PROTOCOL, host_version: crate::version().to_string() };
     if socket.send(text(&welcome)).await.is_err() {
@@ -521,8 +737,7 @@ async fn serve(state: Shared, principal_id: String, mut socket: WebSocket) {
                 // that missed three is off, asleep, or cut off without a close, so
                 // its waiting calls end now instead of at their limit.
                 if link.silent_for() > timing.silence_allowed(!link.pending.lock().expect("pending").waiting.is_empty()) {
-                    let reason = "The computer did not answer the host's pings, so the host ended the link.";
-                    let frame = CloseFrame { code: CLOSE_SILENT, reason: reason.into() };
+                    let frame = CloseFrame { code: CLOSE_SILENT, reason: SILENT.into() };
                     let _ = send_within(&mut socket, Message::Close(Some(frame)), timing.ping_every).await;
                     break;
                 }
@@ -540,15 +755,66 @@ async fn serve(state: Shared, principal_id: String, mut socket: WebSocket) {
     // its turn from now on is not sent.
     link.end();
     // `ath mcp unlink` on the computer: the host forgets the link, so the
-    // account page lists it no more, and a later `ath mcp link` works.
+    // account page lists it no more, and a later `ath mcp link` works. Only a
+    // row that names this computer goes. A computer with no identity leaves
+    // the row to a connection that holds the record now.
+    let computer_id = link.computer_id.as_deref();
     let noted = if said_goodbye {
-        state.directory.forget_computer(&link.link_id).await
+        if computer_id.is_none() && state.connector.links.holds(&link.principal_id, &link.database_id) {
+            Ok(())
+        } else {
+            state.directory.forget_computer(&link.principal_id, &link.database_id, computer_id).await.map(|_| ())
+        }
     } else {
-        state.directory.computer_seen(&link.link_id).await
+        state.directory.computer_seen(&link.link_id, computer_id).await
     };
     if let Err(error) = noted {
         crate::error::log("noting a computer link", error);
     }
+}
+
+/// Answer the goodbye of `ath mcp unlink`, which links nothing: forget this
+/// computer's link of the record when the row names it, and close with
+/// [`CLOSE_GOODBYE`] and a reason that says what the host did. A goodbye never
+/// ends another computer's link (D407).
+async fn goodbye(
+    state: &Shared,
+    person: &Person,
+    protocol: u32,
+    database_id: &str,
+    computer_id: Option<&str>,
+    socket: &mut WebSocket,
+) {
+    if protocol != PROTOCOL {
+        return close(socket, CLOSE_UPDATE, &update_reason()).await;
+    }
+    let principal_id = match person {
+        Person::Admitted(principal_id) | Person::Unknown(principal_id) => principal_id,
+        Person::Deleted => return close(socket, CLOSE_GOODBYE, NO_ACCOUNT).await,
+    };
+    if !athleticstandard::model::is_record_id(database_id) {
+        return close(socket, CLOSE_REFUSED, GOODBYE_NO_RECORD).await;
+    }
+    // A computer with no identity cannot tell its own link from another's.
+    if computer_id.is_none() && state.connector.links.holds(principal_id, database_id) {
+        return close(socket, CLOSE_GOODBYE, CONNECTED_NOW).await;
+    }
+    let reason = match state.directory.forget_computer(principal_id, database_id, computer_id).await {
+        Ok(Farewell::Forgot) => {
+            // This computer's own link process, if it is still connected.
+            state.connector.links.close_computer(principal_id, database_id, computer_id, CLOSE_GOODBYE, UNLINKED_HERE);
+            FORGOT
+        }
+        Ok(Farewell::Unlinked { record_deleted: false }) => ALREADY_UNLINKED,
+        Ok(Farewell::Unlinked { record_deleted: true }) => ALREADY_DELETED,
+        Ok(Farewell::OtherComputer) => KEPT_FOR_OTHER,
+        Ok(Farewell::NoLink) => NO_LINK,
+        Err(error) => {
+            crate::error::log("forgetting a computer link", error);
+            return close(socket, 1011, NOT_FORGOTTEN).await;
+        }
+    };
+    close(socket, CLOSE_GOODBYE, reason).await
 }
 
 #[cfg(test)]
@@ -565,6 +831,43 @@ mod tests {
             agent: None,
             agent_version: None,
             files: Vec::new(),
+        }
+    }
+
+    /// Every reason the link route closes a link with fits in a close frame,
+    /// 123 bytes. A longer one would end the connection with a protocol error,
+    /// and the computer would never see it.
+    #[test]
+    fn every_close_reason_fits_in_a_close_frame() {
+        for reason in [
+            UNLINKED_ON_PAGE,
+            RECORD_DELETED,
+            OTHER_COMPUTER,
+            TAKEN,
+            LINKED_AGAIN,
+            NOT_LINKED_HERE,
+            ACCOUNT_DELETED,
+            ACCOUNT_DELETING,
+            INVITATION_NEEDED,
+            FORGOT,
+            ALREADY_UNLINKED,
+            ALREADY_DELETED,
+            KEPT_FOR_OTHER,
+            NO_LINK,
+            NO_ACCOUNT,
+            CONNECTED_NOW,
+            UNLINKED_HERE,
+            HELLO_FIRST,
+            NO_RECORD,
+            GOODBYE_NO_RECORD,
+            NOT_RECORDED,
+            NOT_FORGOTTEN,
+            SILENT,
+            STOPPING,
+            &update_reason(),
+            &too_many_reason(usize::MAX),
+        ] {
+            assert!(reason.len() <= 123, "{} bytes: {reason}", reason.len());
         }
     }
 
@@ -586,7 +889,7 @@ mod tests {
     async fn a_call_after_the_link_ended_is_not_sent() {
         let (outbox, mut inbox) = mpsc::unbounded_channel();
         let timing = Timing { answer_wait: Duration::from_secs(30), ..Timing::default() };
-        let link = Link::new("link_1".into(), "principal_1".into(), "database_1".into(), outbox, timing);
+        let link = Link::new("link_1".into(), "principal_1".into(), "database_1".into(), None, outbox, timing);
         link.end();
         let started = Instant::now();
         let answer = link.call(stats(), Access::Full).await;

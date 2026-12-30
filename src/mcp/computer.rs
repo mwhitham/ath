@@ -9,6 +9,13 @@
 //! whenever the athlete logs in. Run again for the same host, it uses the saved
 //! sign-in when the provider still accepts it, and starts the link again.
 //!
+//! Each run of `ath mcp link` makes a new link identity for this computer and
+//! saves it with the link (D407). Its check tells the host that this computer
+//! takes the record's link, so the computer that last ran `ath mcp link` keeps
+//! the link, and an old computer with a copy of the record is refused when it
+//! wakes. `ath mcp unlink` says goodbye with that identity, so the host forgets
+//! only this computer's link.
+//!
 //! [`relay`]: super::relay
 
 use std::collections::BTreeMap;
@@ -22,7 +29,7 @@ use crate::runtime::scheduler::{LoginItem, Scheduler};
 use crate::runtime::{sign_in, Environment};
 
 use super::install::{self, Program};
-use super::link::PROTOCOL;
+use super::link::{CLOSE_REPLACED, CLOSE_UNLINKED, PROTOCOL};
 use super::relay::{self, OpenError, Phase, CONNECT_WAIT};
 use super::settings::{self, LinkSettings};
 
@@ -298,7 +305,11 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
             refuse("The sign-in provider gave no refresh token, so this computer could not stay signed in. Ask the host's operator to let the computer app ask for offline_access; nothing was changed"),
         ));
     };
-    match relay::open(&offered.links, &tokens.access_token, &database_id, CONNECT_WAIT) {
+    // A new identity each time, so a computer that got a copy of this one's
+    // settings folder does not count as this computer from now on.
+    let computer_id = uuid::Uuid::new_v4().simple().to_string();
+    let check = relay::hello(&database_id, Some(&computer_id), true);
+    match relay::open(&offered.links, &tokens.access_token, &check, CONNECT_WAIT) {
         Ok((socket, _)) => socket.close("checked"),
         Err(OpenError::Closed(code, reason)) => {
             let message =
@@ -306,6 +317,30 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
             return Err(restore(context, refuse(format!("{message} Nothing was changed"))));
         }
         Err(error) => return Err(restore(context, refuse(format!("{error}; nothing was changed")))),
+    }
+    // The host welcomed the check, so its row for this record now names the
+    // new identity. When the earlier link is of the same record, with the
+    // sign-in the check used, it takes the new identity now, before any step
+    // below can fail. Then the earlier link starts again as the computer the
+    // host knows, not as another computer. After a new browser sign-in the
+    // person may differ, and their row kept the old identity.
+    if !signed_in {
+        let same_record = |link: &LinkSettings| {
+            link.host == host && relay::database_id(&link.record).is_ok_and(|id| id == database_id)
+        };
+        if previous.as_ref().is_some_and(same_record) {
+            let kept = settings::update(&env, |settings| {
+                if let Some(link) = settings.link.as_mut().filter(|link| same_record(link)) {
+                    link.computer_id = computer_id.clone();
+                }
+                Ok(())
+            });
+            if let Err(error) = kept {
+                context.note(&format!(
+                    "ath: warning: the new link identity could not be saved: {error}. If the link stops, run ath mcp link again."
+                ));
+            }
+        }
     }
     // The host accepts the link, so the program the athlete agreed to install
     // is installed now; a refused link installs nothing.
@@ -331,6 +366,7 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
         resource,
         program: program.clone(),
         linked_at: now_utc(),
+        computer_id,
     };
     let saved = settings::update(&env, |settings| {
         settings.link = Some(linked.clone());
@@ -399,6 +435,9 @@ pub fn unlink(context: &mut Context<'_>, args: &Args) -> CommandResult {
     if link.is_none() && !had_item {
         return Err(refuse("this computer is not linked to a hosted connector, so nothing was changed"));
     }
+    // Another computer took this record's link, so the host has no link of
+    // this computer to forget.
+    let replaced = relay::read_state(&env).is_some_and(|state| state.close_code == Some(CLOSE_REPLACED));
     // The link leaves the settings first, so a running link process that the
     // login item's removal stops says goodbye, and the host forgets the link.
     if link.is_some() {
@@ -413,7 +452,7 @@ pub fn unlink(context: &mut Context<'_>, args: &Args) -> CommandResult {
     // On Windows the task ends with no chance to say goodbye, and a process
     // that was not connected could not, so this command says it too, with the
     // sign-in, before it removes the sign-in.
-    let told = link.as_ref().map(|link| say_goodbye(link, &*store));
+    let told = link.as_ref().filter(|_| !replaced).map(|link| say_goodbye(link, &*store));
     let sign_in_kept = link.as_ref().is_some_and(|link| {
         let account = relay::account(&link.host);
         store.delete(&account);
@@ -427,6 +466,7 @@ pub fn unlink(context: &mut Context<'_>, args: &Args) -> CommandResult {
         "login_item_removed": had_item && removed.is_ok(),
         "sign_in_removed": link.is_some() && !sign_in_kept,
         "host_told": told.as_ref().map(Result::is_ok),
+        "host_said": told.as_ref().and_then(|told| told.as_ref().ok()),
     });
     context.report(value.clone());
     if json {
@@ -439,10 +479,15 @@ pub fn unlink(context: &mut Context<'_>, args: &Args) -> CommandResult {
             None => "removed a login item that started a link with no settings.".to_string(),
         }];
         match &told {
-            Some(Ok(())) => lines.push("The host was told to forget this computer.".to_string()),
+            Some(Ok(said)) if said.is_empty() => lines.push("The host was told to forget this computer.".to_string()),
+            Some(Ok(said)) => lines.push(said.clone()),
             Some(Err(error)) => lines.push(format!(
                 "The host could not be told ({error}), so its account page still lists this computer. Unlink it there too to take it off the list."
             )),
+            None if replaced => lines.push(
+                "Another computer took this record's link on the host before, so the host had no link of this computer to forget."
+                    .to_string(),
+            ),
             None => {}
         }
         context.say(&lines.join("\n"))?;
@@ -467,18 +512,25 @@ pub fn unlink(context: &mut Context<'_>, args: &Args) -> CommandResult {
     Ok(())
 }
 
-/// Tell the host to forget this computer's link: open it with the saved
-/// sign-in and close it with goodbye ([`super::link::CLOSE_GOODBYE`]).
-fn say_goodbye(link: &LinkSettings, store: &dyn crate::runtime::keyring::SecretStore) -> Result<(), String> {
+/// Tell the host to forget this computer's link, with the saved sign-in and a
+/// goodbye that names this computer's link identity. A goodbye never ends
+/// another computer's link. Returns what the host said it did.
+fn say_goodbye(link: &LinkSettings, store: &dyn crate::runtime::keyring::SecretStore) -> Result<String, String> {
     let saved = store.get(&relay::account(&link.host)).ok_or("there is no saved sign-in")?;
     let provider = sign_in::discover(&link.issuer).map_err(|error| error.to_string())?;
     let tokens =
         sign_in::refresh(&provider, &link.client_id, &link.resource, &saved).map_err(|error| error.to_string())?;
     let database_id = relay::database_id(&link.record)?;
-    let (socket, _) = relay::open(&link.links, &tokens.access_token, &database_id, CONNECT_WAIT)
-        .map_err(|error| error.to_string())?;
-    socket.goodbye();
-    Ok(())
+    match relay::goodbye(&link.links, &tokens.access_token, &database_id, relay::computer_id(link), CONNECT_WAIT) {
+        Ok(said) => Ok(said),
+        // The host refuses this computer because it is unlinked already, so
+        // there is no link to forget.
+        Err(OpenError::Closed(CLOSE_UNLINKED, _)) => Ok(
+            "This computer was already unlinked on the host's account page. The host keeps it unlinked until you choose Allow again there."
+                .to_string(),
+        ),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 /// How the athlete removes the sign-in `account` from the password store with

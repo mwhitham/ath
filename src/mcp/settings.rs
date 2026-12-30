@@ -192,6 +192,11 @@ pub struct LinkSettings {
     pub program: PathBuf,
     /// When the link was made, in UTC.
     pub linked_at: String,
+    /// This computer's own link identity, made fresh by `ath mcp link` and sent
+    /// in the link's hello, so a goodbye from this computer ends only its own
+    /// link. Empty in settings written before 3.3.0's link identity.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub computer_id: String,
 }
 
 /// Every app's settings, and this computer's link to a hosted connector.

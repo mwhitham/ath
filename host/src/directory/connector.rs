@@ -23,7 +23,9 @@ pub const SIGN_IN_SECONDS: i64 = 600;
 /// chat apps may read.
 pub const SESSION_SECONDS: i64 = 30 * 60;
 
-/// A computer that links its record to this host (spec section 15.2).
+/// A computer that links its record to this host (spec section 15.2). A
+/// person has one row for each record: the computer that last ran `ath mcp
+/// link` for it holds it (D407).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ComputerLink {
     pub link_id: String,
@@ -33,17 +35,61 @@ pub struct ComputerLink {
     pub ath_version: String,
     pub linked_at: String,
     pub last_seen_at: String,
-    /// Set when the athlete unlinked the computer on the account page. The host
-    /// then refuses it until the athlete allows it again there.
+    /// Set when the athlete unlinked the computer on the account page, or
+    /// deleted its record there. The host then refuses it until the athlete
+    /// allows it again there (D408).
     pub unlinked_at: Option<String>,
+    /// The link identity of the computer that holds the link: a random ID that
+    /// `ath mcp link` made. `None` for a computer that sent none.
+    pub computer_id: Option<String>,
+    /// Why the link is unlinked: `page` when the athlete unlinked it on the
+    /// account page, `deletion` when the athlete deleted its record there.
+    pub unlinked_by: Option<String>,
+}
+
+impl ComputerLink {
+    /// True when the athlete deleted this link's record on the account page.
+    pub fn record_deleted(&self) -> bool {
+        self.unlinked_by.as_deref() == Some(UNLINKED_BY_DELETION)
+    }
 }
 
 /// The answer to a computer that asks to link.
 pub enum LinkStanding {
-    Linked(ComputerLink),
-    /// The athlete unlinked this computer on the account page.
-    Unlinked,
+    Linked(Box<ComputerLink>),
+    /// The athlete unlinked this computer on the account page, or deleted its
+    /// record there.
+    Unlinked {
+        record_deleted: bool,
+    },
+    /// Another computer holds the record's link: one that ran `ath mcp link`
+    /// after this one.
+    OtherComputer,
 }
+
+/// What the host did with a computer's goodbye from `ath mcp unlink`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Farewell {
+    /// The host forgot this computer's link.
+    Forgot,
+    /// The link is unlinked, and stays so until the athlete allows it again.
+    Unlinked { record_deleted: bool },
+    /// Another computer holds the record's link, and keeps it.
+    OtherComputer,
+    /// The host has no link of this record for this person.
+    NoLink,
+}
+
+/// The `unlinked_by` of a link whose record the athlete deleted.
+const UNLINKED_BY_DELETION: &str = "deletion";
+
+/// Unlink every computer link of one record, because the athlete deleted the
+/// record on the account page: `?1` the person, `?2` the database ID, `?3`
+/// the time. The rows stay, so a computer that was asleep is refused when it
+/// wakes until the athlete allows it again (D408).
+pub(super) const UNLINK_DELETED_RECORD: &str = "UPDATE computer_links
+   SET unlinked_at = coalesce(unlinked_at, ?3), unlinked_by = 'deletion'
+   WHERE principal_id = ?1 AND database_id = ?2";
 
 /// A chat app's first call, waiting for the athlete on the approval page.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -101,7 +147,8 @@ pub struct PageSession {
     pub csrf: String,
 }
 
-const LINK_COLUMNS: &str = "link_id, principal_id, database_id, ath_version, linked_at, last_seen_at, unlinked_at";
+const LINK_COLUMNS: &str =
+    "link_id, principal_id, database_id, ath_version, linked_at, last_seen_at, unlinked_at, computer_id, unlinked_by";
 const APPROVAL_COLUMNS: &str = "principal_id, client_id, database_id, app_name, access, approved_at, withdrawn_at";
 const CONSENT_COLUMNS: &str =
     "consent_id, client_id, database_id, app_name, version, text_sha256, disclosure, given_at, withdrawn_at";
@@ -115,6 +162,8 @@ fn link(row: &Row) -> ComputerLink {
         linked_at: get_text(row, 4),
         last_seen_at: get_text(row, 5),
         unlinked_at: get_opt(row, 6),
+        computer_id: get_opt(row, 7),
+        unlinked_by: get_opt(row, 8),
     }
 }
 
@@ -167,31 +216,106 @@ impl Directory {
 
     // ---- Computer links ---------------------------------------------------------
 
+    /// The person that a computer's sign-in names, for `/v1/links`, created on
+    /// first sight as [`Directory::principal`] does. `None` for a person whose
+    /// account was deleted on the account page and who has not signed in to
+    /// the host since: a computer that wakes then cannot make the person and
+    /// its link again by itself (D408).
+    pub async fn linking_principal(
+        &self,
+        issuer: &str,
+        subject: &str,
+        display_name: Option<&str>,
+    ) -> DbResult<Option<Principal>> {
+        let principal_id = super::principal_id_for(issuer, subject);
+        if self.principal_by_id(&principal_id).await?.is_none() {
+            let rows = self
+                .db
+                .query(
+                    "SELECT EXISTS (SELECT 1 FROM deletions WHERE kind = 'account' AND principal_id = ?1)",
+                    vec![t(&principal_id)],
+                )
+                .await?;
+            if crate::db::first_integer(&rows).unwrap_or(0) != 0 {
+                return Ok(None);
+            }
+        }
+        self.principal(issuer, subject, display_name).await.map(Some)
+    }
+
     /// Record that a computer links the record `database_id`, or that it linked
-    /// again. A computer the athlete unlinked stays unlinked.
+    /// again (D407). `computer_id` is the computer's link identity, and
+    /// `new_link` is true for the check `ath mcp link` makes. A new link takes
+    /// the record's row for this computer, or makes it. A hello from `ath mcp
+    /// link --run` links only while the row names this computer, so an old
+    /// computer that wakes does not take the link back. It never makes a row:
+    /// `None` when there is none, as after the computer that held the link said
+    /// goodbye. A computer with no identity makes the row as before. A computer
+    /// the athlete unlinked, or whose record the athlete deleted, stays
+    /// unlinked.
     pub async fn link_computer(
         &self,
         principal_id: &str,
         database_id: &str,
         ath_version: &str,
-    ) -> DbResult<LinkStanding> {
+        computer_id: Option<&str>,
+        new_link: bool,
+    ) -> DbResult<Option<LinkStanding>> {
         let now = now();
+        // The SELECT gives no row for a `--run` hello with an identity when the
+        // record has no row, so nothing is inserted. With a row, it gives one,
+        // and the conflict updates the row on the conditions below.
         self.db
             .execute(
-                "INSERT INTO computer_links (link_id, principal_id, database_id, ath_version, linked_at, last_seen_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+                "INSERT INTO computer_links
+                   (link_id, principal_id, database_id, ath_version, linked_at, last_seen_at, computer_id)
+                 SELECT ?1, ?2, ?3, ?4, ?5, ?5, ?6
+                 WHERE ?7 = 1 OR ?6 IS NULL
+                    OR EXISTS (SELECT 1 FROM computer_links WHERE principal_id = ?2 AND database_id = ?3)
                  ON CONFLICT (principal_id, database_id) DO UPDATE
-                   SET ath_version = excluded.ath_version, last_seen_at = excluded.last_seen_at
-                   WHERE computer_links.unlinked_at IS NULL",
+                   SET ath_version = excluded.ath_version, last_seen_at = excluded.last_seen_at,
+                       computer_id = excluded.computer_id,
+                       linked_at = CASE WHEN ?7 = 1 THEN excluded.linked_at ELSE computer_links.linked_at END
+                   WHERE computer_links.unlinked_at IS NULL
+                     AND (?7 = 1 OR computer_links.computer_id IS excluded.computer_id)",
                 vec![
                     t(&format!("link_{}", uuid::Uuid::new_v4().simple())),
                     t(principal_id),
                     t(database_id),
                     t(ath_version),
                     t(&now),
+                    super::opt(computer_id),
+                    athleticstandard::store::replica::SqlValue::Integer(i64::from(new_link)),
                 ],
             )
             .await?;
+        self.link_standing(principal_id, database_id, computer_id).await
+    }
+
+    /// How a link's row stands for the computer with `computer_id`.
+    fn standing(found: ComputerLink, computer_id: Option<&str>) -> LinkStanding {
+        if found.unlinked_at.is_some() {
+            LinkStanding::Unlinked { record_deleted: found.record_deleted() }
+        } else if found.computer_id.as_deref() != computer_id {
+            LinkStanding::OtherComputer
+        } else {
+            LinkStanding::Linked(Box::new(found))
+        }
+    }
+
+    /// How the row of this person's record stands now for the computer with
+    /// `computer_id`, without changing it. `None` when there is no row.
+    pub async fn link_standing(
+        &self,
+        principal_id: &str,
+        database_id: &str,
+        computer_id: Option<&str>,
+    ) -> DbResult<Option<LinkStanding>> {
+        Ok(self.computer_link_of(principal_id, database_id).await?.map(|found| Self::standing(found, computer_id)))
+    }
+
+    /// This person's link row for one record, if any.
+    pub async fn computer_link_of(&self, principal_id: &str, database_id: &str) -> DbResult<Option<ComputerLink>> {
         let rows = self
             .db
             .query(
@@ -199,26 +323,60 @@ impl Directory {
                 vec![t(principal_id), t(database_id)],
             )
             .await?;
-        let found = rows.first().map(link).ok_or_else(|| DbError("the computer link was not stored".into()))?;
-        Ok(if found.unlinked_at.is_some() { LinkStanding::Unlinked } else { LinkStanding::Linked(found) })
+        Ok(rows.first().map(link))
     }
 
-    /// Note that a linked computer was seen now.
-    pub async fn computer_seen(&self, link_id: &str) -> DbResult<()> {
+    /// Note that a linked computer was seen now. A computer whose link another
+    /// computer took leaves the row as it is.
+    pub async fn computer_seen(&self, link_id: &str, computer_id: Option<&str>) -> DbResult<()> {
         self.db
-            .execute("UPDATE computer_links SET last_seen_at = ?2 WHERE link_id = ?1", vec![t(link_id), t(&now())])
+            .execute(
+                "UPDATE computer_links SET last_seen_at = ?2 WHERE link_id = ?1 AND computer_id IS ?3",
+                vec![t(link_id), t(&now()), super::opt(computer_id)],
+            )
             .await?;
         Ok(())
     }
 
-    /// Every computer this person linked, unlinked ones too, oldest first.
-    /// Forget a link the computer ended with `ath mcp unlink`. Unlike an
-    /// unlink on the account page, this does not refuse the computer later.
-    pub async fn forget_computer(&self, link_id: &str) -> DbResult<()> {
-        self.db.execute("DELETE FROM computer_links WHERE link_id = ?1", vec![t(link_id)]).await?;
+    /// Forget a link the computer with `computer_id` ended with `ath mcp
+    /// unlink`. Unlike an unlink on the account page, this does not refuse the
+    /// computer later. Only a row that names this computer and is not unlinked
+    /// goes, so a goodbye from an old computer never ends the link of the
+    /// computer that holds the record now (D407).
+    pub async fn forget_computer(
+        &self,
+        principal_id: &str,
+        database_id: &str,
+        computer_id: Option<&str>,
+    ) -> DbResult<Farewell> {
+        let removed = self
+            .db
+            .execute(
+                "DELETE FROM computer_links
+                 WHERE principal_id = ?1 AND database_id = ?2 AND computer_id IS ?3 AND unlinked_at IS NULL",
+                vec![t(principal_id), t(database_id), super::opt(computer_id)],
+            )
+            .await?;
+        if removed == 1 {
+            return Ok(Farewell::Forgot);
+        }
+        Ok(match self.link_standing(principal_id, database_id, computer_id).await? {
+            None | Some(LinkStanding::Linked(_)) => Farewell::NoLink,
+            Some(LinkStanding::Unlinked { record_deleted }) => Farewell::Unlinked { record_deleted },
+            Some(LinkStanding::OtherComputer) => Farewell::OtherComputer,
+        })
+    }
+
+    /// Unlink every computer link of one record, because the athlete is
+    /// deleting the record on the account page. The host does this before it
+    /// ends the record's live links, so a computer that links again meanwhile
+    /// is refused. The deletion's last step does it again in its transaction.
+    pub async fn unlink_deleted_record(&self, principal_id: &str, database_id: &str) -> DbResult<()> {
+        self.db.execute(UNLINK_DELETED_RECORD, vec![t(principal_id), t(database_id), t(&now())]).await?;
         Ok(())
     }
 
+    /// Every computer this person linked, unlinked ones too, oldest first.
     pub async fn computer_links(&self, principal_id: &str) -> DbResult<Vec<ComputerLink>> {
         let rows = self
             .db
@@ -237,7 +395,7 @@ impl Directory {
         let changed = self
             .db
             .execute(
-                "UPDATE computer_links SET unlinked_at = ?3
+                "UPDATE computer_links SET unlinked_at = ?3, unlinked_by = 'page'
                  WHERE principal_id = ?1 AND link_id = ?2 AND unlinked_at IS NULL",
                 vec![t(principal_id), t(link_id), t(&now())],
             )
@@ -245,12 +403,13 @@ impl Directory {
         Ok(changed == 1)
     }
 
-    /// Allow an unlinked computer to link again.
+    /// Allow an unlinked computer to link again, also one whose record the
+    /// athlete deleted.
     pub async fn relink_computer(&self, principal_id: &str, link_id: &str) -> DbResult<bool> {
         let changed = self
             .db
             .execute(
-                "UPDATE computer_links SET unlinked_at = NULL
+                "UPDATE computer_links SET unlinked_at = NULL, unlinked_by = NULL
                  WHERE principal_id = ?1 AND link_id = ?2 AND unlinked_at IS NOT NULL",
                 vec![t(principal_id), t(link_id)],
             )

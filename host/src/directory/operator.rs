@@ -183,8 +183,12 @@ impl Directory {
     /// transaction the caller commits: for a copy on this host, its athlete
     /// row, grants, app connections, invitations, read counts, notices,
     /// guardians, moves, erasure notes, and remembered answers; and the chat
-    /// app approvals, consents, and computer links of its database ID. The
-    /// audit log stays: it holds no values, and an operator needs it for a
+    /// app approvals and consents of its database ID. The computer link of the
+    /// database ID stays, marked unlinked, so a computer that was asleep cannot
+    /// link the record again by itself until the athlete chooses Allow again
+    /// (D408). It holds no health data: the database ID, the `ath` version, the
+    /// computer's link identity, and times. The account's deletion removes it.
+    /// The audit log stays: it holds no values, and an operator needs it for a
     /// breach notice. Only a deletion request runs this, through
     /// [`Directory::finish_record_deletion`], so its deletion record is kept in
     /// the same transaction.
@@ -222,7 +226,7 @@ impl Directory {
             transaction.execute("DELETE FROM athletes WHERE resource_id = ?1", vec![t(athlete_id)]).await?;
         }
         if let Some(database_id) = database_id {
-            for table in ["chat_app_approvals", "consents", "computer_links"] {
+            for table in ["chat_app_approvals", "consents"] {
                 transaction
                     .execute(
                         &format!("DELETE FROM {table} WHERE principal_id = ?1 AND database_id = ?2"),
@@ -230,6 +234,9 @@ impl Directory {
                     )
                     .await?;
             }
+            transaction
+                .execute(super::connector::UNLINK_DELETED_RECORD, vec![t(owner), t(database_id), t(&now())])
+                .await?;
         }
         Ok(())
     }
@@ -239,8 +246,11 @@ impl Directory {
     /// grants and guardianships they hold for other people's records, their
     /// invitations, remembered answers, chat app requests, approvals, consents,
     /// computer links, page sessions, and the reads counted for them as a
-    /// coach. Only an account's deletion request runs this, through
-    /// [`Directory::finish_account_deletion`].
+    /// coach. Every computer link goes, unlinked ones too. A computer that
+    /// wakes later cannot make the person again: the link route refuses a
+    /// person with an account deletion record and no principal row, until they
+    /// sign in to the host again (D408). Only an account's deletion request
+    /// runs this, through [`Directory::finish_account_deletion`].
     pub(super) async fn delete_account_rows_in(transaction: &mut Tx, principal_id: &str) -> DbResult<()> {
         let coach_id = transaction
             .query("SELECT coach_id FROM principals WHERE principal_id = ?1", vec![t(principal_id)])
@@ -286,14 +296,16 @@ impl Directory {
     }
 
     /// True when the host knows this person: they own a record here, used an
-    /// invitation, or have a linked computer or an approved chat app.
+    /// invitation, or have a linked computer or an approved chat app. A
+    /// computer the athlete unlinked, or whose record they deleted, does not
+    /// count until they allow it again (D408).
     pub async fn knows(&self, principal_id: &str) -> DbResult<bool> {
         let rows = self
             .db
             .query(
                 "SELECT EXISTS (SELECT 1 FROM athletes WHERE owner_principal_id = ?1 AND state <> 'staged')
                      OR EXISTS (SELECT 1 FROM invitations WHERE used_by = ?1)
-                     OR EXISTS (SELECT 1 FROM computer_links WHERE principal_id = ?1)
+                     OR EXISTS (SELECT 1 FROM computer_links WHERE principal_id = ?1 AND unlinked_at IS NULL)
                      OR EXISTS (SELECT 1 FROM chat_app_approvals WHERE principal_id = ?1)",
                 vec![t(principal_id)],
             )

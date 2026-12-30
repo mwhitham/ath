@@ -161,6 +161,16 @@ When a chat app passes photos to `log` or `correct`, the host downloads each one
 
 [`GET /v1/links`](/api-reference/connector/link-computer) is the WebSocket a computer keeps open, so a chat app can reach the record on that computer. A WebSocket is a connection that stays open both ways. The computer signs in with a host API token issued to the app that `/v1/capabilities` names as `computer_client_id`, as `ath mcp link` does. A token from another app gets `403`, and a host that names no computer app links no computer.
 
+The computer's first message, `hello`, names the record by its database ID. It also names the computer by its link identity, a random ID that `ath mcp link` makes each time it runs. The computer that last ran `ath mcp link` for a record keeps the link.
+
+The host refuses another computer with a copy of the record with close code 4003, the number the host sends when it ends the connection. It does this even when that computer wakes from sleep later. When the host holds no link of the record for a computer, such as after `ath mcp unlink` on the computer that held the link, it refuses that computer with code 4002 until `ath mcp link` runs on it.
+
+For `ath mcp unlink`, the computer sends `goodbye` in place of `hello`. The host forgets the link only when the link names that computer, and never ends another computer's link for it. It closes with code 4006 and a reason that says what it did.
+
+When the athlete deletes a record on the account page, its computer stays unlinked. The host refuses it with code 4001 until the athlete chooses **Allow again**.
+
+After the athlete deletes the whole account, a computer cannot sign them up again by itself. The host refuses it with code 4002 until the athlete signs in to the host again, such as on its account page. Then the athlete runs `ath mcp link` on the computer.
+
 ### Pages for the athlete
 
 The host's own pages are for the athlete in a browser. After sign-in, they keep a short session in a cookie.

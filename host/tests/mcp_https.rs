@@ -306,8 +306,13 @@ fn link_computer(hosted: &Hosted, subject: &str, record: &Path, env: BTreeMap<St
     let token = hosted.api_token(subject, COMPUTER_APP);
     let connector = tokio_rustls::TlsConnector::from(hosted.tls.client.clone());
     let database_id = LocalRecord(record.to_path_buf()).database_id();
-    let hello =
-        ComputerMessage::Hello { protocol: PROTOCOL, ath_version: "3.3.0".into(), database_id: Some(database_id) };
+    let hello = ComputerMessage::Hello {
+        protocol: PROTOCOL,
+        ath_version: "3.3.0".into(),
+        database_id: Some(database_id),
+        computer_id: None,
+        new_link: false,
+    };
     let record = record.to_path_buf();
     runtime().block_on(async move {
         let connection = tokio::net::TcpStream::connect(&host).await.unwrap();

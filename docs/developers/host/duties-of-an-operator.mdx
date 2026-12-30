@@ -28,9 +28,11 @@ The athlete deletes one copy of a record, or the whole account, on the account p
 
 - the record's storage, the copies that a restore or a move between hosts left in the data folder, and its photo uploads and unfinished writes;
 - on a libSQL server, the record's files in the bucket, and then the database the host made;
-- the record's entries in the host's directory database, and its chat app approvals, consents, and computer links.
+- the record's entries in the host's directory database, and its chat app approvals and consents.
 
-When the host holds two copies of one record, the athlete deletes each one by itself. The chat app approvals, consents, and computer links go with the last copy, because the other copy still uses them.
+The record's computer link stays, marked as unlinked, so a computer that was asleep cannot link the record again when it wakes. The athlete chooses **Allow again** on the account page to link it again. Deleting the whole account removes every link.
+
+When the host holds two copies of one record, the athlete deletes each one by itself. The chat app approvals and consents go with the last copy, and the computer link is marked unlinked then, because the other copy still uses them.
 
 When the host cannot read a copy, it does not know which record the copy holds. Deleting that copy leaves the approvals and links of that record, and the page says so. The athlete can remove them on the account page.
 

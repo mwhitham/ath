@@ -3381,7 +3381,7 @@
           "shared"
         ],
         "summary": "Change a shared record",
-        "description": "Change a record. A coach may change only what they wrote, and a service only what it added. The owner is told of a coach's change (D347).\n\nWho may call: the owner through any app, a coach, or a service. A service is a program that adds data it fetches from providers, such as Garmin. The access filter in the Athletic Standard library checks everything the host returns, so each caller gets only what they are allowed (D340).",
+        "description": "Change a record. A coach may change only what they wrote, and a service only what it added. An app may change only a record it can see. Any other gets the answer a missing record gets, `404` for a well-formed request, whatever data it sends. Each part the app cannot read keeps its stored value (D374). The owner is told of a coach's change (D347).\n\nWho may call: the owner through any app, a coach, or a service. A service is a program that adds data it fetches from providers, such as Garmin. The access filter in the Athletic Standard library checks everything the host returns, so each caller gets only what they are allowed (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3549,7 +3549,7 @@
           "shared"
         ],
         "summary": "Delete a shared record",
-        "description": "Delete a record. A service may delete only what it added, and an app only records in its data categories. A coach withdraws a record instead.\n\nWho may call: the owner through any app, a coach, or a service. A service is a program that adds data it fetches from providers, such as Garmin. The access filter in the Athletic Standard library checks everything the host returns, so each caller gets only what they are allowed (D340).",
+        "description": "Delete a record. A service may delete only what it added. An app may delete only a record it can see, and any other gets `404`, as a missing record does. A deletion takes every part of the record, extensions too, so the app needs `read` and `delete` on the category of each part, at that part's level. A coach withdraws a record instead.\n\nWho may call: the owner through any app, a coach, or a service. A service is a program that adds data it fetches from providers, such as Garmin. The access filter in the Athletic Standard library checks everything the host returns, so each caller gets only what they are allowed (D340).",
         "parameters": [
           {
             "name": "id",
@@ -4442,7 +4442,7 @@
           "connector"
         ],
         "summary": "Link a computer",
-        "description": "Open the WebSocket a computer keeps open so chat reaches the record on it (`ath mcp link`). Only a token issued to the computer app that `/v1/capabilities` names as `computer_client_id` links; another app's token gets `403`, and a host that names no computer app links none. The computer's first message is `hello`, with the link protocol and the record's database ID, and the host answers `welcome`. The host then sends each chat call as `call` and waits for `done`. It sends `ping` every 30 seconds, and the computer answers each one, also while a call runs; a link silent for three pings is closed with code 4004. Calls to one computer run one at a time, and a call that does not get its turn within a minute is refused as busy, with nothing sent. A computer on another link protocol is closed with code 4000 and a reason that asks to update `ath`; one the athlete unlinked on the account page, with code 4001; one past `limits.computer_links_per_person`, with code 4005. A computer the athlete unlinks with `ath mcp unlink` closes with code 4006, and the host forgets its link, so it may link again later.\n\nWho may call: any signed-in person. The request carries an access token, a short-lived key that the host's sign-in provider gives an app.",
+        "description": "Open the WebSocket a computer keeps open so chat reaches the record on it (`ath mcp link`). Only a token issued to the computer app that `/v1/capabilities` names as `computer_client_id` links; another app's token gets `403`, and a host that names no computer app links none. The computer's first message is `hello`, with the link protocol, the record's database ID, and the computer's link identity, a random ID that `ath mcp link` makes each time it runs, and the host answers `welcome`. The computer that last ran `ath mcp link` for a record keeps its link: its hello has `new_link` true, and the host closes a link another computer holds with code 4003. A hello from `ath mcp link --run` with another identity is closed with code 4003 too, so an old computer that wakes never takes the link back. One with an identity that finds no row for the record, as after the computer that held the link said goodbye, is closed with code 4002, and only `ath mcp link` links it again. A hello without an identity links only while no computer with one holds the record. The host then sends each chat call as `call` and waits for `done`. It sends `ping` every 30 seconds, and the computer answers each one, also while a call runs; a link silent for three pings is closed with code 4004. Calls to one computer run one at a time, and a call that does not get its turn within a minute is refused as busy, with nothing sent. A computer on another link protocol is closed with code 4000 and a reason that asks to update `ath`; one the athlete unlinked on the account page, or whose record the athlete deleted there, with code 4001; one of a person whose account was deleted, until they sign in to the host again, such as on the account page, with code 4002; one past `limits.computer_links_per_person`, with code 4005. For `ath mcp unlink` the computer sends `goodbye` in place of `hello`, with the record's database ID and its link identity. The host links nothing for it and never ends another computer's link. It forgets the link only when the row names that computer, and closes with code 4006 and a reason that says what it did. The computer may then link again later. A live link that the computer closes with code 4006 is forgotten the same way.\n\nWho may call: any signed-in person. The request carries an access token, a short-lived key that the host's sign-in provider gives an app.",
         "responses": {
           "101": {
             "description": "The WebSocket is open. Each message is one JSON text frame."
@@ -4708,7 +4708,7 @@
           "account"
         ],
         "summary": "Unlink a computer",
-        "description": "Unlink a computer and close its link now. The host refuses it until the athlete allows it again.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "description": "Unlink a computer and close its link now. The host refuses it until the athlete allows it again. A computer whose record the athlete deleted is listed as unlinked too.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
         "security": [],
         "requestBody": {
           "required": true,
@@ -4746,7 +4746,7 @@
           "account"
         ],
         "summary": "Allow a computer again",
-        "description": "Let an unlinked computer link again.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "description": "Let an unlinked computer link again, also one whose record the athlete deleted. The computer links again when the athlete runs `ath mcp link` on it.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
         "security": [],
         "requestBody": {
           "required": true,
@@ -4847,7 +4847,7 @@
           "account"
         ],
         "summary": "Delete a whole record",
-        "description": "Delete one copy of the person's record on this host, named by its athlete ID, or a record on a linked computer, named by its database ID: its photos, its storage, its directory rows, the copies a restore, a migration, or a move kept, and its chat app approvals, consents, and computer links. While another copy of the same record stays on this host, the approvals, consents, and links stay for it. The host saves the deletion before it starts, so a deletion that stops partway is finished when the host starts, or when the athlete sends the form again. The page then names what was deleted and what is left. A deletion record keeps what was deleted and when, without health data. Backups that hold it go when they are older than `backup_retention_days`. The record on the athlete's own computer stays.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "description": "Delete one copy of the person's record on this host, named by its athlete ID, or a record on a linked computer, named by its database ID: its photos, its storage, its directory rows, the copies a restore, a migration, or a move kept, and its chat app approvals and consents. Its computer link stays, unlinked, so a computer that was asleep is refused with code 4001 when it wakes, until the athlete chooses Allow again. While another copy of the same record stays on this host, the approvals, consents, and link stay for it. The host saves the deletion before it starts, so a deletion that stops partway is finished when the host starts, or when the athlete sends the form again. The page then names what was deleted and what is left. A deletion record keeps what was deleted and when, without health data. Backups that hold it go when they are older than `backup_retention_days`. The record on the athlete's own computer stays.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
         "security": [],
         "requestBody": {
           "required": true,
@@ -4880,7 +4880,7 @@
           "account"
         ],
         "summary": "Delete an account",
-        "description": "Delete every copy and record of the person, as deleting a record does, with a deletion record for each, and then everything else this host holds about them: grants and guardianships they hold, invitations, remembered answers, and their sign-in on the host's pages. When a record cannot be deleted, the account stays, the page names what was deleted and what is left, and the host finishes the deletion when it starts, or when the athlete sends the form again.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "description": "Delete every copy and record of the person, as deleting a record does, with a deletion record for each, and then everything else this host holds about them: grants and guardianships they hold, invitations, remembered answers, every computer link, and their sign-in on the host's pages. A computer that wakes later cannot make the person again: its link is refused with code 4002 until the person signs in to the host again, such as on the account page, and then runs `ath mcp link` on it. When a record cannot be deleted, the account stays, the page names what was deleted and what is left, and the host finishes the deletion when it starts, or when the athlete sends the form again.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
         "security": [],
         "requestBody": {
           "required": true,

@@ -2,6 +2,8 @@
 //! 15.2). A host and its sign-in provider are played on 127.0.0.1 by this file:
 //! `/v1/capabilities`, the sign-in metadata, a provider that hands out invented
 //! tokens, and the `/v1/links` WebSocket, which follows a script for each link.
+//! A goodbye from `ath mcp unlink` with no script is answered as a host that
+//! forgot the link answers it.
 //! Calls run on a copy of the demo record. No test touches the real password
 //! store, the real scheduler, or the real home folder.
 
@@ -27,6 +29,12 @@ use tungstenite::Message;
 
 /// The host's public client for computers.
 const COMPUTER_APP: &str = "ath-computer-test";
+
+/// The link identity `Computer::linked` saves, as `ath mcp link` would make one.
+const COMPUTER_ID: &str = "0123456789abcdef0123456789abcdef";
+
+/// How a host that forgot the link answers a goodbye.
+const FORGOT: &str = "The host forgot this computer's link, so its account page lists it no more.";
 
 // ---- The host on this computer --------------------------------------------------------
 
@@ -61,7 +69,8 @@ enum Step {
 /// What the host saw.
 #[derive(Default)]
 struct Seen {
-    /// The token and the hello of each link.
+    /// The token and the first message of each link: a hello, or the goodbye
+    /// of `ath mcp unlink`.
     hellos: Vec<(String, Value)>,
     /// What the computer answered.
     answers: Vec<Value>,
@@ -191,8 +200,16 @@ fn link(stream: TcpStream, script: &Mutex<Script>, seen: &Mutex<Seen>) {
     let Ok(mut socket) = tungstenite::accept_hdr(stream, checked) else { return };
     let token = token.borrow().clone();
     let Some(hello) = read_text(&mut socket, seen) else { return };
-    seen.lock().unwrap().hellos.push((token.clone(), serde_json::from_str(&hello).unwrap()));
-    let steps = script.lock().unwrap().links.pop_front().unwrap_or_else(|| vec![Step::Welcome, Step::Hold]);
+    let hello: Value = serde_json::from_str(&hello).unwrap();
+    let goodbye = hello["type"] == "goodbye";
+    seen.lock().unwrap().hellos.push((token.clone(), hello));
+    let steps = script.lock().unwrap().links.pop_front().unwrap_or_else(|| {
+        if goodbye {
+            vec![Step::Close(athleticstandard::mcp::link::CLOSE_GOODBYE, FORGOT)]
+        } else {
+            vec![Step::Welcome, Step::Hold]
+        }
+    });
     for step in steps {
         match step {
             Step::Welcome => {
@@ -502,6 +519,7 @@ impl Computer {
             resource: host.base.clone(),
             program: PathBuf::from(env!("CARGO_BIN_EXE_ath")),
             linked_at: "2026-12-26T09:00:00Z".to_string(),
+            computer_id: COMPUTER_ID.to_string(),
         });
         settings::save(&self.env(), &saved).unwrap();
         if let Some(refresh) = refresh {
@@ -703,8 +721,14 @@ fn link_signs_in_with_the_computer_client_checks_the_link_and_adds_a_login_item(
     assert_eq!(seen.hellos[0].1["type"], "hello");
     assert_eq!(seen.hellos[0].1["protocol"], 1);
     assert_eq!(seen.hellos[0].1["database_id"], computer.database_id());
+    // The check takes the record's link for this computer, under a new link
+    // identity that the settings keep.
+    assert_eq!(seen.hellos[0].1["new_link"], true);
+    let first_id = seen.hellos[0].1["computer_id"].as_str().unwrap().to_string();
+    assert!(first_id.len() == 32 && first_id.chars().all(|c| c.is_ascii_hexdigit()), "{first_id}");
     assert_eq!(seen.token_requests, ["authorization_code"]);
     drop(seen);
+    assert_eq!(settings::load(&computer.env()).unwrap().link.unwrap().computer_id, first_id);
 
     // The sign-in is in the password store, the link in mcp.json, and the login
     // item starts the hidden run mode.
@@ -730,6 +754,11 @@ fn link_signs_in_with_the_computer_client_checks_the_link_and_adds_a_login_item(
     assert!(again.stdout.contains("used the sign-in this computer already had"), "{again:?}");
     assert_eq!(host.seen.lock().unwrap().token_requests, ["authorization_code", "refresh_token"]);
     assert_eq!(store.get(&relay::account(&host.base)).as_deref(), Some("invented-refresh-2"), "the new one is kept");
+    // Each `ath mcp link` makes a new identity, so a computer that got a copy
+    // of this one's settings folder no longer counts as this computer.
+    let second_id = host.seen.lock().unwrap().hellos[1].1["computer_id"].as_str().unwrap().to_string();
+    assert_ne!(second_id, first_id);
+    assert_eq!(settings::load(&computer.env()).unwrap().link.unwrap().computer_id, second_id);
 
     // The status shows the link.
     let status = session.run(&["mcp", "status", "--json"]);
@@ -764,16 +793,63 @@ fn unlink_tells_the_host_to_forget_the_computer_and_removes_everything() {
     assert_eq!(unlinked.status, 0, "{unlinked:?}");
     let value: Value = serde_json::from_str(&unlinked.stdout).unwrap();
     assert_eq!((value["sign_in_removed"].clone(), value["host_told"].clone()), (true.into(), true.into()), "{value}");
-    // The check when linking closed normally; unlink said goodbye, whether a
-    // link process was running or not.
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while host.seen.lock().unwrap().closed_by_computer.len() < 2 && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    let closed = host.seen.lock().unwrap().closed_by_computer.clone();
-    assert_eq!(closed.last(), Some(&Some(athleticstandard::mcp::link::CLOSE_GOODBYE)), "{closed:?}");
+    assert_eq!(value["host_said"], FORGOT, "{value}");
+    // The check when linking said hello; unlink said goodbye in place of a
+    // hello, whether a link process was running or not, with this computer's
+    // link identity, so the host forgets only this computer's link.
+    let seen = host.seen.lock().unwrap();
+    assert_eq!(seen.hellos.len(), 2, "{:?}", seen.hellos);
+    let goodbye = &seen.hellos[1].1;
+    assert_eq!(goodbye["type"], "goodbye", "{goodbye}");
+    assert_eq!(goodbye["database_id"], computer.database_id());
+    assert_eq!(goodbye["computer_id"], seen.hellos[0].1["computer_id"], "{goodbye}");
+    assert!(goodbye.get("new_link").is_none(), "a goodbye links nothing: {goodbye}");
+    drop(seen);
     assert_eq!(store.get(&relay::account(&host.base)), None);
     assert!(!computer.login_item().exists());
+}
+
+/// A computer whose link another computer took has no link on the host to
+/// forget, so `ath mcp unlink` does not reach the host, and says why.
+#[test]
+fn unlink_makes_no_connection_after_another_computer_took_the_link() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+    write_state(&computer, "stopped", athleticstandard::cli::runtime::VERSION, true, Some(4003));
+    let mut session = common::Session::piped(computer.record.parent().unwrap());
+    session.env = computer.env();
+    session.services.secret_store = Some(store.clone() as Rc<dyn SecretStore>);
+    let unlinked = session.run(&["mcp", "unlink", "--json"]);
+    assert_eq!(unlinked.status, 0, "{unlinked:?}");
+    let value: Value = serde_json::from_str(&unlinked.stdout).unwrap();
+    assert_eq!(value["host_told"], Value::Null, "there was nothing to tell: {value}");
+    assert_eq!(host.hellos(), 0, "no connection to the host");
+    assert!(host.seen.lock().unwrap().token_requests.is_empty(), "no sign-in either");
+    let text = session.run(&["mcp", "unlink"]);
+    assert_eq!(text.status, 1, "now nothing is linked: {text:?}");
+    assert_eq!(store.get(&relay::account(&host.base)), None);
+}
+
+/// A host that answers the goodbye with 4001 has this computer unlinked on its
+/// account page already. `ath mcp unlink` says so, not that the host could
+/// not be told.
+#[test]
+fn unlink_of_a_computer_the_host_unlinked_already_says_so() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+    host.then(vec![Step::Close(4001, "This computer was unlinked on the host's account page.")]);
+    let mut session = common::Session::piped(computer.record.parent().unwrap());
+    session.env = computer.env();
+    session.services.secret_store = Some(store.clone() as Rc<dyn SecretStore>);
+    let unlinked = session.run(&["mcp", "unlink"]);
+    assert_eq!(unlinked.status, 0, "{unlinked:?}");
+    assert_eq!(host.hellos(), 1, "{unlinked:?}");
+    assert!(!unlinked.stdout.contains("could not be told"), "{unlinked:?}");
+    assert!(unlinked.stdout.contains("already unlinked"), "{unlinked:?}");
 }
 
 #[test]
@@ -889,6 +965,48 @@ fn linking_to_another_host_keeps_the_earlier_login_item_until_the_new_link_works
     let item: Value = serde_json::from_str(&std::fs::read_to_string(computer.login_item()).unwrap()).unwrap();
     assert_eq!(item["running"], true, "{item}");
     assert_eq!(settings::load(&computer.env()).unwrap().link.unwrap().host, first.base);
+}
+
+/// `ath mcp link` runs again for the same host and record, and a step after the
+/// host's welcome fails, here saving the sign-in. The host saved the check's
+/// new link identity when it welcomed it, so the earlier link starts again with
+/// that identity. With its old one, the host would refuse it as another
+/// computer. The earlier link of another record keeps its own identity.
+#[test]
+fn a_link_again_that_fails_after_the_check_keeps_the_identity_the_host_saved() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let memory = MemorySecretStore::new();
+    computer.linked(&host, &host.links(), &memory, Some("invented-refresh-0"));
+    let before = settings::load(&computer.env()).unwrap().link.unwrap();
+    let store: Rc<dyn SecretStore> = Rc::new(NoSaves(memory));
+    let mut session = common::Session::piped(computer.record.parent().unwrap());
+    session.env = computer.env();
+    session.services.secret_store = Some(store.clone());
+    session.services.open_browser = follow;
+    let failed = session.run(&["mcp", "link", &host.base, "--file", &computer.record.display().to_string()]);
+    assert_eq!(failed.status, 1, "{failed:?}");
+    assert!(failed.stderr.contains("the sign-in could not be saved"), "{failed:?}");
+    let checked = {
+        let seen = host.seen.lock().unwrap();
+        assert_eq!(seen.hellos.len(), 1, "{:?}", seen.hellos);
+        assert_eq!(seen.hellos[0].1["new_link"], true);
+        seen.hellos[0].1["computer_id"].as_str().unwrap().to_string()
+    };
+    assert_ne!(checked, COMPUTER_ID);
+    let after = settings::load(&computer.env()).unwrap().link.unwrap();
+    assert_eq!(after.computer_id, checked, "the earlier link says hello with the identity the host holds");
+    assert_eq!(LinkSettings { computer_id: COMPUTER_ID.to_string(), ..after }, before, "nothing else changed");
+
+    // The host's row for another record does not name the new identity, so
+    // the earlier link keeps its own.
+    let elsewhere = common::private_folder();
+    let other = elsewhere.path().join("athlete.ath.sqlite");
+    let made = common::Session::piped(elsewhere.path()).run(&["init", "--yes", "--no-skill"]);
+    assert_eq!(made.status, 0, "{made:?}");
+    let failed = session.run(&["mcp", "link", &host.base, "--file", &other.display().to_string()]);
+    assert_eq!(failed.status, 1, "{failed:?}");
+    assert_eq!(settings::load(&computer.env()).unwrap().link.unwrap().computer_id, checked);
 }
 
 #[test]
@@ -1025,6 +1143,9 @@ fn the_link_runs_calls_and_pings_and_stops_when_the_host_unlinks_it() {
     let seen = host.seen.lock().unwrap();
     assert_eq!(seen.hellos.len(), 1);
     assert_eq!(seen.hellos[0].1["database_id"], computer.database_id());
+    // The link process names this computer, and takes no link from another.
+    assert_eq!(seen.hellos[0].1["computer_id"], COMPUTER_ID);
+    assert!(seen.hellos[0].1.get("new_link").is_none(), "{}", seen.hellos[0].1);
     let stats = &seen.answers[0];
     assert_eq!(stats["type"], "done");
     assert_eq!(stats["id"], "1");
@@ -1114,10 +1235,13 @@ fn a_linked_computer_erases_only_the_list_the_athlete_confirmed() {
 
 #[test]
 fn each_close_code_either_stops_the_link_or_links_again_after_a_wait() {
-    let cases: [(u16, Option<&str>); 7] = [
+    let cases: [(u16, Option<&str>); 8] = [
         (4000, Some("ath --update")),
         (4002, Some("refused the link")),
         (4003, Some("second computer")),
+        // The host ended the link for a goodbye from a computer with the same
+        // link settings, such as a copy of this computer's settings folder.
+        (4006, Some("same link settings")),
         (1001, None),
         (4004, None),
         (1011, None),

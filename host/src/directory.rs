@@ -20,8 +20,8 @@ mod deletion;
 mod export;
 mod operator;
 pub use connector::{
-    ChatAppApproval, ChatAppRequest, ComputerLink, Consent, LinkStanding, PageSession, PendingSignIn, LIVE_REQUESTS,
-    REQUEST_SECONDS, SESSION_SECONDS, SIGN_IN_SECONDS,
+    ChatAppApproval, ChatAppRequest, ComputerLink, Consent, Farewell, LinkStanding, PageSession, PendingSignIn,
+    LIVE_REQUESTS, REQUEST_SECONDS, SESSION_SECONDS, SIGN_IN_SECONDS,
 };
 pub use deletion::{DeletionRequest, DeletionStep, DeletionTarget};
 pub use operator::{Actor, AuditEvent, Deletion};
@@ -217,6 +217,12 @@ UPDATE app_connections SET main = 1, approved_at = connected_at;
 /// `deletion_requests` holds each deletion from the account page until it is
 /// finished, with the steps done so far (D401). A record has at most one,
 /// and a person at most one for the whole account.
+///
+/// A `computer_links` row names the computer that holds the record's link by
+/// its link identity, `computer_id`, a random ID that `ath mcp link` made
+/// (D407). `unlinked_by` says why a row is unlinked: `page` for an unlink on
+/// the account page, `deletion` for a deleted record, whose row stays unlinked
+/// (D408).
 const STEP_3: &str = "
 ALTER TABLE app_connections ADD COLUMN first_used_at TEXT;
 UPDATE app_connections SET first_used_at = connected_at;
@@ -228,6 +234,8 @@ CREATE TABLE IF NOT EXISTS computer_links (
   linked_at TEXT NOT NULL,
   last_seen_at TEXT NOT NULL,
   unlinked_at TEXT,
+  computer_id TEXT,
+  unlinked_by TEXT CHECK (unlinked_by IS NULL OR unlinked_by IN ('page', 'deletion')),
   UNIQUE (principal_id, database_id)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS chat_app_requests (
@@ -540,6 +548,13 @@ pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+/// The principal ID for a sign-in's issuer and subject, as [`Directory::principal`]
+/// stores it. A caller that must not create the principal row, such as the link
+/// route for a person whose account was deleted, reads the ID from here.
+pub(crate) fn principal_id_for(issuer: &str, subject: &str) -> String {
+    format!("p_{}", &hex(&Sha256::digest(format!("{issuer}\n{subject}").as_bytes()))[..32])
+}
+
 /// A code with 244 random bits, safe to show once and store only as a hash.
 pub fn new_code() -> String {
     format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple())
@@ -716,7 +731,7 @@ impl Directory {
     /// The principal for a verified issuer and subject, created on first sight. The ID
     /// is derived from the issuer and subject, never from an email address (D260).
     pub async fn principal(&self, issuer: &str, subject: &str, display_name: Option<&str>) -> DbResult<Principal> {
-        let principal_id = format!("p_{}", &hex(&Sha256::digest(format!("{issuer}\n{subject}").as_bytes()))[..32]);
+        let principal_id = principal_id_for(issuer, subject);
         self.db
             .execute(
                 "INSERT INTO principals (principal_id, issuer, subject, display_name, coach_id, created_at)
