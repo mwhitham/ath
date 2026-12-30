@@ -1,7 +1,7 @@
 # v3.3.0 progress
 
 Status: **in progress; not released.** The plan is [spec.md](spec.md), and the
-decisions are D370–D422 in [decisions.md](decisions.md).
+decisions are D370–D426 in [decisions.md](decisions.md).
 
 ## Part A. Profile fields and food targets
 
@@ -1047,6 +1047,170 @@ between batches. These are its findings.
   that open a pseudo-terminal passed in a second run; the npm typecheck and tests:
   112 passed, 2 skipped; Vale found no errors on the 6 changed docs pages, and
   Mintlify found no build errors or broken links.
+
+## Review fixes, last round: the newest commits
+
+A review read the 8 newest commits and the four items the final round left open. A
+second reader checked each finding, and a second review read the fixes.
+
+Backups:
+
+- **The backup cleanup chose the newest copy of the directory by its name only:
+  fixed (D423).** An empty copy, or one with no tables, from a failed `sqlite3` run
+  made the cleanup delete the last good copy, and the command exited with status 0.
+  The cleanup now keeps the newest good copy: a SQLite database that passes the quick
+  check and has the directory's tables. A newer copy that is not good is named, and
+  the command exits with status 1. Tests:
+  `the_newest_directory_copy_stays_past_the_retention_setting`,
+  `only_a_whole_directory_database_is_a_good_copy`,
+  `the_newest_good_copy_of_the_directory_stays`,
+  `a_copy_that_is_not_good_says_when_no_good_copy_stays`.
+- **A good copy on a Windows network share counted as not good: fixed (D423).** An
+  error while SQLite opens a copy now means that the copy cannot be opened, so it
+  stays. A copy on a network share gets the address `file:////server/share/…`. Test:
+  `a_copy_that_sqlite_cannot_open_may_be_good`. Not run on Windows.
+- **The guide's directory command made an empty `host.sqlite` when the folder had
+  none, and its crontab line could not run: fixed (D423).** The command opens
+  `host.sqlite?mode=rw`, saves to `host-<time>.sqlite.partial`, and renames the file
+  only when SQLite ends without an error. The crontab line writes each `%` as `\%`
+  and has no `sudo`. The cleanup deletes a `.sqlite.partial` file after an hour.
+  Test: `half_written_backups_and_old_directory_copies_go`. The commands were also
+  run with `sqlite3` 3.54.
+- **The closing line said that the cleanup "could not read or delete" a copy it
+  chose to leave: fixed (D423).** It now reads "the cleanup could not clean each
+  folder or file named above, for the reason given". A reason says "The newest good
+  copy stays" only when there is one.
+- **The guide's check by hand counted every row of `athletes`: fixed (D423).** It
+  now leaves out records that moved to another host, and says which backup lines to
+  compare it with. No test, because only text changed.
+- **A host start cleared trial restores without the backup's lock when the lock file
+  was missing or could not be locked: fixed (D423).** The host creates the lock
+  file, and clears `staging/verify/` only while it holds the lock. Tests:
+  `a_host_start_makes_the_backup_lock_file`,
+  `a_host_start_clears_trial_restores_only_while_it_holds_the_backup_lock`.
+- **With libSQL storage, a backup that failed while it built the working copy named
+  no category (open in the final round): fixed (D423).** A failure after the host
+  asks the server for the record's rows now names every category. The revision check
+  and the SQL step check before that still name none. Tests:
+  `a_libsql_backup_that_fails_while_copying_the_record_names_every_category`,
+  `a_catch_up_that_fails_after_the_log_arrived_is_a_read`.
+- **With libSQL storage, a slow photo download let the idle sweep remove the working
+  copy between two photos: fixed.** Each photo written marks the copy as used. Test:
+  `a_slow_photo_download_keeps_its_working_copy`.
+- **Each request to the bucket opened a new connection: fixed.** Deleting 10,001
+  photos left 16,335 connections waiting to close, and a second run right after ran
+  out of ports. The bucket client now shares its connections, and about 25 are left
+  after the same deletion. Test: `requests_to_the_bucket_share_their_connections`.
+- **The deletion paragraph of the operator duties page had 12 sentences: fixed.** It
+  is now five short paragraphs. No test, because only text changed.
+- **The test that deletes 10,001 photos waited about 60 seconds behind another
+  test's sign-in: fixed.** It signs in as its own person. The `storage_deletion`
+  program went from 63 seconds to 4.
+
+Deletions:
+
+- **A delete form with only `record` finished an old copy deletion instead of
+  deleting the record on a linked computer that the account page lists: fixed
+  (D424).** The host now takes what the page lists first, and finishes the unfinished
+  copy deletion only when the page lists nothing by that ID. Tests:
+  `the_form_with_only_the_record_deletes_the_record_the_page_lists_before_a_stopped_copy`,
+  `the_form_with_only_the_record_finishes_a_copy_deletion_that_stopped`.
+- **A finished copy deletion always said that another copy kept the approvals and
+  links: fixed (D424).** It says so only while such a copy is still on the host.
+  Test: `a_finished_copy_deletion_says_the_approvals_stay_only_while_another_copy_stays`.
+- **An account deletion ended each record's approvals and link only at that record's
+  turn: fixed (D424).** It ends them for every record before it deletes any part of
+  any record. A host start does the same for every unfinished deletion. Tests:
+  `deleting_the_account_ends_every_record_s_approvals_and_link_before_any_photo`,
+  `a_host_start_ends_every_deletion_s_approvals_and_link_before_any_photo`.
+- **The text of `POST /account/records/delete` did not say that the approvals and
+  the link end first (open in the final round): fixed (D424).** It now says so, and
+  so does `POST /account/delete`, including what happens when this fails for one
+  record. No test, because only text changed. The generated check covers the two
+  copies of the host API description.
+- **On a copy on the host, `migrate`, `repair`, and `erase` said they need the
+  athlete's computer (open in the final round): fixed (D424).** Each refusal now says
+  what is true for a copy and names the route that works. The generated tool pages
+  say the same. Tests:
+  `a_migration_a_repair_and_an_erase_on_the_copy_say_what_works_instead`, and the
+  shared check in `every_tool_on_the_copy_on_the_host_over_https`.
+- **The account module's comment said that a stopped deletion leaves nothing a chat
+  app can reach: fixed (D424).** It now says "through the host". No test.
+
+Links and the terminal command:
+
+- **A folder of the HTTPS connector tests stayed in the temporary folder after every
+  run: fixed.** It now goes under the run's own folder in `ath-native-tests`. Test:
+  `the_stand_ins_folder_is_under_this_runs_folder`.
+- **On a computer with no password store, `ath mcp link` moved the link and then
+  failed, with advice about gateway keys and a double period: fixed (D425).** It
+  checks for the store before it signs in. Tests:
+  `a_computer_with_no_password_store_is_refused_before_the_host_check`,
+  `a_store_can_save_only_when_its_program_is_there`, and the period checks in
+  `a_link_again_that_fails_after_the_check_keeps_the_identity_the_host_saved`,
+  `a_link_again_that_fails_after_a_new_sign_in_says_the_earlier_link_may_be_refused`,
+  and `a_new_sign_in_that_cannot_be_saved_is_kept_and_used_for_the_next_renewal`.
+- **A link check that failed after the hello said that nothing was changed: fixed
+  (D425).** It now says that the host may already count this computer as linked, and
+  asks the athlete to run `ath mcp link` again. The problems section of `ath mcp`
+  names the new texts. Tests:
+  `a_link_check_that_fails_after_the_hello_says_what_the_host_may_have_changed`,
+  `a_link_check_that_fails_before_the_hello_says_nothing_was_changed`.
+- **`ath mcp remove` said that an entry that is a web address "starts another
+  program": fixed.** It says that the entry is a server that is not a program on this
+  computer. Test:
+  `remove_says_an_entry_that_is_a_web_address_is_a_server_and_not_a_program`.
+- **Through a hosted connector, the terminal command did not say to add `--file`
+  when the record's file has another name: fixed (D425).** Test:
+  `a_terminal_command_with_no_file_says_where_to_run_it`.
+- **The Android test's one-reply server could stop the test process when its socket
+  closed: fixed.** Not run here, because this machine has no Android tools. The
+  release check runs it.
+- **Two guides said that every pull or every write shows a preview, and two
+  sentences had more than 25 words: fixed.** No test, because only text changed.
+- **D417 still gave a reason that D422 removed: recorded in D425.** Decisions are
+  not edited, so D425 says that the "No workouts" reason no longer holds, and that
+  `more` stays for D417's other reason.
+
+- **Open:** the address for a copy on a Windows network share has not been run on
+  Windows. If it is wrong there, such a copy is named as one that cannot be opened,
+  and it stays. The reason D424 gives for keeping `erase` refused on a copy, that the
+  host's own erasure saves an erasure intent first, waits for the maintainer to
+  confirm it. The password store check also refuses `ath mcp link` on macOS when the
+  `security` program is not on the `PATH`.
+- Checks on macOS: `cargo fmt --check` and
+  `cargo clippy --workspace --all-targets -- -D warnings` clean;
+  `cargo test --workspace`: 1,581 passed, 0 failed, 18 ignored, where the 10 tests
+  that open a pseudo-terminal passed in a second run; the run left no folder straight
+  in the temporary folder; the npm typecheck and tests: 112 passed, 2 skipped; Vale
+  found no errors on the 10 changed docs pages, and Mintlify found no build errors or
+  broken links.
+
+## Release check fixes and test folders
+
+These five commits were made outside the review batches. The release check failed
+before them, in run 52737336287, on the Android library, the container image for
+both platforms, and the archive test on darwin-arm64. It passed on every job after
+them, in run 52742747970 on 15cd10dc.
+
+- **c2e746e7: `ath` failed when the program reading its output stopped early: fixed
+  (D426).** It now drops the text nobody reads and finishes the command. The test
+  `a_reader_that_stops_early_gets_no_error` in `tests/cli_executable.rs` failed
+  before with status 1 and "ath: Broken pipe (os error 32)", and passes after.
+- **957a0470: the image join copied a file that both platform images share, and
+  failed with "Permission denied": fixed.** It now copies a shared file once.
+  `tools/container-index-check.sh` joins two invented images in pull request CI, and
+  it fails on the old script.
+- **3e17a132: the library built without its command line warned about an unused
+  import: fixed.** Pull request CI now lints that build.
+- **15cd10dc: the Android test called an internal function that the installed
+  library hides: fixed.** It now reads the capabilities through `HostClient` from a
+  one-reply server.
+- **15bfcecc: the host tests left each test's folder in the system's temporary
+  folder: fixed.** About 25,750 folders and 62 GB had built up on the maintainer's
+  computer and filled the disk. The host tests now use `tests/temporary_root.rs`. CI
+  on Linux and macOS fails when a test run leaves a folder straight in the temporary
+  folder. This commit came after the release check run on 15cd10dc.
 
 ## Part B, step 6 review
 

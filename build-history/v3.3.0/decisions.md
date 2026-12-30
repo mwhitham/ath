@@ -2900,3 +2900,483 @@ Rejected alternatives:
   to parse, and spec section 12.9 says a view draws only the result.
 - Keep "No workouts" for an empty, complete answer. Rejected because that heading is
   false for an empty list of another type, as above.
+
+## D423. Only a good copy of the directory counts as the newest, a host start makes the backup lock file, and a libSQL backup that asked for rows read the record
+
+The backup cleanup, a host start, and the audit entry of a failed libSQL backup
+follow these rules:
+
+- The cleanup after `ath-host backup` checks the copies of the directory,
+  `host-<time>.sqlite` at the top of the backups folder, from the newest, until it
+  finds a good one. A good copy starts with SQLite's header, passes SQLite's quick
+  check (`PRAGMA quick_check`), and has the directory's tables `host_settings`,
+  `principals`, and `athletes`. The cleanup opens each copy read-only and immutable,
+  so it changes nothing and makes no file beside it, also for a copy whose header
+  says it uses a WAL file (write-ahead log), as SQLite's `.backup` command saves a
+  copy of the host's directory. A copy on a Windows network share,
+  `\\server\share\…`, gets the address `file:////server/share/…`, with the server's
+  name in the path, because SQLite as the host builds it refuses an address that
+  names a server, `file://server/…`.
+- The newest good copy stays past `backup_retention_days`, and the cleanup prints
+  `kept` and the file, as D421 says for the newest copy. The older copies go after
+  the setting, and the cleanup does not check them.
+- A copy newer than the newest good one that is not good, such as the empty file that
+  a failed `.backup` leaves, does not count. While it is within the setting, the
+  cleanup leaves it, prints `not cleaned`, the path, and the reason on standard
+  error, and the command exits with status 1. The reason says "The newest good copy
+  stays" only when the cleanup found a good copy, and "The cleanup found no good
+  copy" when it did not. Once it is older than the setting, it goes.
+- A copy that the cleanup cannot open or read stays, whatever its age, and is named
+  in the same way, because it may be a good copy. Every error from opening the copy
+  counts as "cannot open", because opening reads no page that could show the file is
+  not a database. An error from the checks after it counts as "not good" unless it
+  says that the file could not be read.
+- The command's closing line for a cleanup that left a folder or file names both
+  cases: "the cleanup could not clean each folder or file named above, for the
+  reason given. It cleaned the others".
+- The guide's command opens the directory as `file:<data folder>/host.sqlite?mode=rw`,
+  so SQLite opens it only if it is there. When it is missing, SQLite prints an error,
+  exits with status 1, and makes no file in the data folder. The command saves the
+  copy as `host-<time>.sqlite.partial`, and renames it
+  to `host-<time>.sqlite` only when SQLite ends without an error. The cleanup deletes
+  a `host-<time>.sqlite.partial` once nothing has changed it for an hour, as D410
+  does for a `….zip.partial`. The guide's crontab has a line for the directory copy,
+  before the backup's line, with each `%` written as `\%` and without `sudo`.
+- The check shows only that a copy is a whole SQLite database with the directory's
+  tables. It cannot tell whether the copy holds every entry, so the guide shows how
+  to check a copy by hand, and says no more than the check shows. The check by hand
+  counts the rows of `athletes` whose state is not `retired`, and compares that number
+  with the lines that name an athlete in a backup run soon after the copy: the
+  records backed up, and the `skipped` and `failed` lines.
+- A host that starts opens `.ath-host-backup.lock` for reading and writing, creates
+  it when it is not there, never empties it, and always tries to take the lock. When
+  it gets the lock, it clears `staging/verify/` while it holds the lock, and then lets
+  it go. When a backup holds the lock, or the file cannot be opened or locked for any
+  other reason, the host leaves `staging/verify/`, and the next backup clears it
+  (D411). The host clears the other staging folders in every case, as before.
+- With libSQL storage, building a record's working copy first checks the server's
+  revision and access epoch, and the database's SQL step. Those checks read no
+  record data, so a backup that fails in them names no category in its
+  `backup-failed` entry. Once the host asks the server for the replication log or
+  for a table of the record, some rows may have arrived. So a failure from then on,
+  in reading the log, replaying it, copying the tables, or writing the copy, names
+  every data category, as for a backup that failed after it built the copy. That
+  includes a rebuild after a log that could not bring the copy up to date, when the
+  rebuild then fails in its check of the SQL step.
+
+The reasons:
+
+- The cleanup chose the newest copy of the directory by the time in its name only.
+  When the guide's `sqlite3` command could not open the directory, for example after
+  the data folder moved, it still left an empty `host-<time>.sqlite`, and exited with
+  status 1. When the folder held no `host.sqlite`, SQLite made an empty one, saved a
+  database with no tables, and exited with status 0. Either file became the newest
+  copy. Once the last good copy was older than the setting, the cleanup deleted it,
+  printed no `kept` line, and the command exited with status 0. So the last good copy
+  went in the case D421 keeps it for, with no sign to the operator. The guide's
+  rename stops a failed run from leaving a file named like a copy. But a crontab with
+  an old line still makes bad copies, so the check must be in the cleanup too. A failed run of the new command leaves a
+  `.partial` file every time, so those must expire too. A half-written copy can hold
+  the names, grants, and access logs of deleted accounts.
+- `?mode=rw` makes the case that exited with status 0 fail with an error. Cron mails
+  the error, and the rename does not run. The host's own data folder gets no empty
+  `host.sqlite` either. `mode=rw` opens the file for writing, as the command without it
+  did, so it also works on a directory in WAL mode with no WAL file beside it.
+- The cleanup's reason said "The newest good copy stays" before it knew whether a
+  good copy was there, so it was false when every copy was bad. The closing line said
+  the cleanup "could not read or delete" each named file, which is false for a copy it
+  read and chose to leave.
+- On Windows, the `url` crate writes a file on a network share with the server as
+  the address's authority. The bundled SQLite is built without
+  `SQLITE_ALLOW_URI_AUTHORITY`, so it refuses that address with a general error, and
+  the cleanup counted every such copy as not good and deleted it after the setting.
+  So the last good copy went. SQLite's own code gives `file:////server/path` as the
+  form for such a file. The project has not run this on Windows; the rule that an
+  open failure means "cannot open" keeps the copy if that form is wrong.
+- A count of every row in `athletes` includes records that moved away, and a
+  backup prints no line for those. So a good copy looked as if it held more
+  records than the backup.
+- Cron turns each unescaped `%` into a new line, and `sudo` fails in the `ath-host`
+  user's own crontab. So the directory command, as the guide gave it, could not run
+  on the schedule the guide described, and nothing warned, because a `kept` line
+  needs a copy to exist.
+- D421 let a host clear `staging/verify/` without the lock when the lock file was not
+  there, because the first backup creates the file. But a folder backup can create
+  and lock the file between the host's check and its clear. The host then removes
+  that backup's trial restore, and that backup fails. The host also opened the file
+  read-only, which no other lock site does. On a Linux NFS mount, `flock` works as a
+  byte-range lock, and an exclusive lock on a file opened only for reading fails with
+  an error that is not "would block". So the host cleared a running backup's files
+  there. Leaving the folder whenever the host does not hold the lock is safe, because
+  the next backup clears it (D411).
+- D421 counted every failure while building the working copy as no read. But
+  building the copy asks the server for each table of the record in turn, so a
+  failure in a later table comes after the rows of the earlier tables arrived. The
+  replication log holds record changes too. The audit entry then hid a read, which
+  D410 rejects, and the breach report must show every read (D391). The host cannot
+  always tell how many rows arrived before a failure, so it counts the failure as a
+  read once it has asked for rows. The checks before that read no record data, so
+  they stay a failure without a read, as D410 requires. A rebuild that follows the
+  log has asked for rows already, so its checks count as a read there.
+
+This changes D421 in three places. Its bullet on the newest copy of the directory
+now keeps the newest good copy. Its rule "When the lock file is not there, no backup
+has used the data folder yet, and the host clears it without the lock, because the
+first backup creates the file" is replaced: the host creates the file, and never
+clears `staging/verify/` without the lock. Its rule "When building the working copy
+fails, the entry names no category" now holds only for the checks before the host
+asks for rows. D421 rejected "Name every category when building the working copy
+fails", because the copy was not made and the entry would claim a read that did not
+happen. That reason still holds for the checks, which read no record data. It does
+not hold once the host asked for rows, because a part of the record may have
+arrived. D421 also rejected "Test the lock, let it go, and then clear"; this rule
+closes the same gap for a lock file that was not there yet.
+
+It extends D410: its rule for half-written backups now covers
+`host-<time>.sqlite.partial`, and a failed backup's entry names every category once
+the host asked for record rows. It keeps D411's rule that the next backup clears what
+an earlier one left in `staging/verify/`. It changes spec section 15.4 (backups),
+`docs/developers/host/back-up-and-restore.mdx`,
+`docs/developers/host/duties-of-an-operator.mdx`, and
+`docs/developers/host/store-records-in-a-folder.mdx`.
+
+Rejected alternatives:
+
+- Add `-readonly` to the guide's `sqlite3` command, so a missing `host.sqlite` fails.
+  Rejected because a read-only connection cannot create the WAL file. After a clean
+  stop of the host, SQLite removes the directory's WAL file, and the command then
+  fails with "unable to open database file", so the directory is not backed up while
+  the host is stopped.
+- Check for the file with `test -f` before `sqlite3`. Rejected because the test
+  fails without a message, and cron reports output, not the exit status, so nothing
+  warns.
+- Build every address with an empty authority by hand, without the `url` crate.
+  Rejected because the crate already writes each other part of the address,
+  including the characters SQLite needs written as `%HH`.
+- Keep every copy that SQLite cannot open as "not good". Rejected because opening
+  reads no page of the file, so the error says nothing about the copy, as the
+  Windows network share shows.
+- Check for SQLite's header only, and count every later error as "cannot read".
+  Rejected because a damaged copy then stays forever, and it can hold the entries of
+  deleted accounts.
+- Check only the first 16 bytes of each copy for SQLite's header. Rejected because
+  the run that finds no `host.sqlite` saves a whole SQLite database with no tables,
+  which passes that check.
+- Run SQLite's full check (`PRAGMA integrity_check`) on each copy. Rejected because
+  the copies that cost the last good copy hold no directory at all, and the quick
+  check with the table check finds them. The full check also compares every index
+  with its table, which adds time on a large directory for no case the cleanup acts
+  on. The guide shows the full check for an operator who checks a copy by hand.
+- Fix only the guide's command, with no check in the cleanup. Rejected because
+  crontabs that already use the old line keep making bad copies, and without
+  `?mode=rw` the run that finds no `host.sqlite` exits with status 0, so the rename
+  still happens.
+- Delete a copy that is not good at once, whatever its age. Rejected because the
+  operator needs to see what the failed command left, and the copy goes after the
+  setting anyway.
+- Keep each copy that is not good until the operator deletes it. Rejected because a
+  damaged copy can still hold the entries of deleted accounts, which must go after
+  the setting (D410).
+- Treat a copy that the cleanup cannot read as not good, and delete it after the
+  setting. Rejected because it may be the last good copy, for example one that
+  another user owns.
+- Leave a `host-<time>.sqlite.partial` for the operator to delete. Rejected because a
+  failed run leaves one every time the schedule runs, and a half-written copy can
+  hold the entries of deleted accounts.
+- Keep D421's rule that a missing lock file means a clear without the lock. Rejected
+  because a backup that starts in that gap loses its trial restore and fails.
+- Open the lock file without creating it, and clear without the lock when it is not
+  there. Rejected for the same reason: it keeps the gap D421 accepted.
+- Clear `staging/verify/` when the lock fails for a reason other than "would block".
+  Rejected because on a Linux NFS mount that reason can come while a backup runs.
+- Count no failure while building the working copy as a read, as D421 said.
+  Rejected because a failure in a later table comes after rows of the record
+  arrived, and the audit entry would hide that read.
+- Count a read only once the first record row has arrived. Rejected because the host
+  would have to follow each query's progress inside the libSQL client, and a query
+  that fails partway may have sent rows already. An entry that names a read for a
+  failure after the host asked for rows, but before any arrived, is the smaller
+  error, because the breach report must not miss a read.
+- Count every failure while building the copy as a read, the checks too. Rejected
+  because the revision check and the SQL step check read no record data, and D410
+  rejects an entry that claims a read that did not happen. A record at an older SQL
+  step would then be logged as read in every backup until it is migrated.
+
+## D424. The delete form with only `record` takes what the account page lists first, every deletion's approvals and links end before any photos go, and a copy's refusals of migrate, repair, and erase say what works
+
+The account page's deletions and the hosted connector's refusals on a copy follow
+these rules:
+
+- A delete form that names only `record`, a database ID, is matched in this order.
+  First comes an unfinished deletion of a record only on a linked computer with that
+  database ID. Second comes what the account page lists now: the one copy that stays
+  with that database ID, or a record on a linked computer that the page lists. Two
+  copies that stay with that ID name neither, and the answer stays `400` "Choose a
+  copy". Third, only when the page lists nothing by that ID, comes the one unfinished
+  copy deletion that names it. When two unfinished copy deletions name it, the host
+  deletes nothing more and answers `400` "Choose a deletion to finish", as before.
+- A copy deletion can keep the record's approvals and links, because another copy
+  used them when it began (D402). When such a deletion finishes, the answer reads the
+  host after the deletion. It says "Its approvals and links stay, because another copy
+  of the same record is still on this host" only when a copy that is not being
+  deleted still has that database ID. Otherwise it says that this deletion left the
+  approvals and links as they were, and that the account page lists any that are
+  left.
+- An account deletion saves the request of every record first, as before. Then it
+  ends the approvals, consents, and computer link of every record whose request
+  deletes them, before it deletes any part of any record. Each is ended as D421 says
+  for one record: the `computer_links` row is marked unlinked with `unlinked_by` set
+  to `deletion`, the live link is closed with code 4001, and each approval and consent
+  in force is withdrawn. A host that starts makes the same pass over the unfinished
+  deletions of every person, before any deletion's photo step. It holds each person's
+  deletion lock and reads that person's requests again, so a deletion that the page
+  finished meanwhile is left alone. When ending them fails for one record, the host
+  logs it and goes on, as D401 does when a record fails. That record's own deletion
+  tries again, and it stops before any part of the record when it fails.
+- Through a hosted connector, `migrate`, `repair`, and `erase` are refused on a copy
+  on the host. Each refusal says what is true for a copy, which may have no record on
+  any computer, and names the route that works:
+  - `migrate`: the host opens a copy only when its database is at the SQL step this
+    host uses, so the copy needs no update. The operator updates every copy with
+    `ath-host migrate` when they upgrade the host. A record on the athlete's computer
+    is a separate file, which the athlete updates there with `ath migrate`, or through
+    `ath mcp link`.
+  - `repair`: the host has no repair of its own. `check` on the copy shows whether it
+    has a problem, and if it does, the athlete asks the operator. A repair on a
+    computer changes only that file, because it saves no revision, so `ath host sync`
+    does not send it. The athlete repairs the computer's file there with `ath repair`,
+    or through `ath mcp link`.
+  - `erase`: an erase reaches the copy from a computer whose record `ath host connect`
+    keeps in step with it. The athlete runs `ath erase` there, then `ath host sync`.
+    With that computer linked through `ath mcp link`, chat can erase there while the
+    computer is on, and the next `ath host sync` erases the record on the host. A main
+    app for the record can also erase it through the host API's erasure route.
+
+  Every other tool that does not run on a copy keeps the refusal that names the
+  command to run on the athlete's computer.
+
+The reasons:
+
+- D421 looked for the unfinished copy deletion before it read the account page. A
+  copy whose deletion stopped while another copy stayed keeps the record's approvals
+  and link, so its request does not hide the record's computer link from the page.
+  Once the other copy's deletion had deleted the approvals and unlinked the computer,
+  the athlete could choose Allow again, or a computer could link the record anew. The
+  page then listed the record on the computer, with a form that names only `record`.
+  Sending that form finished the old copy deletion instead, which changes none of the
+  record's approvals or links. The computer stayed linked, the approvals stayed in
+  force, and the answer said that another copy of the record was still on the host.
+  The case D421 was written for still works. A stopped deletion of the only copy
+  deletes the approvals and link, so it hides the link, the page lists nothing by
+  that ID, and the third step finds the deletion.
+- The answer to a finished copy deletion came from the request alone, which was set
+  when the deletion began. A later deletion of the other copy deletes the approvals
+  and unlinks the computer, so the answer then named a copy that was gone.
+- An account deletion ended each record's approvals and link only when that record's
+  turn came. The photo and storage steps of the earlier records went first. With
+  libSQL storage, each earlier record can wait up to a minute for a bucket that does
+  not answer, and a record with thousands of photos takes minutes. Meanwhile a later
+  record on a linked computer, or a copy whose database ID a computer also links,
+  stayed readable and writable through its link, though the athlete had asked to
+  delete everything. At a host start, an account deletion that a crash cut off waited
+  behind every other person's unfinished deletions. D421's reason, that a deletion
+  that stops partway leaves nothing a chat app can reach through the host, holds for
+  every record the athlete asked to delete, not only for the record whose turn it is.
+- On a copy, the host refused all three tools with "needs the athlete's computer"
+  and told the athlete to run the command on the computer. For a copy that is not
+  true. The host opens a copy only at its own SQL step and refuses an older or a newer
+  one, so a copy that a chat app reaches needs no migration, and only `ath-host
+  migrate` changes a copy's step. A repair saves no revision, and the record's change
+  log holds only revisions, deletions, and erasures, so `ath host sync` sends nothing
+  for it. `ath-host` has no repair. An erasure does travel in a sync, as the host's
+  sync tests show. Any app can make a copy with `POST /v1/athletes`, so a copy may
+  have no record on any computer, and "run it on the computer" can name a file that
+  does not exist.
+
+This changes D421's second bullet, the order for the delete form with only `record`.
+It extends D421's first bullet and D401: an account deletion and a host start end
+the approvals and links of every record before any part of any record is deleted.
+It keeps D401's rule that an account deletion goes on past a record that fails, and
+D402's rule that the approvals, consents, and link stay while another copy stays. It
+changes spec section 15.3, the list of commands that need the athlete's computer,
+and spec section 15.4, the deletion bullet. It changes the operation texts of
+`POST /account/records/delete` and `POST /account/delete`, and the hosted notes on
+the generated tool pages for `erase`, `migrate`, and `repair`.
+
+Rejected alternatives:
+
+- Keep D421's order, and hide a record's computer link from the page while any
+  unfinished copy deletion names its database ID. Rejected because a copy deletion
+  that kept the approvals and link leaves the link working. The page would hide a
+  record that a chat app can still reach, and the athlete could delete it only with
+  the whole account.
+- When a copy deletion that kept the approvals and links finishes, and no other copy
+  stays, delete them then. Rejected because a computer that links the record again,
+  and the approvals made since, belong to the record on that computer, which the
+  athlete did not ask to delete.
+- Answer the form with only `record` with "Choose a deletion to finish" whenever an
+  unfinished copy deletion names the database ID. Rejected because the page's own
+  form for a record on a linked computer names only `record`, so the athlete could
+  not delete that record from the page.
+- Keep the answer from the request, and change its words to say that the approvals
+  and links may stay. Rejected because the host can read whether another copy stays,
+  and an answer that hedges tells the athlete less.
+- Stop an account deletion before any photo step when ending one record's approvals
+  and link fails. Rejected because D401 rejects stopping an account deletion at the
+  first record that fails. That record's own deletion tries again, and it stops
+  before any part of that record.
+- Make chat calls refuse every record of a person whose account deletion is
+  unfinished. Rejected for the reason D421 gives for one record: every chat call
+  would read the unfinished deletions, and the computer would stay linked and
+  connected.
+- At a host start, end the approvals and links from the list read once, without each
+  person's deletion lock. Rejected because a deletion that the page finished
+  meanwhile can be followed by Allow again, and the pass would then unlink a computer
+  that the athlete had just allowed.
+- Keep "needs the athlete's computer" for the three tools, and add the operator's
+  route. Rejected because none of the three needs the computer for a copy, and a copy
+  may have no record on any computer.
+- Run the migration or the repair on the copy from the chat. Rejected because
+  `ath-host migrate` needs the host stopped and moves every copy, which is the
+  operator's choice. A repair makes a verified backup file beside the database and
+  rewrites rows outside the host's write path, which with libSQL storage keeps the
+  server and the working copy in step (D268).
+- Run `erase` on the copy from the chat, as `delete` runs there. Rejected because
+  the host erases a copy only through its own erasure, from the host API or from
+  `ath host sync`. That erasure saves an erasure intent in the directory first. A
+  host that starts finishes an erasure that stopped, and `ath-host restore` erases
+  the record again after it restores an older backup (D264). A tool on the copy runs
+  the command through the copy's write path, which saves no intent. So a restore
+  from an older backup would bring back what the athlete erased. D343 is not the
+  reason. It limits the host API's erasure to a main app, and a chat app with full
+  access already reaches `erase` on a linked computer.
+
+## D425. `ath mcp link` checks the password store first and says what a failed check may have changed, and a hosted terminal command says when to add `--file`
+
+`ath mcp link` and the hosted connector's terminal command now say what happened and
+what to do next:
+
+- Before it signs in, `ath mcp link` checks that the computer has a password store
+  that `ath` can use: Keychain through the `security` program on macOS, the Secret
+  Service through `secret-tool` on Linux, and Credential Manager through PowerShell on
+  Windows. When that program is missing, the command stops. It says that the link's
+  sign-in cannot be kept, names what is missing and how to add it, such as "Install
+  the secret service (secret-tool)", and says that nothing was changed. It gives no
+  advice about gateway keys. A store whose program is there can still refuse one
+  save. That failure comes after the host's check, and its message stays as D407
+  says.
+- A store's refusal ends with its own period. The two messages that quote it, the one
+  after the host's check and the warning of a running link that could not save a new
+  sign-in, leave that period out, so each sentence ends with one period.
+- The check of `ath mcp link` can fail after the computer sent its hello: the host
+  does not answer in time, or the connection ends before the host's answer. The
+  command then does not say that nothing was changed. It says that the host may
+  already count this computer as the one linked to this record, and may have
+  disconnected another computer that held the link. It asks the athlete to run `ath
+  mcp link` again. When the earlier link on this computer is of the same record, it
+  adds that the earlier link may be refused until then. A failure before the hello
+  is sent, such as a host that cannot be reached or a refused sign-in, and a host
+  that closes the link with a code, still say that nothing was changed.
+- Through a hosted connector, the refusal for an app that cannot show forms adds a
+  sentence after the terminal command: "If the record's file is not named
+  athlete.ath.sqlite, add --file with its path." The guide "Connect an AI app" says
+  the same.
+
+The reason: a computer with no password store went through the browser sign-in and
+the host's check, and only then failed to save the sign-in. By then the host counted
+that computer as the one linked to the record, and had closed another computer's
+link. The message told the athlete to install `secret-tool` or to set
+`AI_GATEWAY_API_KEY` or `OPENROUTER_API_KEY`. Those variables hold gateway keys, and
+they cannot fix a link. Running `ath mcp link` again took the link once more and
+failed the same way. A check before the sign-in stops before the host changes
+anything. The message also read "... to a file.. The host ...", because the store's
+refusal ends with a period and the message added another.
+
+After the hello, the host writes the new identity into the record's row, and closes
+another computer's live link, before it sends its welcome (D407). So a late welcome
+or a dropped connection can leave the host changed, and the host then refuses the
+earlier link on this computer with code 4003. "Nothing was changed" was false in
+that case. The athlete was not told to run `ath mcp link` again, which D407 names as
+the fix.
+
+Without `--file`, `ath` looks only for `athlete.ath.sqlite` in the current folder.
+`ath init --file` and `ath mcp link --file` accept any name that ends in
+`.ath.sqlite`. In a folder whose record has another name, the printed command stopped
+and suggested `ath init`, which makes a new, empty record.
+
+This changes D418's last bullet, "A hosted connector names no file on the computer
+(D384), so its command has no `--file`. The athlete runs it in the record's folder."
+The athlete now runs it in the record's folder, and adds `--file` with the file's
+path when the record's file has another name. It extends D407, which names a
+connection that drops after the host saved the new identity as one way the earlier
+link keeps its old identity: the command now says so when it happens. It changes
+spec section 15.2, which says that nothing changes when the check fails, and spec
+section 12.5, which says where to run a hosted terminal command.
+
+D417 rejected leaving `more` out partly because the view could then never say "No
+workouts" truthfully. Under D422 that reason no longer applies, and `more` stays for
+D417's other reason, that the app and the view's note must tell a cut-off answer from
+a complete one.
+
+Rejected alternatives:
+
+- Keep the order of the steps, and change only the message when the sign-in cannot
+  be saved. Rejected because the host would still move the link to a computer that
+  can never keep it, and close the other computer's link each time the athlete tries.
+- Save a test secret in the store before the sign-in, to prove that it works.
+  Rejected because it writes to the athlete's password store for no use, can ask
+  the athlete to unlock it, and still does not prove that the next save works.
+  Checking that the store's program is there catches a missing store, the case that
+  always fails.
+- Keep the sign-in in a file when the store is missing. Rejected because `ath` never
+  writes a secret to a plain file when the store is missing (D75).
+- Treat a check with no answer as refused, and say that nothing was changed.
+  Rejected because the host may have changed the link, and the athlete would not
+  know to run `ath mcp link` again.
+- Say after every failed check that the host may have changed the link. Rejected
+  because a failure before the hello, or a host that refuses with a close code,
+  changes nothing, and the athlete should know that.
+- Put `--file athlete.ath.sqlite` in the hosted terminal command. Rejected because the
+  host does not know the file's name or its folder (D384), and a wrong name fails in
+  the same way.
+- Let `ath` use the only `*.ath.sqlite` file in the folder when no `--file` is given.
+  Rejected because it changes how every command finds the record, and a folder can
+  hold two records.
+
+## D426. ath finishes quietly when the program reading its output stops early
+
+When the reader of `ath`'s standard output stops reading and closes it, `ath` drops
+the text nobody reads and finishes the command. It exits with the command's own status
+and prints nothing about the closed output. `head -n 1` and `grep -q` close a pipe this
+way once they have what they need. This holds for standard output whatever it is
+connected to. A write to a file, or to a pipe or connection that `ath` opens itself,
+still reports its error. `ath mcp serve`, `ath mcp link --run`, and the JavaScript
+client's worker keep their own standard output and are not changed.
+
+The reason: the reader chose to stop, and the command did its work. Before, `ath`
+turned the closed pipe into the error "Broken pipe (os error 32)" and exit status 1.
+A script with `set -o pipefail` then failed although the command had worked. The
+release check's archive test failed this way on macOS. `ath repair --json | grep -q`
+found the 110 damaged records, but `ath` exited with status 1, so the step said "the
+repair preview did not find the 110 damaged records". Finishing the command, not
+stopping at the first failed write, means a command that prints before it saves still
+saves.
+
+This adds a rule for the command line's standard output. It changes no command's
+output, and no exit status of a command whose output is read to the end. The test of
+the rule is `a_reader_that_stops_early_gets_no_error` in `tests/cli_executable.rs`.
+It closes the pipe before `ath` starts, so `ath`'s first write fails every time. The
+archive test meets the rule only when `grep` stops reading before `ath`'s last write.
+
+Rejected alternatives:
+
+- Keep the error and exit status 1. Rejected because the work was done, and a status
+  that says it failed breaks scripts that stop reading early.
+- Stop at once, as programs written in C do when the system ends them on a closed
+  pipe (exit status 141 in a shell). Rejected because a command can print before it
+  saves, so stopping at the first failed write could leave a save undone, and
+  `set -o pipefail` scripts would still fail.
+- Exit at once with status 0, as some search tools do. Rejected for the same reason:
+  the save after the printing would not run.
+- Change the archive test to read all of `ath`'s output first. Rejected as the only
+  fix because athletes and agents pipe `ath` into `head` and `grep -q` too.

@@ -1,8 +1,8 @@
 # Athletic Standard 3.3.0 — profile fields, food targets, and an MCP connector built into `ath`
 
 Status: **in progress; not released.** The profile fields are built. The connector is
-being built. The decisions are D370–D422 in [decisions.md](decisions.md). Progress is
-in [progress.md](progress.md).
+built. The decisions are D370–D426 in [decisions.md](decisions.md). Progress is in
+[progress.md](progress.md).
 
 Version 3.3.0 does two things in one release (D375):
 
@@ -350,8 +350,9 @@ app that cannot show forms gets a refusal that gives the exact terminal command
 instead. The connector builds it from the command's words: the inputs, `--file` with
 the record's path when the record is on the athlete's computer, and the ID. Without
 that path, as through a hosted connector, the refusal also says to run the command in
-the folder that holds the record. Each word is quoted for the athlete's shell, so the
-command runs as printed (D418).
+the folder that holds the record, and to add `--file` with the file's path when the
+record's file is not named `athlete.ath.sqlite` (D425). Each word is quoted
+for the athlete's shell, so the command runs as printed (D418).
 
 The typed ID holds only for the list the form named (D403). For `erase` the list is
 each record with its revision and each attached file. For `repair` it is each record
@@ -715,9 +716,14 @@ it fails. That process keeps one WebSocket open to the host.
   is `sign_in.audience` or that `public_url`. With most providers
   `sign_in.audience` is `public_url`. With WorkOS it is the environment's client
   ID, which WorkOS gives every app registered by hand (D397).
-- It signs in, then opens the link once to check that the host accepts it. Only then
-  does it save the sign-in, the settings, and the login item; if the check fails,
-  nothing changes. Run again for the same host, it reuses the saved sign-in. When it
+- It first checks that the computer has a password store it can use, and stops with
+  nothing changed when it has none. It signs in, then opens the link once to check
+  that the host accepts it. Only then does it save the sign-in, the settings, and the
+  login item. If the check fails before its hello is sent, or the host refuses it,
+  nothing changes. If the host does not answer the hello, or the connection ends
+  after it, the host may already count this computer as linked, so the command says
+  so and asks the athlete to run `ath mcp link` again (D425). Run again for
+  the same host, it reuses the saved sign-in. When it
   links the same record on the same host again with the saved sign-in, it saves the
   check's new link identity in the earlier link as soon as the host welcomes the
   check, so the earlier link still links if a later step fails (D407).
@@ -824,7 +830,15 @@ the same command code, through the host's own write path, so retries do not writ
 twice and the athlete's computer receives the changes on its next `ath host sync`.
 Commands that need the athlete's computer are refused with a plain message: provider
 connections, pulls, schedules, keys, skills, models, imports from files, exports to a
-folder, migration, repair, and updates. `grade` runs on the copy.
+folder, and updates. `migrate`, `repair`, and `erase` are refused on the copy too,
+and each refusal says what is true for a copy and the route that works
+(D424). The host opens a copy only at its own SQL step, and the operator
+updates every copy with `ath-host migrate`. The host has no repair, and a repair on a
+computer saves no revision for `ath host sync` to send. An erase reaches the copy
+through `ath host sync` from a computer that `ath host connect` keeps in step with it,
+or from a main app through the host API. Both save an erasure intent first, which a
+tool on the copy would not, so a restore from an older backup erases the record again
+(D264). `grade` runs on the copy.
 
 MCP has no retry key, so the same save with the same inputs from the same app within
 10 to 20 minutes counts as one request (D389). The repeat says so: its summary gives
@@ -894,8 +908,11 @@ features (D382):
   stays, and the page says so. The host saves each deletion before it starts and
   marks each step. When the approvals, consents, and computer link go with it, the
   host first unlinks the computer and withdraws the approvals and consents, so a
-  deletion that stops partway leaves nothing a chat app can reach
-  (D421). A deletion that stops partway is finished after the host
+  deletion that stops partway leaves nothing that a chat app can reach through the
+  host (D421). An account deletion, and a host that starts, do this for every record
+  before any part of any record is deleted. If it fails for one record, the host
+  still deletes the others, and deletes nothing more of that one
+  (D424). A deletion that stops partway is finished after the host
   starts, while it serves, or when the athlete finishes it on the account page or
   sends the delete form again. Until then
   nobody can read or change that copy, `ath-host backup` and `ath-host migrate`
@@ -915,12 +932,16 @@ features (D382):
 - **Backups:** of one athlete at a time (`ath-host backup --athlete`), kept for
   `backup_retention_days`, 30 by default. The newest backup of each record on the
   host stays past that, so a record whose backup fails keeps its last good backup
-  until a backup works or the record is deleted. The newest copy of the directory,
-  `host-<time>.sqlite`, stays past that too (D421). One failed backup,
-  or one folder the cleanup cannot clean, does not stop the others (D410). A backup
-  leaves no copy of a record in its data folder, and one backup at a time uses a
-  data folder (D411). A host that starts while a backup runs leaves that backup's
-  trial restores (D421).
+  until a backup works or the record is deleted. The newest good copy of the
+  directory, `host-<time>.sqlite`, stays past that too: a SQLite database that passes
+  SQLite's quick check and has the directory's tables. A newer copy that is not good
+  is named, and the command exits with status 1 (D421, D423). One failed
+  backup, or one folder the cleanup cannot clean, does not stop the others (D410). A
+  backup leaves no copy of a record in its data folder, and one backup at a time uses
+  a data folder (D411). A host that starts while a backup runs, or that cannot take
+  the backup's lock, leaves that backup's trial restores (D421, D423).
+  With libSQL storage, a failed backup's audit entry names every category once the
+  host asked the server for the record's rows (D423).
 - **Encryption at rest:** an encrypted disk for SQLite files and the host's working
   copies, and the storage service's own encryption for libSQL: Turso's disk
   encryption, or `sqld`'s server key (D390). A key for each database is not built.
