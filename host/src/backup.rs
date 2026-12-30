@@ -116,7 +116,14 @@ async fn verify_package(state: &AppState, bytes: &[u8]) -> ApiResult<()> {
 /// Replace one athlete's record with a backup, then reapply later erasures and raise
 /// the access epoch. Directory mode only: in remote mode, use the provider's restore
 /// for the athlete's database (see docs/developers/host/back-up-and-restore.mdx).
+/// A record that is deleted, or whose deletion has not finished, is refused, so
+/// a backup never brings back what the athlete deleted (spec section 15.4).
 pub async fn restore_athlete(state: &AppState, athlete_id: &str, zip: &[u8]) -> ApiResult<u64> {
+    if state.directory.deleting(athlete_id).await.map_err(|error| ApiError::internal("directory", error))? {
+        return Err(ApiError::refused(
+            "The athlete deleted this record and its deletion is not finished, so it is being deleted and a backup cannot bring it back. The host finishes the deletion when it starts, or the athlete finishes it on the account page",
+        ));
+    }
     state
         .directory
         .athlete(athlete_id)

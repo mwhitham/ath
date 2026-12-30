@@ -127,6 +127,8 @@ What a restore does:
 - It raises the record's access counter, `access_epoch`, so a coach write that started before the restore cannot finish after it.
 - It changes no other athlete. Grants live in the directory, so a restore neither brings back a revoked grant nor removes a newer one.
 
+A restore refuses a record that the athlete deleted on the account page. It also refuses a record whose deletion stopped partway. The host finishes that deletion after it next starts.
+
 ## Restore with libSQL storage
 
 `ath-host restore` refuses with libSQL storage. Use the provider's restore of one database to an earlier moment instead.
@@ -145,6 +147,8 @@ Then start one host, and wait for its log line `finished N erasure(s) that an ea
 This procedure follows from the code. The project has not run it against a real libSQL server.
 
 Copy the bucket with the provider's own tools. Some services keep no earlier versions of a file.
+
+Never restore the database of a record that the athlete deleted. `ath-host` cannot refuse a restore that the provider runs. The `deletions` table in the directory database lists each deleted athlete ID. The `deletion_requests` table lists each athlete ID whose deletion is not finished yet.
 
 ## What a backup does not cover
 

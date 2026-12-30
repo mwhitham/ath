@@ -206,6 +206,8 @@ pub(super) async fn checked_form(
     Ok(session)
 }
 
+/// The page for a failure that changed nothing. A step that may have changed
+/// something, such as a deletion that stopped partway, has its own page.
 pub(super) fn failed(error: impl std::fmt::Display) -> Response {
     crate::error::log("a page", error);
     message(
@@ -862,7 +864,14 @@ pub(crate) async fn withdraw(State(state): State<Shared>, headers: HeaderMap, bo
         for record in records.iter().filter(|record| record.database_id == database_id) {
             if let Some(athlete) = &record.copy {
                 if let Err(error) = state.storage.raise_access_epoch(&athlete.resource_id).await {
-                    return failed(error);
+                    // The approval is withdrawn already, so this is not a
+                    // failure that changed nothing.
+                    crate::error::log("a page", &error);
+                    return message(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "The approval is withdrawn",
+                        "The app may read and save nothing more. The host could not stop a save that the app started before this, so that one save may still finish. Check the record afterwards.",
+                    );
                 }
             }
         }

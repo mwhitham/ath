@@ -398,8 +398,47 @@ pub struct KnownRecord {
     pub connected: bool,
 }
 
-/// Every record this person has, in a fixed order: host copies first, then
-/// linked computers.
+/// One copy of a record on this host that a person owns, in any state:
+/// active, frozen for a move, moved away (`retired`), or arriving (`staged`).
+#[derive(Debug, Clone)]
+pub struct OwnedCopy {
+    pub athlete: Athlete,
+    /// The record's database ID. For a copy that is being deleted, which is
+    /// not read, it is the one its deletion request names. `None` when the
+    /// host could not read the copy.
+    pub database_id: Option<String>,
+    /// An unfinished deletion names this copy.
+    pub deleting: bool,
+}
+
+/// Every athlete row this person owns, one entry each, oldest first, for the
+/// account page and its download (D402). Unlike [`known_records`], two
+/// copies with one database ID are both here, and so is a copy that cannot
+/// be read.
+pub async fn owned_copies(state: &AppState, principal_id: &str) -> ApiResult<Vec<OwnedCopy>> {
+    let directory = &state.directory;
+    let failed = |error: crate::db::DbError| ApiError::internal("directory", error);
+    let open = directory.open_deletions(Some(principal_id)).await.map_err(failed)?;
+    let mut athletes = directory.all_athletes_of(principal_id).await.map_err(failed)?;
+    athletes.sort_by(|one, other| (&one.created_at, &one.resource_id).cmp(&(&other.created_at, &other.resource_id)));
+    let mut copies = Vec::new();
+    for athlete in athletes {
+        let request = open.iter().find(|request| request.athlete_id.as_deref() == Some(athlete.resource_id.as_str()));
+        let (database_id, deleting) = match request {
+            Some(request) => (request.database_id.clone(), true),
+            None => (
+                state.storage.read(&athlete.resource_id, |store| Ok(store.metadata().database_id.clone())).await.ok(),
+                false,
+            ),
+        };
+        copies.push(OwnedCopy { athlete, database_id, deleting });
+    }
+    Ok(copies)
+}
+
+/// Every record this person has, one for each database ID, in a fixed order:
+/// host copies first, then linked computers. Chat calls and the approval page
+/// use it. A copy that is being deleted is left out.
 pub async fn known_records(state: &AppState, principal_id: &str) -> ApiResult<Vec<KnownRecord>> {
     let mut known: Vec<KnownRecord> = Vec::new();
     let athletes = state

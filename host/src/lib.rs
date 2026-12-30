@@ -83,8 +83,13 @@ pub async fn state(config: Config) -> Result<Arc<AppState>, String> {
 }
 
 /// The state of a host that is starting to serve: working copies and leftover
-/// staging from the last process are removed, and unfinished erasures are finished
-/// (D264, D268). Other commands use [`state`] and leave a running host's files alone.
+/// staging from the last process are removed, and unfinished erasures are
+/// finished before it serves (D264, D268). Unfinished deletions are finished
+/// in a task of their own, so the host serves at once, even when a bucket or
+/// a libSQL server that a deletion needs does not answer (D401). Nobody can
+/// read or change a record while its deletion is unfinished. A deletion that fails again is logged: the athlete
+/// can finish it on the account page. Other commands use [`state`] and leave a
+/// running host's files alone.
 pub async fn start(config: Config) -> Result<Arc<AppState>, String> {
     let state = state(config).await?;
     state.storage.clear_working_copies();
@@ -92,6 +97,16 @@ pub async fn start(config: Config) -> Result<Arc<AppState>, String> {
     if finished > 0 {
         eprintln!("ath-host: finished {finished} erasure(s) that an earlier run did not complete");
     }
+    let finishing = state.clone();
+    tokio::spawn(async move {
+        let (finished, left) = connector::account::finish_deletions(&finishing).await;
+        if finished > 0 {
+            eprintln!("ath-host: finished {finished} deletion(s) that an earlier run did not complete");
+        }
+        for deletion in left {
+            eprintln!("ath-host: a deletion is still not finished ({deletion}); the host serves anyway, tries again when it next starts, and the athlete can finish it on the account page");
+        }
+    });
     Ok(state)
 }
 

@@ -12,7 +12,7 @@
 //! the server in one transaction that first checks the database revision and access
 //! epoch. If the check fails, the copy is discarded and the request runs again.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -45,6 +45,11 @@ pub struct Storage {
     data: PathBuf,
     mode: Mode,
     locks: std::sync::Mutex<HashMap<String, Arc<Mutex<()>>>>,
+    /// Records whose deletion began in this process. A read or a write that
+    /// waited for the record's lock while it was deleted is refused, so it
+    /// cannot reach a database that the deletion left, or add a photo after
+    /// the photos were deleted.
+    deleted: std::sync::Mutex<HashSet<String>>,
 }
 
 enum Mode {
@@ -98,7 +103,12 @@ impl Storage {
                 )?))
             }
         };
-        Ok(Storage { data, mode, locks: std::sync::Mutex::new(HashMap::new()) })
+        Ok(Storage {
+            data,
+            mode,
+            locks: std::sync::Mutex::new(HashMap::new()),
+            deleted: std::sync::Mutex::new(HashSet::new()),
+        })
     }
 
     pub fn is_remote(&self) -> bool {
@@ -125,6 +135,16 @@ impl Storage {
     async fn lock(&self, resource_id: &str) -> OwnedMutexGuard<()> {
         let lock = self.locks.lock().expect("lock map").entry(resource_id.to_string()).or_default().clone();
         lock.lock_owned().await
+    }
+
+    /// Refuse a record whose deletion began, as if it did not exist. Check it
+    /// after taking the record's lock, because a request may have waited for
+    /// the lock while the record was deleted.
+    fn refuse_deleted(&self, resource_id: &str) -> ApiResult<()> {
+        if self.deleted.lock().expect("deleted records").contains(resource_id) {
+            return Err(ApiError::not_found());
+        }
+        Ok(())
     }
 
     /// Create a new, empty record for a new athlete.
@@ -162,6 +182,18 @@ impl Storage {
     ) -> ApiResult<T> {
         checked(resource_id)?;
         let _guard = self.lock(resource_id).await;
+        self.refuse_deleted(resource_id)?;
+        self.read_held(resource_id, read).await
+    }
+
+    /// [`Storage::read`], for a caller that holds the record's lock already.
+    /// It reads a record whose deletion began, so the deletion can list its
+    /// photos.
+    async fn read_held<T: Send + 'static>(
+        &self,
+        resource_id: &str,
+        read: impl FnOnce(&Store) -> athleticstandard::Result<T> + Send + 'static,
+    ) -> ApiResult<T> {
         if let Mode::Remote(remote) = &self.mode {
             remote.current(self, resource_id).await?;
         }
@@ -187,6 +219,7 @@ impl Storage {
         match &self.mode {
             Mode::Directory => {
                 let _guard = self.lock(resource_id).await;
+                self.refuse_deleted(resource_id)?;
                 let path = self.database(resource_id);
                 let value = blocking(move || {
                     let mut store = Store::open(&path, OpenOptions::default())?;
@@ -198,6 +231,7 @@ impl Storage {
             Mode::Remote(remote) => {
                 for attempt in 1..=ATTEMPTS {
                     let _guard = self.lock(resource_id).await;
+                    self.refuse_deleted(resource_id)?;
                     remote.current(self, resource_id).await?;
                     let (_, epoch) = remote.revision_and_epoch(resource_id).await?;
                     if let Some(expected) = guard_epoch {
@@ -229,11 +263,13 @@ impl Storage {
                         return Ok(captured.value);
                     }
                     let after = file_names(&attachments);
+                    let mut uploaded = Vec::new();
                     let outcome = async {
                         for name in after.difference(&before) {
                             let bytes = std::fs::read(attachments.join(name))
                                 .map_err(|error| ApiError::internal("reading a new attachment", error))?;
                             remote.objects.put(&ObjectStore::key(resource_id, name), bytes).await?;
+                            uploaded.push(name.clone());
                         }
                         remote
                             .commit(
@@ -254,6 +290,9 @@ impl Storage {
                     match outcome {
                         Ok(()) => return Ok(captured.value),
                         Err(error) => {
+                            // The photos sent before the commit stay in the bucket
+                            // only when their records reached the server.
+                            remote.remove_unused(resource_id, &uploaded).await;
                             // The copy is ahead of the server. Discard it.
                             remote.discard(self, resource_id);
                             // A guarded write may run again: the next attempt checks the
@@ -273,6 +312,7 @@ impl Storage {
     /// The access epoch: in the record in directory mode, on the server in remote mode.
     pub async fn access_epoch(&self, resource_id: &str) -> ApiResult<u64> {
         checked(resource_id)?;
+        self.refuse_deleted(resource_id)?;
         match &self.mode {
             Mode::Directory => self.read(resource_id, |store| store.current_access_epoch()).await,
             Mode::Remote(remote) => Ok(remote.revision_and_epoch(resource_id).await?.1),
@@ -283,6 +323,7 @@ impl Storage {
     pub async fn raise_access_epoch(&self, resource_id: &str) -> ApiResult<u64> {
         checked(resource_id)?;
         let _guard = self.lock(resource_id).await;
+        self.refuse_deleted(resource_id)?;
         match &self.mode {
             Mode::Directory => {
                 let path = self.database(resource_id);
@@ -302,71 +343,29 @@ impl Storage {
         }
     }
 
-    /// Delete a record's storage (spec section 15.4): its database, its
-    /// attachments, its working copy, and the copies a restore or a move
-    /// between hosts left in the data folder. The copies `ath-host migrate`
-    /// keeps are in the folder given with `--backup`, which the host does not
-    /// know, so the operator deletes those. On a libSQL server the host deletes the database it provisioned; a
-    /// database the operator made is left for the operator, and the answer says
-    /// so. Backups go later, under the retention setting.
-    pub async fn delete_record(&self, resource_id: &str) -> ApiResult<DeletedStorage> {
+    /// Start deleting a record's storage (spec section 15.4). Only the
+    /// account page's deletion request calls this, so every step is noted
+    /// and can be finished later. The answer holds the record's lock until it
+    /// is dropped, so no read or write of the record runs between listing its
+    /// photos and deleting its database. From now on, this process refuses
+    /// every other read and write of the record, the ones that waited for the
+    /// lock too.
+    pub async fn deleting(&self, resource_id: &str) -> ApiResult<Deleting<'_>> {
         checked(resource_id)?;
-        let mut deleted = DeletedStorage::default();
-        if let Mode::Remote(remote) = &self.mode {
-            let names = self
-                .read(resource_id, move |store| {
-                    let records = store.list_records(&athleticstandard::store::read::ListOptions {
-                        record_type: Some(athleticstandard::model::RecordType::Attachment),
-                        include_deleted: true,
-                        limit: 10_000,
-                    })?;
-                    Ok(records
-                        .into_iter()
-                        .filter_map(|record| match &record.data {
-                            athleticstandard::model::RecordData::Attachment(data) => Some(
-                                athleticstandard::files::attachments::stored_attachment_name(&record.record_id, data),
-                            ),
-                            _ => None,
-                        })
-                        .collect::<Vec<_>>())
-                })
-                .await
-                .unwrap_or_default();
-            for name in names {
-                remote.objects.delete(&ObjectStore::key(resource_id, &name)).await?;
+        let guard = self.lock(resource_id).await;
+        self.deleted.lock().expect("deleted records").insert(resource_id.to_string());
+        Ok(Deleting { storage: self, resource_id: resource_id.to_string(), _guard: guard })
+    }
+
+    /// True when a deleted record's database stays on the libSQL server,
+    /// because the operator made it there, so the operator deletes it.
+    pub fn leaves_databases_on_server(&self) -> bool {
+        match &self.mode {
+            Mode::Remote(remote) => {
+                matches!(&remote.servers, Servers::Libsql { provision: Provision::Existing, .. })
             }
-            let provision = match &remote.servers {
-                Servers::Libsql { provision, .. } => Some(provision.clone()),
-                Servers::Local { .. } => None,
-            };
-            let name = Remote::database_name(resource_id);
-            match provision {
-                Some(provision) => {
-                    deleted.left_on_server = !blocking_plain(move || delete_database(&provision, &name)).await?;
-                }
-                None => {
-                    if let Servers::Local { directory } = &remote.servers {
-                        let _ = std::fs::remove_file(directory.join(format!("{name}.sqlite")));
-                    }
-                }
-            }
+            Mode::Directory => false,
         }
-        let _guard = self.lock(resource_id).await;
-        for parent in [self.data.join("athletes"), self.data.join("working")] {
-            let Ok(entries) = std::fs::read_dir(&parent) else { continue };
-            for entry in entries.flatten() {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                // The record, and the `.replaced-…` and `.restoring` copies beside it.
-                if name == resource_id || name.starts_with(&format!("{resource_id}.")) {
-                    let path = entry.path();
-                    let removed =
-                        if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
-                    removed.map_err(|error| ApiError::internal("deleting a record", error))?;
-                    deleted.copies += 1;
-                }
-            }
-        }
-        Ok(deleted)
     }
 
     /// Make sure every attachment file the record names is in the local folder, so
@@ -377,24 +376,7 @@ impl Storage {
             return Ok(());
         };
         let path = self.database(resource_id);
-        let names = self
-            .read(resource_id, move |store| {
-                let records = store.list_records(&athleticstandard::store::read::ListOptions {
-                    record_type: Some(athleticstandard::model::RecordType::Attachment),
-                    include_deleted: true,
-                    limit: 10_000,
-                })?;
-                Ok(records
-                    .into_iter()
-                    .filter_map(|record| match &record.data {
-                        athleticstandard::model::RecordData::Attachment(data) => {
-                            Some(athleticstandard::files::attachments::stored_attachment_name(&record.record_id, data))
-                        }
-                        _ => None,
-                    })
-                    .collect::<Vec<_>>())
-            })
-            .await?;
+        let names = self.read(resource_id, attachment_names).await?;
         let folder = path.parent().expect("record folder").join("attachments");
         for name in names {
             let target = folder.join(&name);
@@ -411,14 +393,26 @@ impl Storage {
         Ok(())
     }
 
-    /// The bytes of one attachment file, after the permission check.
+    /// The bytes of one attachment file, after the permission check. In remote
+    /// mode a file the working copy lacks comes straight from the bucket, and
+    /// no other file is fetched.
     pub async fn attachment_bytes(&self, resource_id: &str, stored_name: &str) -> ApiResult<Vec<u8>> {
         checked(resource_id)?;
+        self.refuse_deleted(resource_id)?;
         if stored_name.contains(['/', '\\']) || stored_name.starts_with('.') {
             return Err(ApiError::not_found());
         }
-        self.ensure_attachment_files(resource_id).await?;
         let path = self.folder(resource_id).join("attachments").join(stored_name);
+        if let Mode::Remote(remote) = &self.mode {
+            if let Ok(bytes) = std::fs::read(&path) {
+                return Ok(bytes);
+            }
+            return remote
+                .objects
+                .get(&ObjectStore::key(resource_id, stored_name))
+                .await?
+                .ok_or_else(ApiError::not_found);
+        }
         std::fs::read(&path).map_err(|_| ApiError::not_found())
     }
 
@@ -433,6 +427,7 @@ impl Storage {
             ));
         }
         let _guard = self.lock(resource_id).await;
+        self.refuse_deleted(resource_id)?;
         let folder = self.folder(resource_id);
         let staged = self.data.join("athletes").join(format!("{resource_id}.restoring"));
         let _ = std::fs::remove_dir_all(&staged);
@@ -486,9 +481,10 @@ impl Storage {
         if self.is_remote() {
             let _ = std::fs::remove_dir_all(self.data.join("working"));
         }
-        // Exports, package uploads, trial restores, and restores in progress belong to
-        // requests that ended with the last process.
-        for folder in ["exports", "packages", "verify", "restore"] {
+        // Exports, account downloads, package uploads, merges, trial restores, and
+        // restores in progress belong to requests that ended with the last process.
+        // Each can hold a copy of a whole record.
+        for folder in ["exports", "account-exports", "packages", "merges", "verify", "restore"] {
             let _ = std::fs::remove_dir_all(self.staging().join(folder));
         }
         self.expire_uploads(Duration::ZERO);
@@ -560,6 +556,68 @@ impl Remote {
 
     fn database_name(resource_id: &str) -> String {
         resource_id.replace('_', "-")
+    }
+
+    /// Whether the server holds a record for this athlete. False only when
+    /// that is certain: the athlete has no database, or the database has no
+    /// record tables, as when creating the record stopped after the database
+    /// was made. A record that never had its tables never took a write, so it
+    /// names no photo. An answer that is not certain, such as a server that
+    /// does not answer, is an error.
+    async fn holds_record(&self, resource_id: &str) -> ApiResult<bool> {
+        let name = Remote::database_name(resource_id);
+        let exists = match &self.servers {
+            Servers::Local { directory } => directory.join(format!("{name}.sqlite")).exists(),
+            Servers::Libsql { provision, .. } => {
+                let provision = provision.clone();
+                blocking_plain(move || database_exists(&provision, &name)).await?
+            }
+        };
+        if !exists {
+            return Ok(false);
+        }
+        let server = self.server(resource_id).await?;
+        let rows = server
+            .query("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'database_state'", Vec::new())
+            .await
+            .map_err(|error| ApiError::internal("reading a server database", error))?;
+        match first_integer(&rows) {
+            Some(0) => Ok(false),
+            Some(_) => Ok(true),
+            None => Err(ApiError::internal("reading a server database", "the table list had no count")),
+        }
+    }
+
+    /// After a write that did not commit, remove the photos it sent to the
+    /// bucket whose records are not on the server, so no photo is left without
+    /// its record. A stored name starts with its record's ID. A photo whose
+    /// record is on the server, as after a commit whose answer was lost, stays,
+    /// and so does each photo the server cannot be asked about.
+    async fn remove_unused(&self, resource_id: &str, names: &[String]) {
+        if names.is_empty() {
+            return;
+        }
+        let Ok(server) = self.server(resource_id).await else { return };
+        for name in names {
+            let record_id = name.split('.').next().unwrap_or(name);
+            let found = server
+                .query("SELECT count(*) FROM records WHERE record_id = ?1", vec![SqlValue::Text(record_id.to_string())])
+                .await;
+            if let Ok(rows) = found {
+                if first_integer(&rows) == Some(0) {
+                    if let Err(error) = self.objects.delete(&ObjectStore::key(resource_id, name)).await {
+                        crate::error::log("removing a photo whose record was not saved", error);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Forget the connection to a database that is being deleted, so no later
+    /// request reaches it.
+    async fn forget(&self, resource_id: &str) {
+        self.connections.lock().await.remove(resource_id);
+        self.last_used.lock().expect("last-used map").remove(resource_id);
     }
 
     async fn server(&self, resource_id: &str) -> ApiResult<Db> {
@@ -865,6 +923,107 @@ fn statement_literal(statement: &ReplayStatement) -> Option<String> {
     Some(format!("{prefix}VALUES ({})", literals.join(", ")))
 }
 
+/// A record whose storage is being deleted, with the record's lock held.
+pub struct Deleting<'a> {
+    storage: &'a Storage,
+    resource_id: String,
+    _guard: OwnedMutexGuard<()>,
+}
+
+impl Deleting<'_> {
+    /// Delete the record's photos in the bucket, and give how many it named.
+    /// Every photo the record names is listed first, with no limit. When the
+    /// list cannot be read, nothing is deleted and the error comes back, so
+    /// the database that lists the photos stays for a later try. When it is
+    /// certain that the server holds no record, there is no list and no photo
+    /// to delete. With folder storage, the photos are in the record's folder,
+    /// which [`Deleting::delete_storage`] deletes.
+    pub async fn delete_photos(&self) -> ApiResult<usize> {
+        let Mode::Remote(remote) = &self.storage.mode else { return Ok(0) };
+        if !remote.holds_record(&self.resource_id).await? {
+            // No record is left to list photos from, or to keep them for.
+            return Ok(0);
+        }
+        let names = self.storage.read_held(&self.resource_id, attachment_names).await?;
+        for name in &names {
+            remote.objects.delete(&ObjectStore::key(&self.resource_id, name)).await?;
+        }
+        Ok(names.len())
+    }
+
+    /// Delete the record's database and its files on this machine: the record
+    /// folder or working copy, the `.replaced-…` and `.restoring` copies a
+    /// restore or a move left beside it, its photo uploads, and its staged
+    /// writes. A part that is gone already counts as deleted. On a libSQL
+    /// server the host deletes the database it made; a database the operator
+    /// made stays for the operator, and the answer says so. The copies
+    /// `ath-host migrate` keeps are in the folder given with `--backup`, which
+    /// the host does not know, so the operator deletes those. Backups go
+    /// later, under the retention setting.
+    pub async fn delete_storage(&self) -> ApiResult<DeletedStorage> {
+        let storage = self.storage;
+        let id = self.resource_id.as_str();
+        let mut deleted = DeletedStorage::default();
+        if let Mode::Remote(remote) = &storage.mode {
+            remote.forget(id).await;
+            let name = Remote::database_name(id);
+            match &remote.servers {
+                Servers::Libsql { provision, .. } => {
+                    let provision = provision.clone();
+                    deleted.left_on_server = !blocking_plain(move || delete_database(&provision, &name)).await?;
+                }
+                Servers::Local { directory } => {
+                    for suffix in ["", "-wal", "-shm", "-journal"] {
+                        remove_path(&directory.join(format!("{name}.sqlite{suffix}")))?;
+                    }
+                }
+            }
+        }
+        for parent in [storage.data.join("athletes"), storage.data.join("working")] {
+            let Ok(entries) = std::fs::read_dir(&parent) else { continue };
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let ours = name == id || name.starts_with(&format!("{id}."));
+                if ours && remove_path(&entry.path())? {
+                    deleted.copies += 1;
+                }
+            }
+        }
+        for folder in ["uploads", "writes"] {
+            remove_path(&storage.staging().join(folder).join(id))?;
+        }
+        Ok(deleted)
+    }
+}
+
+/// Remove a file or a folder. False when it was not there.
+fn remove_path(path: &Path) -> ApiResult<bool> {
+    let removed = match std::fs::symlink_metadata(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => Err(error),
+        Ok(metadata) if metadata.is_dir() => std::fs::remove_dir_all(path),
+        Ok(_) => std::fs::remove_file(path),
+    };
+    match removed {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(ApiError::internal("deleting a record", error)),
+    }
+}
+
+/// The stored file name of every attachment the record names, deleted ones
+/// too, with no limit, so a deletion or a download reaches each one.
+pub fn attachment_names(store: &Store) -> athleticstandard::Result<Vec<String>> {
+    let mut names = Vec::new();
+    store.each_current_record(Some(athleticstandard::model::RecordType::Attachment), true, |record| {
+        if let athleticstandard::model::RecordData::Attachment(data) = &record.data {
+            names.push(athleticstandard::files::attachments::stored_attachment_name(&record.record_id, data));
+        }
+        Ok(())
+    })?;
+    Ok(names)
+}
+
 /// What deleting a record's storage did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DeletedStorage {
@@ -873,6 +1032,34 @@ pub struct DeletedStorage {
     /// True when the database is on a libSQL server the operator set up, so the
     /// operator deletes it there.
     pub left_on_server: bool,
+}
+
+/// Whether one database is on the server. False only when the provider says
+/// it is not there: Turso's Platform API or the libSQL admin address answers
+/// 404, as it does when deleting a database that is gone. A database the
+/// operator makes cannot be asked about, so its answer is true: the server
+/// makes it when it is first addressed. Runs on a blocking thread.
+fn database_exists(provision: &Provision, name: &str) -> Result<bool, String> {
+    let response = match provision {
+        Provision::Existing => return Ok(true),
+        Provision::Turso { organization, platform_token_env, .. } => {
+            let token = Config::secret(platform_token_env)?;
+            ureq::get(&format!("https://api.turso.tech/v1/organizations/{organization}/databases/{name}"))
+                .set("Authorization", &format!("Bearer {token}"))
+                .timeout(Duration::from_secs(60))
+                .call()
+        }
+        Provision::SqldAdmin { admin_url } => {
+            ureq::get(&format!("{}/v1/namespaces/{name}/stats", admin_url.trim_end_matches('/')))
+                .timeout(Duration::from_secs(60))
+                .call()
+        }
+    };
+    match response {
+        Ok(_) => Ok(true),
+        Err(ureq::Error::Status(404, _)) => Ok(false),
+        Err(error) => Err(format!("the server did not say whether the database is there: {error}")),
+    }
 }
 
 /// Delete one database the host provisioned. False when the operator made it,
@@ -958,4 +1145,52 @@ async fn blocking<T: Send + 'static>(
         .await
         .map_err(|error| ApiError::internal("a worker thread", error))?
         .map_err(ApiError::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead, BufReader, Write};
+
+    use super::*;
+
+    /// A stand-in libSQL admin address that answers one request with
+    /// `status`, and gives the request line it got.
+    fn admin_answering(status: u16) -> (String, std::sync::mpsc::Receiver<String>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let (asked, received) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            loop {
+                let mut header = String::new();
+                if reader.read_line(&mut header).unwrap() <= 2 {
+                    break;
+                }
+            }
+            asked.send(line.trim().to_string()).unwrap();
+            let answer = format!("HTTP/1.1 {status} Answer\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{{}}");
+            (&stream).write_all(answer.as_bytes()).unwrap();
+        });
+        (address, received)
+    }
+
+    /// The admin address says whether a database is there. Only a 404 means
+    /// it is not; an error means the host does not know.
+    #[test]
+    fn the_admin_address_says_whether_a_database_is_there() {
+        for (status, answer) in [(200, Some(true)), (404, Some(false)), (503, None)] {
+            let (admin_url, asked) = admin_answering(status);
+            let found = database_exists(&Provision::SqldAdmin { admin_url }, "ath-0123");
+            assert_eq!(found.ok(), answer, "{status}");
+            assert_eq!(asked.recv().unwrap(), "GET /v1/namespaces/ath-0123/stats HTTP/1.1");
+        }
+        assert_eq!(
+            database_exists(&Provision::Existing, "ath-0123"),
+            Ok(true),
+            "the operator's database is not asked about"
+        );
+    }
 }

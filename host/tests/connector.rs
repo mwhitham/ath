@@ -2355,6 +2355,537 @@ fn the_athlete_deletes_a_record_and_then_the_account() {
     assert_eq!(after.status, 303, "the page session ended with the account");
 }
 
+/// A connector host whose records are on a stand-in libSQL server folder, with
+/// their photos in a stand-in bucket.
+fn remote_connector_host() -> (Connected, Bucket, PathBuf) {
+    let (bucket_url, bucket) = bucket_server();
+    let server = temporary("ath-host-connector-server-");
+    let connected = connector_host_with(|settings| {
+        let data = settings.data_directory.clone();
+        settings.storage =
+            support::config(&data, Mode::LocalServer { server: &server, bucket: &bucket_url }, "-").storage;
+    });
+    (connected, bucket, server)
+}
+
+/// Make the directory refuse to delete this athlete's row, as a fault between
+/// deleting a record's files and its rows does.
+fn refuse_row_deletion(connected: &Connected, athlete_id: &str) {
+    let sql = format!(
+        "CREATE TRIGGER injected_failure BEFORE DELETE ON athletes WHEN OLD.resource_id = '{athlete_id}' BEGIN SELECT RAISE(ABORT, 'injected failure'); END"
+    );
+    runtime().block_on(connected.host.state.directory.db().execute(&sql, Vec::new())).unwrap();
+}
+
+fn allow_row_deletion(connected: &Connected) {
+    let directory = connected.host.state.directory.db();
+    runtime().block_on(directory.execute("DROP TRIGGER injected_failure", Vec::new())).unwrap();
+}
+
+/// The database ID of a copy on the host.
+fn copy_database_id(connected: &Connected, id: &str) -> String {
+    let storage = &connected.host.state.storage;
+    runtime().block_on(storage.read(id, |store| Ok(store.metadata().database_id.clone()))).unwrap()
+}
+
+/// The fields of the account page's form whose button says `button` and that
+/// names `value`, as a browser sends them.
+fn form_fields(page: &str, button: &str, value: &str) -> Vec<(String, String)> {
+    let form = page
+        .split("<form ")
+        .find(|form| form.contains(&format!(">{button}</button>")) && form.contains(&format!("value=\"{value}\"")))
+        .unwrap_or_else(|| panic!("no form with {button} for {value} in {page}"));
+    let mut fields = Vec::new();
+    for input in form.split("<input ").skip(1) {
+        let input = &input[..input.find('>').unwrap()];
+        let hidden = input.contains("type=\"hidden\"") || input.contains("type=\"checkbox\"");
+        let attribute = |name: &str| {
+            let marker = format!("{name}=\"");
+            input.find(&marker).map(|start| {
+                let rest = &input[start + marker.len()..];
+                rest[..rest.find('"').unwrap()].to_string()
+            })
+        };
+        if let (true, Some(name), Some(value)) = (hidden, attribute("name"), attribute("value")) {
+            fields.push((name, value));
+        }
+    }
+    fields
+}
+
+fn post_fields(browser: &mut Browser, url: &str, fields: &[(String, String)]) -> PageReply {
+    let pairs: Vec<(&str, &str)> = fields.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect();
+    browser.post(url, &pairs)
+}
+
+/// A fault while the account is deleted: the page says which records are gone
+/// and which are left, and never that nothing was changed. Deleting again
+/// finishes it, with one deletion record for each record and one for the
+/// account (spec section 15.4).
+#[test]
+fn a_fault_on_one_record_says_what_was_deleted_and_deleting_again_finishes() {
+    let connected = connector_host();
+    let first = connected.host_copy("athlete-1");
+    let second = connected.host_copy("athlete-1");
+    let directory = &connected.host.state.directory;
+    let data = connected.host.state.config.data_directory.clone();
+    refuse_row_deletion(&connected, &second);
+
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let csrf = field(&account.body, "csrf");
+    let url = format!("{}/account/delete", connected.host.url);
+    let failed = browser.post(&url, &[("csrf", &csrf), ("confirm", "yes")]);
+    assert_eq!(failed.status, 500, "{}", failed.body);
+    assert!(!failed.body.contains("Nothing was changed"), "{}", failed.body);
+    let (done, left) = failed.body.split_once("Not finished").expect("the page names what is left");
+    assert!(done.contains(&first) && !done.contains(&second), "{}", failed.body);
+    assert!(left.contains(&second) && !left.contains(&first), "{}", failed.body);
+    assert!(!data.join("athletes").join(&first).exists(), "the first record is gone");
+    assert!(runtime().block_on(directory.athlete(&first)).unwrap().is_none());
+    let kept = runtime().block_on(directory.deletions()).unwrap();
+    assert_eq!(kept.len(), 1, "a deletion record only for what was deleted");
+    assert_eq!(kept[0].athlete_id.as_deref(), Some(first.as_str()));
+
+    // The account page offers to finish it, and finishing writes each
+    // deletion record once.
+    allow_row_deletion(&connected);
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    assert_eq!(account.status, 200, "{}", account.body);
+    assert!(account.body.contains("Finish deleting"), "{}", account.body);
+    let fields = form_fields(&account.body, "Finish deleting", "yes");
+    let finished = post_fields(&mut browser, &url, &fields);
+    assert_eq!(finished.status, 200, "{}", finished.body);
+    let deletions = runtime().block_on(directory.deletions()).unwrap();
+    let kinds: Vec<(&str, Option<&str>)> =
+        deletions.iter().map(|deletion| (deletion.kind.as_str(), deletion.athlete_id.as_deref())).collect();
+    assert_eq!(kinds, [("record", Some(first.as_str())), ("record", Some(second.as_str())), ("account", None)]);
+    assert!(runtime().block_on(directory.all_athletes_of(&connected.principal("athlete-1"))).unwrap().is_empty());
+}
+
+/// A fault between deleting a record's files and its rows: the record stays
+/// on the account page as a deletion to finish, a backup cannot bring it back,
+/// and the athlete or a restart of the host finishes it.
+#[test]
+fn a_deletion_stopped_between_files_and_rows_is_finished_on_the_page_or_by_a_restart() {
+    let connected = connector_host();
+    let on_page = connected.host_copy("athlete-1");
+    let by_restart = connected.host_copy("athlete-1");
+    let state = connected.host.state.clone();
+    let directory = &state.directory;
+    let mut browser = Browser::new("athlete-1");
+    let url = format!("{}/account/records/delete", connected.host.url);
+    for id in [&on_page, &by_restart] {
+        refuse_row_deletion(&connected, id);
+        let account = browser.open(&format!("{}/account", connected.host.url));
+        let fields = form_fields(&account.body, "Delete this copy", id);
+        let mut fields = fields;
+        fields.push(("confirm".into(), "yes".into()));
+        let failed = post_fields(&mut browser, &url, &fields);
+        assert_eq!(failed.status, 500, "{}", failed.body);
+        assert!(!failed.body.contains("Nothing was changed"), "{}", failed.body);
+        assert!(failed.body.contains("Not finished") && failed.body.contains(id.as_str()), "{}", failed.body);
+        allow_row_deletion(&connected);
+        let restored = runtime().block_on(ath_host::backup::restore_athlete(&state, id, &demo_package_zip()));
+        let refused = restored.expect_err("a backup does not bring back a record that is being deleted");
+        assert!(refused.message.contains("being deleted"), "{}", refused.message);
+    }
+
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    assert!(account.body.contains("Finish deleting"), "{}", account.body);
+    let fields = form_fields(&account.body, "Finish deleting", &on_page);
+    let finished = post_fields(&mut browser, &url, &fields);
+    assert_eq!(finished.status, 200, "{}", finished.body);
+    assert!(runtime().block_on(directory.athlete(&on_page)).unwrap().is_none());
+
+    // A restart finishes the other one, after the host starts to serve.
+    let restarted = runtime().block_on(ath_host::start(state.config.clone())).unwrap();
+    wait_until("the restart finishes the deletion", || {
+        runtime().block_on(restarted.directory.open_deletions(None)).unwrap().is_empty()
+    });
+    let deletions = runtime().block_on(restarted.directory.deletions()).unwrap();
+    let deleted: Vec<Option<&str>> = deletions.iter().map(|deletion| deletion.athlete_id.as_deref()).collect();
+    assert_eq!(deleted, [Some(on_page.as_str()), Some(by_restart.as_str())]);
+    assert!(runtime()
+        .block_on(restarted.directory.all_athletes_of(&connected.principal("athlete-1")))
+        .unwrap()
+        .is_empty());
+}
+
+/// Deleting the account keeps a deletion record for each copy, a record that
+/// is arriving from another host too.
+#[test]
+fn deleting_the_account_keeps_a_deletion_record_for_every_copy() {
+    let connected = connector_host();
+    let active = connected.host_copy("athlete-1");
+    let owner = connected.api_token("athlete-1", ATHLETE_APP);
+    let created =
+        call("POST", &format!("{}/v1/athletes", connected.host.url), &owner, Some(json!({ "incoming": true })), None);
+    assert_eq!(created.status, 201, "{}", created.json);
+    let arriving = created.json["athlete_id"].as_str().unwrap().to_string();
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let gone = browser.post(
+        &format!("{}/account/delete", connected.host.url),
+        &[("csrf", &field(&account.body, "csrf")), ("confirm", "yes")],
+    );
+    assert_eq!(gone.status, 200, "{}", gone.body);
+    let deletions = runtime().block_on(connected.host.state.directory.deletions()).unwrap();
+    let mut records: Vec<&str> = deletions
+        .iter()
+        .filter(|deletion| deletion.kind == "record")
+        .filter_map(|deletion| deletion.athlete_id.as_deref())
+        .collect();
+    records.sort();
+    let mut expected = vec![active.as_str(), arriving.as_str()];
+    expected.sort();
+    assert_eq!(records, expected);
+    assert_eq!(deletions.last().map(|deletion| deletion.kind.as_str()), Some("account"));
+}
+
+/// With libSQL storage, a photo list that cannot be read stops the deletion
+/// before the database goes, so no photo is left without its record. The
+/// deletion finishes once the list can be read.
+#[test]
+fn a_photo_list_that_cannot_be_read_stops_the_deletion_before_the_database() {
+    let (connected, bucket, server) = remote_connector_host();
+    let id = connected.host_copy("athlete-1");
+    let data = connected.host.state.config.data_directory.clone();
+    let database = server.join(format!("{}.sqlite", id.replace('_', "-")));
+    assert_eq!(bucket.objects.lock().unwrap().len(), 1, "the demo record's photo is in the bucket");
+    // The working copy's photo entry cannot be read.
+    let working = data.join("working").join(&id);
+    rusqlite::Connection::open(working.join("athlete.ath.sqlite"))
+        .unwrap()
+        .execute_batch("UPDATE record_revisions SET record_json = '{}' WHERE record_type = 'attachment'")
+        .unwrap();
+
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let csrf = field(&account.body, "csrf");
+    let url = format!("{}/account/records/delete", connected.host.url);
+    let record = copy_database_id(&connected, &id);
+    let failed = browser.post(&url, &[("csrf", &csrf), ("record", &record), ("confirm", "yes")]);
+    assert_eq!(failed.status, 500, "{}", failed.body);
+    assert!(!failed.body.contains("Nothing was changed"), "{}", failed.body);
+    assert!(database.exists(), "the database stays while its photos cannot be listed");
+    assert_eq!(bucket.objects.lock().unwrap().len(), 1, "the photo stays");
+
+    // Once the list can be read, finishing removes everything.
+    std::fs::remove_dir_all(&working).unwrap();
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let fields = form_fields(&account.body, "Finish deleting", &id);
+    let finished = post_fields(&mut browser, &url, &fields);
+    assert_eq!(finished.status, 200, "{}", finished.body);
+    assert!(!database.exists(), "the server's database is gone");
+    assert!(bucket.objects.lock().unwrap().is_empty(), "every photo is gone");
+    assert!(!working.exists());
+}
+
+/// Deleting a copy also removes its photo uploads and staged writes that no
+/// record used yet.
+#[test]
+fn deleting_a_copy_removes_its_uploads_and_staged_writes() {
+    let (connected, bucket, server) = remote_connector_host();
+    let id = connected.host_copy("athlete-1");
+    let owner = connected.api_token("athlete-1", ATHLETE_APP);
+    let data = connected.host.state.config.data_directory.clone();
+    let uploaded =
+        send_bytes("POST", &format!("{}/v1/athletes/{id}/uploads", connected.host.url), &owner, &demo_photo());
+    assert!(uploaded.json["upload_id"].is_string(), "{}", uploaded.json);
+    let request = json!({ "record_type": "athlete_report", "data": report("With a photo."), "attachments": [uploaded.json["upload_id"]] });
+    let saved =
+        call("POST", &format!("{}/v1/athletes/{id}/records", connected.host.url), &owner, Some(request), Some("p-1"));
+    assert_eq!(saved.status, 201, "{}", saved.json);
+    let waiting =
+        send_bytes("POST", &format!("{}/v1/athletes/{id}/uploads", connected.host.url), &owner, &demo_photo());
+    assert!(waiting.json["upload_id"].is_string(), "{}", waiting.json);
+    let staged = data.join("staging").join("writes").join(&id).join("0123456789abcdef0123456789abcdef");
+    std::fs::create_dir_all(&staged).unwrap();
+    std::fs::write(staged.join("request.json"), b"{}").unwrap();
+    assert_eq!(bucket.objects.lock().unwrap().len(), 2);
+
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let record = copy_database_id(&connected, &id);
+    let deleted = browser.post(
+        &format!("{}/account/records/delete", connected.host.url),
+        &[("csrf", &field(&account.body, "csrf")), ("record", &record), ("confirm", "yes")],
+    );
+    assert_eq!(deleted.status, 200, "{}", deleted.body);
+    assert!(bucket.objects.lock().unwrap().is_empty(), "every photo is gone");
+    assert!(!server.join(format!("{}.sqlite", id.replace('_', "-"))).exists());
+    assert!(!data.join("working").join(&id).exists());
+    assert!(!data.join("staging").join("uploads").join(&id).exists(), "the waiting upload is gone");
+    assert!(!data.join("staging").join("writes").join(&id).exists(), "the staged write is gone");
+}
+
+/// Two copies of one record on the host, which have grown apart, are both in
+/// the download. Each is deleted by its athlete ID, and deleting one keeps the
+/// chat app approval the other still uses.
+#[test]
+fn two_copies_of_one_record_are_both_downloaded_and_deleted_one_at_a_time() {
+    let connected = connector_host();
+    let first = connected.host_copy("athlete-1");
+    let second = connected.host_copy("athlete-1");
+    let data = connected.host.state.config.data_directory.clone();
+    // The second copy becomes a copy of the first record.
+    let second_folder = data.join("athletes").join(&second);
+    std::fs::remove_dir_all(&second_folder).unwrap();
+    copy_folder(&data.join("athletes").join(&first), &second_folder);
+    let shared = copy_database_id(&connected, &first);
+    assert_eq!(copy_database_id(&connected, &second), shared);
+    let owner = connected.api_token("athlete-1", ATHLETE_APP);
+    for (id, note) in [(&first, "Only in the first copy."), (&second, "Only in the second copy.")] {
+        let url = format!("{}/v1/athletes/{id}/records", connected.host.url);
+        let saved = call(
+            "POST",
+            &url,
+            &owner,
+            Some(json!({ "record_type": "athlete_report", "data": report(note) })),
+            Some(note),
+        );
+        assert_eq!(saved.status, 201, "{}", saved.json);
+    }
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    approve(&approval_link(&chat.call("stats", json!({}))), "athlete-1", &[("level", "read-only")]);
+
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let (status, _, bytes) = browser.download(&format!("{}/account/export", connected.host.url));
+    assert_eq!(status, 200);
+    let files = unzipped(&bytes);
+    let holds = |id: &str, note: &str| {
+        let package = unzipped(files.get(&format!("records/{id}.zip")).unwrap_or_else(|| panic!("no package of {id}")));
+        package.values().any(|file| String::from_utf8_lossy(file).contains(note))
+    };
+    assert!(holds(&first, "Only in the first copy.") && !holds(&first, "Only in the second copy."));
+    assert!(holds(&second, "Only in the second copy.") && !holds(&second, "Only in the first copy."));
+    let listed: Value = serde_json::from_slice(&files["directory.json"]).unwrap();
+    let listed: Vec<&str> =
+        listed["records"].as_array().unwrap().iter().filter_map(|record| record["athlete_id"].as_str()).collect();
+    assert!(listed.contains(&first.as_str()) && listed.contains(&second.as_str()), "{listed:?}");
+
+    // The database ID alone does not say which copy to delete.
+    let csrf = field(&account.body, "csrf");
+    let url = format!("{}/account/records/delete", connected.host.url);
+    let unclear = browser.post(&url, &[("csrf", &csrf), ("record", &shared), ("confirm", "yes")]);
+    assert_eq!(unclear.status, 400, "{}", unclear.body);
+    assert!(data.join("athletes").join(&first).exists() && second_folder.exists(), "nothing was deleted");
+    let mut fields = form_fields(&account.body, "Delete this copy", &first);
+    fields.push(("confirm".into(), "yes".into()));
+    let deleted = post_fields(&mut browser, &url, &fields);
+    assert_eq!(deleted.status, 200, "{}", deleted.body);
+    let directory = &connected.host.state.directory;
+    assert!(runtime().block_on(directory.athlete(&first)).unwrap().is_none());
+    assert!(runtime().block_on(directory.athlete(&second)).unwrap().is_some(), "the other copy stays");
+    let approvals = runtime().block_on(directory.chat_app_approvals(&connected.principal("athlete-1"))).unwrap();
+    assert_eq!(approvals.len(), 1, "the other copy keeps its approval");
+    assert!(chat.call("stats", json!({}))["isError"] != json!(true), "the app still reads the other copy");
+}
+
+/// A copy that cannot be read or packed is named in the download, with a plain
+/// reason and a notice at the top of the zip, and the rest is still there. A
+/// copy arriving from another host is in it too, and so are the host's other
+/// rows about the person, such as the apps of each copy.
+#[test]
+fn a_copy_that_cannot_be_read_is_named_in_the_download_beside_the_rest() {
+    let connected = connector_host();
+    let readable = connected.host_copy("athlete-1");
+    let unreadable = connected.host_copy("athlete-1");
+    let unpackable = connected.host_copy("athlete-1");
+    let owner = connected.api_token("athlete-1", ATHLETE_APP);
+    let created =
+        call("POST", &format!("{}/v1/athletes", connected.host.url), &owner, Some(json!({ "incoming": true })), None);
+    let arriving = created.json["athlete_id"].as_str().unwrap().to_string();
+    let data = connected.host.state.config.data_directory.clone();
+    std::fs::remove_file(data.join("athletes").join(&unreadable).join("athlete.ath.sqlite")).unwrap();
+    let photos = data.join("athletes").join(&unpackable).join("attachments");
+    for photo in std::fs::read_dir(&photos).unwrap() {
+        std::fs::remove_file(photo.unwrap().path()).unwrap();
+    }
+
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    assert_eq!(account.status, 200, "{}", account.body);
+    assert!(account.body.contains("could not read") && account.body.contains(&unreadable), "{}", account.body);
+    let (status, media, bytes) = browser.download(&format!("{}/account/export", connected.host.url));
+    assert_eq!((status, media.as_str()), (200, "application/zip"));
+    let files = unzipped(&bytes);
+    assert!(files.contains_key(&format!("records/{readable}.zip")), "{:?}", files.keys());
+    assert!(files.contains_key(&format!("records/{arriving}.zip")), "{:?}", files.keys());
+    let notice =
+        String::from_utf8(files.get("INCOMPLETE.txt").expect("a notice that the download is incomplete").clone())
+            .unwrap();
+    assert!(notice.contains(&unreadable) && notice.contains(&unpackable), "{notice}");
+    let listed: Value = serde_json::from_slice(&files["directory.json"]).unwrap();
+    assert_eq!(listed["complete"], false);
+    let data_text = data.display().to_string();
+    for id in [&unreadable, &unpackable] {
+        let entry =
+            listed["records"].as_array().unwrap().iter().find(|record| record["athlete_id"] == json!(id)).unwrap();
+        let reason = entry["not_included"].as_str().expect("a reason");
+        assert!(!reason.contains(&data_text) && !reason.contains('/'), "a reason names no path: {reason}");
+        assert!(!notice.contains(&data_text), "{notice}");
+    }
+    let arriving_entry =
+        listed["records"].as_array().unwrap().iter().find(|record| record["athlete_id"] == json!(arriving)).unwrap();
+    assert_eq!(arriving_entry["state"], "staged");
+    let apps = listed["rows"]["app_connections"].as_array().expect("the apps of each copy");
+    assert!(
+        apps.iter().any(|app| app["client_id"] == ATHLETE_APP && app["resource_id"] == json!(readable)),
+        "{apps:?}"
+    );
+    assert!(listed["rows"]["page_sessions"].is_null(), "page sessions are not about the person's data");
+
+    // The copy that cannot be read can still be deleted. The host did not
+    // know which record it was, so the page does not say that its approvals
+    // and links are gone.
+    let mut fields = form_fields(&account.body, "Delete this copy", &unreadable);
+    fields.push(("confirm".into(), "yes".into()));
+    let deleted = post_fields(&mut browser, &format!("{}/account/records/delete", connected.host.url), &fields);
+    assert_eq!(deleted.status, 200, "{}", deleted.body);
+    assert!(deleted.body.contains("could not read which record it was"), "{}", deleted.body);
+    assert!(!deleted.body.contains("its approvals, or its links"), "{}", deleted.body);
+}
+
+/// With libSQL storage, a copy whose creation stopped after its athlete row
+/// and its database were made has no record on the server. The host cannot
+/// read it, and deleting it, and then the account, still finishes.
+#[test]
+fn a_copy_whose_creation_stopped_is_deleted_with_libsql_storage() {
+    let (connected, _bucket, server) = remote_connector_host();
+    connected.host_copy("athlete-1");
+    let principal = connected.principal("athlete-1");
+    let directory = &connected.host.state.directory;
+    // The host saves the athlete row first, then makes the database, then
+    // the record's tables, which failed here.
+    let stopped = runtime().block_on(directory.create_athlete_in(&principal, None, "active")).unwrap().resource_id;
+    let database = server.join(format!("{}.sqlite", stopped.replace('_', "-")));
+    std::fs::write(&database, b"").unwrap();
+
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    assert!(account.body.contains("could not read") && account.body.contains(&stopped), "{}", account.body);
+    let mut fields = form_fields(&account.body, "Delete this copy", &stopped);
+    fields.push(("confirm".into(), "yes".into()));
+    let deleted = post_fields(&mut browser, &format!("{}/account/records/delete", connected.host.url), &fields);
+    assert_eq!(deleted.status, 200, "{}", deleted.body);
+    assert!(!database.exists(), "the empty database is gone");
+    let left = runtime().block_on(directory.all_athletes_of(&principal)).unwrap();
+    assert!(left.iter().all(|athlete| athlete.resource_id != stopped), "the athlete row is gone");
+
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let gone = browser.post(
+        &format!("{}/account/delete", connected.host.url),
+        &[("csrf", &field(&account.body, "csrf")), ("confirm", "yes")],
+    );
+    assert_eq!(gone.status, 200, "{}", gone.body);
+    assert!(runtime().block_on(directory.principal_by_id(&principal)).unwrap().is_none(), "the account is gone");
+}
+
+/// `ath-host backup` leaves out a copy whose deletion stopped partway, and
+/// backs up the rest. It makes no new copy of a record the athlete asked to
+/// delete.
+#[test]
+fn a_backup_leaves_out_a_copy_whose_deletion_is_unfinished() {
+    let connected = connector_host();
+    let staying = connected.host_copy("athlete-1");
+    let deleting = connected.host_copy("athlete-1");
+    refuse_row_deletion(&connected, &deleting);
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let mut fields = form_fields(&account.body, "Delete this copy", &deleting);
+    fields.push(("confirm".into(), "yes".into()));
+    let failed = post_fields(&mut browser, &format!("{}/account/records/delete", connected.host.url), &fields);
+    assert_eq!(failed.status, 500, "{}", failed.body);
+
+    let output = temporary("ath-host-backups-");
+    let backed_up = runtime().block_on(ath_host::backup::backup_all(&connected.host.state, &output)).unwrap();
+    let ids: Vec<&str> = backed_up.iter().map(|backup| backup.athlete_id.as_str()).collect();
+    assert_eq!(ids, [staying.as_str()]);
+    assert!(!output.join(&deleting).exists(), "no backup of the copy being deleted");
+}
+
+/// Deleting the account of a person with a host copy and a linked computer of
+/// the same record keeps one deletion record for the record and one for the
+/// account. While the copy's deletion is unfinished, the account page offers
+/// to finish it, and does not offer the record on the computer as another
+/// one to delete.
+#[test]
+fn a_copy_and_its_linked_computer_leave_one_deletion_record() {
+    let (connected, _record, _computer, _chat) = linked_and_approved(Timing::default());
+    let principal = connected.principal("athlete-1");
+    let directory = &connected.host.state.directory;
+    let copies = runtime().block_on(directory.all_athletes_of(&principal)).unwrap();
+    let copy = copies[0].resource_id.clone();
+    let database_id = copy_database_id(&connected, &copy);
+    refuse_row_deletion(&connected, &copy);
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let mut fields = form_fields(&account.body, "Delete this copy", &copy);
+    fields.push(("confirm".into(), "yes".into()));
+    let failed = post_fields(&mut browser, &format!("{}/account/records/delete", connected.host.url), &fields);
+    assert_eq!(failed.status, 500, "{}", failed.body);
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    assert!(account.body.contains("Finish deleting"), "{}", account.body);
+    assert!(!account.body.contains(&format!("Record <code>{database_id}</code> on your computer")), "{}", account.body);
+
+    allow_row_deletion(&connected);
+    let gone = browser.post(
+        &format!("{}/account/delete", connected.host.url),
+        &[("csrf", &field(&account.body, "csrf")), ("confirm", "yes")],
+    );
+    assert_eq!(gone.status, 200, "{}", gone.body);
+    let deletions = runtime().block_on(directory.deletions()).unwrap();
+    let kept: Vec<(&str, Option<&str>, Option<&str>)> = deletions
+        .iter()
+        .map(|deletion| (deletion.kind.as_str(), deletion.athlete_id.as_deref(), deletion.database_id.as_deref()))
+        .collect();
+    assert_eq!(kept, [("record", Some(copy.as_str()), Some(database_id.as_str())), ("account", None, None)]);
+}
+
+/// When the host cannot list the person's records, the account page says so
+/// instead of showing none.
+#[test]
+fn the_account_page_says_when_it_cannot_list_the_records() {
+    let connected = connector_host();
+    connected.host_copy("athlete-1");
+    let mut browser = Browser::new("athlete-1");
+    browser.open(&format!("{}/account", connected.host.url));
+    let directory = connected.host.state.directory.db();
+    runtime().block_on(directory.execute("ALTER TABLE athletes RENAME TO athletes_hidden", Vec::new())).unwrap();
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    runtime().block_on(directory.execute("ALTER TABLE athletes_hidden RENAME TO athletes", Vec::new())).unwrap();
+    assert!(account.body.contains("could not list your records"), "{}", account.body);
+}
+
+/// When the host withdraws an app's approval but then cannot stop a save that
+/// waits on the copy, the page says the approval is withdrawn. It never says
+/// that nothing was changed.
+#[test]
+fn a_withdrawal_that_cannot_reach_the_copy_says_the_approval_is_withdrawn() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    approve(&approval_link(&chat.call("stats", json!({}))), "athlete-1", &[("level", "full")]);
+    let database = connected.host.state.config.data_directory.join("athletes").join(&id).join("athlete.ath.sqlite");
+    rusqlite::Connection::open(&database)
+        .unwrap()
+        .execute_batch("CREATE TRIGGER injected_failure BEFORE UPDATE ON internal_access_state BEGIN SELECT RAISE(ABORT, 'injected failure'); END;")
+        .unwrap();
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let fields = form_fields(&account.body, "Withdraw", "chat-app");
+    let withdrawn = post_fields(&mut browser, &format!("{}/account/apps/withdraw", connected.host.url), &fields);
+    assert!(!withdrawn.body.contains("Nothing was changed"), "{}", withdrawn.body);
+    assert!(withdrawn.body.contains("withdrawn"), "{}", withdrawn.body);
+    let approvals = runtime()
+        .block_on(connected.host.state.directory.chat_app_approvals(&connected.principal("athlete-1")))
+        .unwrap();
+    assert!(approvals.iter().all(|approval| approval.withdrawn_at.is_some()), "the approval is withdrawn");
+}
+
 // ---- The page forms ----------------------------------------------------------------------
 
 /// A browser sends the page's own origin with its forms, or `null` under some
@@ -2412,6 +2943,7 @@ fn directory_step_2_becomes_step_3() {
         "page_sessions",
         "audit_log",
         "deletions",
+        "deletion_requests",
     ] {
         assert_eq!(runtime().block_on(directory.count(table)).unwrap(), 0, "{table}");
     }

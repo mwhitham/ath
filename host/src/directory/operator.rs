@@ -10,7 +10,7 @@
 use serde::Serialize;
 
 use super::{get_opt, get_text, now, opt, t, AccessLogEntry, Directory};
-use crate::db::{integer, DbResult, Row};
+use crate::db::{integer, DbResult, Row, Tx};
 
 /// Who did what an audit row records.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -179,55 +179,21 @@ impl Directory {
             .collect())
     }
 
-    /// Keep a deletion record.
-    pub async fn record_deletion(
-        &self,
-        kind: &str,
-        principal_id: &str,
-        athlete_id: Option<&str>,
-        database_id: Option<&str>,
-        backups_expire_at: &str,
-    ) -> DbResult<Deletion> {
-        let deleted = Deletion {
-            deletion_id: format!("deletion_{}", uuid::Uuid::now_v7().simple()),
-            kind: kind.to_string(),
-            principal_id: principal_id.to_string(),
-            athlete_id: athlete_id.map(str::to_string),
-            database_id: database_id.map(str::to_string),
-            deleted_at: now(),
-            backups_expire_at: backups_expire_at.to_string(),
-        };
-        self.db
-            .execute(
-                "INSERT INTO deletions (deletion_id, kind, principal_id, athlete_id, database_id, deleted_at, backups_expire_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                vec![
-                    t(&deleted.deletion_id),
-                    t(&deleted.kind),
-                    t(&deleted.principal_id),
-                    opt(deleted.athlete_id.as_deref()),
-                    opt(deleted.database_id.as_deref()),
-                    t(&deleted.deleted_at),
-                    t(&deleted.backups_expire_at),
-                ],
-            )
-            .await?;
-        Ok(deleted)
-    }
-
-    /// Delete every directory row about one record (spec section 15.4): for a
-    /// copy on this host, its athlete row, grants, app connections, invitations,
-    /// read counts, notices, guardians, moves, erasure notes, and remembered
-    /// answers; and the chat app approvals, consents, and computer links of its
-    /// database ID. The audit log stays: it holds no values, and an operator
-    /// needs it for a breach notice.
-    pub async fn delete_record_rows(
-        &self,
+    /// Delete every directory row about one record (spec section 15.4), in a
+    /// transaction the caller commits: for a copy on this host, its athlete
+    /// row, grants, app connections, invitations, read counts, notices,
+    /// guardians, moves, erasure notes, and remembered answers; and the chat
+    /// app approvals, consents, and computer links of its database ID. The
+    /// audit log stays: it holds no values, and an operator needs it for a
+    /// breach notice. Only a deletion request runs this, through
+    /// [`Directory::finish_record_deletion`], so its deletion record is kept in
+    /// the same transaction.
+    pub(super) async fn delete_record_rows_in(
+        transaction: &mut Tx,
         owner: &str,
         athlete_id: Option<&str>,
         database_id: Option<&str>,
     ) -> DbResult<()> {
-        let mut transaction = self.db.transaction().await?;
         if let Some(athlete_id) = athlete_id {
             for table in [
                 "grants",
@@ -265,22 +231,22 @@ impl Directory {
                     .await?;
             }
         }
-        transaction.commit().await
+        Ok(())
     }
 
     /// Delete a person's remaining directory rows, and the person, once each of
-    /// their records is deleted: the grants and guardianships they hold for
-    /// other people's records, their invitations, remembered answers, chat app
-    /// requests, approvals, consents, computer links, page sessions, and the
-    /// reads counted for them as a coach.
-    pub async fn delete_account_rows(&self, principal_id: &str) -> DbResult<()> {
-        let coach_id = self
-            .db
+    /// their records is deleted, in a transaction the caller commits: the
+    /// grants and guardianships they hold for other people's records, their
+    /// invitations, remembered answers, chat app requests, approvals, consents,
+    /// computer links, page sessions, and the reads counted for them as a
+    /// coach. Only an account's deletion request runs this, through
+    /// [`Directory::finish_account_deletion`].
+    pub(super) async fn delete_account_rows_in(transaction: &mut Tx, principal_id: &str) -> DbResult<()> {
+        let coach_id = transaction
             .query("SELECT coach_id FROM principals WHERE principal_id = ?1", vec![t(principal_id)])
             .await?
             .first()
             .map(|row| get_text(row, 0));
-        let mut transaction = self.db.transaction().await?;
         let person = vec![t(principal_id)];
         for statement in [
             "DELETE FROM grants WHERE coach_principal_id = ?1",
@@ -301,7 +267,7 @@ impl Directory {
             transaction.execute("DELETE FROM access_log WHERE recipient_id = ?1", vec![t(&coach_id)]).await?;
         }
         transaction.execute("DELETE FROM principals WHERE principal_id = ?1", person).await?;
-        transaction.commit().await
+        Ok(())
     }
 
     /// Every athlete row this person owns, in any state, retired ones too.

@@ -169,15 +169,15 @@ The host's own pages are for the athlete in a browser. After sign-in, they keep 
 - [`GET /account/callback`](/api-reference/account/finish-page-sign-in): finishes the sign-in.
 - [`GET /account/approve`](/api-reference/account/get-approval-page): shows the page that approves one chat app.
 - [`POST /account/approve`](/api-reference/account/approve-chat-app): keeps the athlete's choice and consent.
-- [`GET /account`](/api-reference/account/get-account-page): lists the approved chat apps, the linked computers, and the consents.
+- [`GET /account`](/api-reference/account/get-account-page): lists the approved chat apps, the linked computers, the consents, and each copy of a record on this host.
 - [`POST /account/apps/withdraw`](/api-reference/account/withdraw-chat-app): withdraws a chat app's approval and consent.
 - [`POST /account/computers/unlink`](/api-reference/account/unlink-computer): unlinks a computer.
 - [`POST /account/computers/allow`](/api-reference/account/allow-computer): lets an unlinked computer link again.
 - [`POST /account/sign-out`](/api-reference/account/sign-out-of-pages): signs the athlete out of the pages.
 - [`POST /account/invitation`](/api-reference/account/use-invitation): uses an invitation code, on a host that takes people by invitation.
 - [`GET /account/export`](/api-reference/account/export-account): downloads everything the host holds about the athlete.
-- [`POST /account/records/delete`](/api-reference/account/delete-account-record): deletes one record.
-- [`POST /account/delete`](/api-reference/account/delete-account): deletes the whole account.
+- [`POST /account/records/delete`](/api-reference/account/delete-account-record): deletes one copy on this host or one record on a linked computer, or finishes a deletion that stopped partway.
+- [`POST /account/delete`](/api-reference/account/delete-account): deletes the whole account, or finishes its deletion.
 
 ## What each page covers
 

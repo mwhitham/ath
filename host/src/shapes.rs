@@ -579,11 +579,16 @@ model_object! {
 }
 
 model_object! {
-    /// `POST /account/records/delete`, as an HTML form.
+    /// `POST /account/records/delete`, as an HTML form. It names a copy on
+    /// this host by `athlete`, or a record only on a linked computer by
+    /// `record`. Two copies on the host can share one database ID.
     pub struct DeleteRecordForm {
         csrf: String,
-        /// The record's database ID.
-        record: String,
+        /// The athlete ID of a copy on this host.
+        athlete?: String,
+        /// The record's database ID. Without `athlete`, it names the record's
+        /// only copy on this host, or else the record on a linked computer.
+        record?: String,
         /// `yes`: the athlete understands that it cannot be undone.
         confirm: String,
     }

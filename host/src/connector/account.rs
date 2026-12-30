@@ -2,11 +2,19 @@
 //! of everything the host holds about them, and deleting one record or the
 //! whole account.
 //!
-//! Deleting a record removes its storage, its directory rows, the copies a
-//! restore, a migration, or a move kept, and its chat app approvals, consents,
-//! and computer links. Its backups go when they are older than the retention
-//! setting. A deletion record keeps what was deleted and when, and no health
-//! data. The record on the athlete's own computer stays theirs.
+//! Deleting a record removes its photos, its storage, its directory rows, the
+//! copies a restore, a migration, or a move kept, and its chat app approvals,
+//! consents, and computer links. Its backups go when they are older than the
+//! retention setting. A deletion record keeps what was deleted and when, and
+//! no health data. The record on the athlete's own computer stays theirs.
+//!
+//! The host saves a deletion request before it deletes anything, and marks
+//! each step as it goes (D401). A deletion that stops partway stays on the
+//! account page as one to finish, and the host finishes it when it starts. The page then says what was deleted and what is left,
+//! never that nothing was changed.
+//!
+//! The account page lists, downloads, and deletes each copy on the host by
+//! its athlete ID, so two copies of one record are two entries (D402).
 
 use axum::body::Bytes;
 use axum::extract::State;
@@ -15,11 +23,20 @@ use axum::response::{IntoResponse, Response};
 use chrono::SecondsFormat;
 use serde_json::{json, Value};
 
-use super::pages::{checked_form, escape, failed, message, see_other, session, set_cookie, sign_in_address, Form};
-use super::{known_records, links, not_running, KnownRecord};
+use super::pages::{
+    checked_form, escape, failed, message, page, see_other, session, set_cookie, sign_in_address, Form,
+};
+use super::{links, not_running, owned_copies, OwnedCopy};
 use crate::api::{AppState, Shared};
-use crate::directory::Deletion;
+use crate::directory::{ComputerLink, DeletionRequest, DeletionStep, DeletionTarget};
 use crate::error::{ApiError, ApiResult};
+
+/// Why a copy is not in the download, in plain words. A reason never names a
+/// path, because the library's own errors do.
+const UNREADABLE: &str = "The host could not open this copy, so it is not in this download.";
+const UNPACKABLE: &str =
+    "The host could not pack this copy, so it is not in this download. A file the copy names may be missing.";
+const BEING_DELETED: &str = "This copy is being deleted, so it is not in this download.";
 
 /// When a record deleted now has no backup left.
 fn backups_expire_at(state: &AppState) -> String {
@@ -31,96 +48,390 @@ fn internal(error: impl std::fmt::Display) -> ApiError {
     ApiError::internal("deleting a record", error)
 }
 
-/// Delete one record of this person, and keep a deletion record.
-pub async fn delete_one(state: &AppState, principal_id: &str, record: &KnownRecord) -> ApiResult<(Deletion, bool)> {
-    let athlete_id = record.copy.as_ref().map(|athlete| athlete.resource_id.clone());
-    let mut left_on_server = false;
-    if let Some(id) = &athlete_id {
-        left_on_server = state.storage.delete_record(id).await?.left_on_server;
+// ---- Deleting ---------------------------------------------------------------------------
+
+/// What a deletion did, for the page that answers it.
+#[derive(Debug, Default)]
+pub struct Deleted {
+    /// What was deleted now, as the page names it.
+    pub deleted: Vec<String>,
+    /// What is not deleted yet, as the page names it.
+    pub left: Vec<String>,
+    /// The whole account is deleted.
+    pub account: bool,
+    /// A copy was deleted whose approvals and links stay for another copy of
+    /// the same record.
+    pub kept_shared: bool,
+    /// A copy was deleted that the host could not read, so it did not know
+    /// which record's approvals and links to delete.
+    pub unknown_record: bool,
+}
+
+/// Wait for this person's other deletions to finish, so two of them never
+/// run at once: such as one the host finishes after it starts, and one the
+/// athlete sends from the page. Hold the answer while deciding what to delete
+/// and while deleting it, so nothing is decided from a list that a deletion
+/// running at the same time made old.
+async fn person_lock(principal_id: &str) -> tokio::sync::OwnedMutexGuard<()> {
+    static LOCKS: std::sync::LazyLock<
+        std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<tokio::sync::Mutex<()>>>>,
+    > = std::sync::LazyLock::new(Default::default);
+    let lock = LOCKS.lock().expect("deletion locks").entry(principal_id.to_string()).or_default().clone();
+    lock.lock_owned().await
+}
+
+/// How the pages name what a request deletes.
+fn label(request: &DeletionRequest) -> String {
+    match (&request.athlete_id, &request.database_id) {
+        _ if request.kind == "account" => "your account".to_string(),
+        (Some(athlete), Some(database)) => format!("the copy {athlete} of record {database} on this host"),
+        (Some(athlete), None) => format!("the copy {athlete} on this host"),
+        (None, Some(database)) => format!("the approvals and the link of record {database} on your computer"),
+        (None, None) => "a record".to_string(),
     }
-    if let Some(link) = &record.link {
+}
+
+/// The person's computer links that no copy that stays on this host shares a
+/// database ID with: records only on a linked computer. A link the athlete
+/// unlinked is left out; the account's deletion removes it. So is a link that
+/// an unfinished deletion removes already, because it names the link's
+/// database ID and deletes that record's approvals and links. A copy whose
+/// deletion keeps them, because another copy used them when it began, does
+/// not hide the link.
+async fn link_only(state: &AppState, principal_id: &str, copies: &[OwnedCopy]) -> ApiResult<Vec<ComputerLink>> {
+    let links = state.directory.computer_links(principal_id).await.map_err(internal)?;
+    let open = state.directory.open_deletions(Some(principal_id)).await.map_err(internal)?;
+    let taken = |database_id: &str| {
+        open.iter().any(|request| {
+            request.kind == "record" && request.shared_rows && request.database_id.as_deref() == Some(database_id)
+        })
+    };
+    Ok(links
+        .into_iter()
+        .filter(|link| link.unlinked_at.is_none())
+        .filter(|link| {
+            !copies.iter().any(|copy| !copy.deleting && copy.database_id.as_deref() == Some(link.database_id.as_str()))
+        })
+        .filter(|link| !taken(&link.database_id))
+        .collect())
+}
+
+/// The deletion of one copy. The chat app approvals, consents, and computer
+/// link of its database ID go with it only when no other copy that stays on
+/// this host has the same database ID, because that copy still uses them. A
+/// copy that is being deleted does not stay.
+fn copy_target(copy: &OwnedCopy, copies: &[OwnedCopy]) -> DeletionTarget {
+    let shared = copies.iter().any(|other| {
+        other.athlete.resource_id != copy.athlete.resource_id
+            && !other.deleting
+            && other.database_id.is_some()
+            && other.database_id == copy.database_id
+    });
+    DeletionTarget {
+        athlete_id: Some(copy.athlete.resource_id.clone()),
+        database_id: copy.database_id.clone(),
+        shared_rows: copy.database_id.is_some() && !shared,
+    }
+}
+
+fn link_target(link: &ComputerLink) -> DeletionTarget {
+    DeletionTarget { athlete_id: None, database_id: Some(link.database_id.clone()), shared_rows: true }
+}
+
+/// Finish one record deletion. A step marked done is skipped, and a part that
+/// is gone already counts as deleted, so this can run again after any fault.
+/// The photos go before the database, which lists them. The last step
+/// deletes the rows, keeps the deletion record, and removes the request in
+/// one transaction.
+async fn finish_record(state: &AppState, request: &DeletionRequest) -> ApiResult<()> {
+    if let Some(athlete_id) = &request.athlete_id {
+        let deleting = state.storage.deleting(athlete_id).await?;
+        // Another request may have finished it while this one waited for the
+        // lock. The steps it marked are read again too.
+        let Some(request) = state.directory.deletion_request(&request.request_id).await.map_err(internal)? else {
+            return Ok(());
+        };
+        if request.photos_deleted_at.is_none() {
+            deleting.delete_photos().await?;
+            state.directory.deletion_step_done(&request.request_id, DeletionStep::Photos).await.map_err(internal)?;
+        }
+        if request.storage_deleted_at.is_none() {
+            deleting.delete_storage().await?;
+            state.directory.deletion_step_done(&request.request_id, DeletionStep::Storage).await.map_err(internal)?;
+        }
+    }
+    if let (true, Some(database_id)) = (request.shared_rows, &request.database_id) {
         let reason = "This record was deleted on the host's account page, so the host links it no more.";
-        state.connector.links.close(&link.link_id, links::CLOSE_UNLINKED, reason);
+        for link in state.directory.computer_links(&request.principal_id).await.map_err(internal)? {
+            if &link.database_id == database_id {
+                state.connector.links.close(&link.link_id, links::CLOSE_UNLINKED, reason);
+            }
+        }
     }
-    state
-        .directory
-        .delete_record_rows(principal_id, athlete_id.as_deref(), Some(&record.database_id))
-        .await
-        .map_err(internal)?;
-    let deletion = state
-        .directory
-        .record_deletion(
-            "record",
-            principal_id,
-            athlete_id.as_deref(),
-            Some(&record.database_id),
-            &backups_expire_at(state),
-        )
-        .await
-        .map_err(internal)?;
-    Ok((deletion, left_on_server))
+    state.directory.finish_record_deletion(request, &backups_expire_at(state)).await.map_err(internal)
 }
 
-/// Delete every record of this person, the copies a move kept, and the
-/// account, and keep a deletion record.
-pub async fn delete_all(state: &AppState, principal_id: &str) -> ApiResult<(Deletion, bool)> {
-    let mut left_on_server = false;
-    for record in known_records(state, principal_id).await? {
-        left_on_server |= delete_one(state, principal_id, &record).await?.1;
+/// Finish one record deletion and note the outcome.
+async fn run_record(state: &AppState, request: &DeletionRequest, outcome: &mut Deleted) {
+    match finish_record(state, request).await {
+        Ok(()) => {
+            outcome.deleted.push(label(request));
+            outcome.kept_shared |= request.database_id.is_some() && !request.shared_rows;
+            outcome.unknown_record |= request.athlete_id.is_some() && request.database_id.is_none();
+        }
+        Err(error) => {
+            crate::error::log("deleting a record", &error);
+            outcome.left.push(label(request));
+        }
     }
-    // Records that moved away or are arriving still have a copy and rows here.
-    for athlete in state.directory.all_athletes_of(principal_id).await.map_err(internal)? {
-        left_on_server |= state.storage.delete_record(&athlete.resource_id).await?.left_on_server;
-        state.directory.delete_record_rows(principal_id, Some(&athlete.resource_id), None).await.map_err(internal)?;
-    }
-    state.directory.delete_account_rows(principal_id).await.map_err(internal)?;
-    let deletion = state
-        .directory
-        .record_deletion("account", principal_id, None, None, &backups_expire_at(state))
-        .await
-        .map_err(internal)?;
-    Ok((deletion, left_on_server))
 }
 
-/// The account page's part for the athlete's own data: the download, and a
-/// button to delete each record and the whole account.
+/// Finish an account deletion: every unfinished record deletion of the person
+/// first, then the person's remaining rows. A copy or a link that has no
+/// request yet, such as one made since, gets one first. When a record is
+/// left, the account stays too, so the athlete can sign in to finish. The
+/// caller holds [`person_lock`].
+async fn finish_account(state: &AppState, request: &DeletionRequest) -> Deleted {
+    let mut outcome = Deleted::default();
+    let principal_id = &request.principal_id;
+    let added = async {
+        let copies = owned_copies(state, principal_id).await?;
+        let mut targets: Vec<DeletionTarget> = copies
+            .iter()
+            .filter(|copy| !copy.deleting)
+            .map(|copy| DeletionTarget {
+                athlete_id: Some(copy.athlete.resource_id.clone()),
+                database_id: copy.database_id.clone(),
+                shared_rows: true,
+            })
+            .collect();
+        targets.extend(link_only(state, principal_id, &copies).await?.iter().map(link_target));
+        state.directory.request_deletions(principal_id, &targets, false).await.map_err(internal)?;
+        state.directory.open_deletions(Some(principal_id)).await.map_err(internal)
+    }
+    .await;
+    let open = match added {
+        Ok(open) => open,
+        Err(error) => {
+            crate::error::log("deleting an account", &error);
+            outcome.left.push(label(request));
+            return outcome;
+        }
+    };
+    for record in open.iter().filter(|record| record.kind == "record") {
+        run_record(state, record, &mut outcome).await;
+    }
+    if !outcome.left.is_empty() {
+        outcome.left.push(label(request));
+        return outcome;
+    }
+    match state.directory.finish_account_deletion(request, &backups_expire_at(state)).await {
+        Ok(()) => outcome.account = true,
+        Err(error) => {
+            crate::error::log("deleting an account", error);
+            outcome.left.push(label(request));
+        }
+    }
+    outcome
+}
+
+/// Delete what `targets` name for this person, and the whole account too
+/// when `account` is true. The requests are saved first. A failure before
+/// that changes nothing and comes back as an error. After that, each record
+/// is deleted as far as it can be, and the answer says what is left. The
+/// caller holds [`person_lock`], and chose `targets` while holding it.
+async fn delete(state: &AppState, principal_id: &str, targets: &[DeletionTarget], account: bool) -> ApiResult<Deleted> {
+    let requests = state.directory.request_deletions(principal_id, targets, account).await.map_err(internal)?;
+    if account {
+        let request = requests.last().ok_or_else(|| internal("the account's deletion request was not saved"))?;
+        return Ok(finish_account(state, request).await);
+    }
+    let mut outcome = Deleted::default();
+    for request in &requests {
+        run_record(state, request, &mut outcome).await;
+    }
+    Ok(outcome)
+}
+
+/// Delete every copy, every linked record, and the account of this person.
+async fn delete_all(state: &AppState, principal_id: &str) -> ApiResult<Deleted> {
+    let _person = person_lock(principal_id).await;
+    let copies = owned_copies(state, principal_id).await?;
+    let mut targets: Vec<DeletionTarget> = copies
+        .iter()
+        .filter(|copy| !copy.deleting)
+        .map(|copy| DeletionTarget {
+            athlete_id: Some(copy.athlete.resource_id.clone()),
+            database_id: copy.database_id.clone(),
+            shared_rows: true,
+        })
+        .collect();
+    targets.extend(link_only(state, principal_id, &copies).await?.iter().map(link_target));
+    delete(state, principal_id, &targets, true).await
+}
+
+/// Finish every unfinished deletion, as the host does after it starts. A
+/// deletion that fails again stays unfinished, and the host serves anyway:
+/// the answer counts the finished ones and names the others, and the athlete
+/// can finish them on the account page (D401). Each one waits for the
+/// person's deletions that the page runs at the same time.
+pub async fn finish_deletions(state: &AppState) -> (usize, Vec<String>) {
+    let open = match state.directory.open_deletions(None).await {
+        Ok(open) => open,
+        Err(error) => return (0, vec![format!("the list of deletions could not be read: {error}")]),
+    };
+    let accounts: Vec<&DeletionRequest> = open.iter().filter(|request| request.kind == "account").collect();
+    let mut finished = 0;
+    let mut left = Vec::new();
+    // A record of a person whose account is being deleted is finished with
+    // the account.
+    for request in open.iter().filter(|request| {
+        request.kind == "record" && !accounts.iter().any(|account| account.principal_id == request.principal_id)
+    }) {
+        let _person = person_lock(&request.principal_id).await;
+        match finish_record(state, request).await {
+            Ok(()) => finished += 1,
+            Err(error) => left.push(format!("{}: {}", request.request_id, error.message)),
+        }
+    }
+    for request in accounts {
+        let _person = person_lock(&request.principal_id).await;
+        let outcome = finish_account(state, request).await;
+        finished += outcome.deleted.len() + usize::from(outcome.account);
+        if !outcome.account {
+            left.push(format!("{}: {} not deleted", request.request_id, outcome.left.len()));
+        }
+    }
+    (finished, left)
+}
+
+// ---- The account page ------------------------------------------------------------------
+
+fn state_note(state: &str) -> &'static str {
+    match state {
+        "frozen" => " (moving to another host)",
+        "retired" => " (moved to another host)",
+        "staged" => " (arriving from another host)",
+        _ => "",
+    }
+}
+
+/// The account page's part for the athlete's own data: the download, the
+/// deletions to finish, and a button to delete each copy, each record on a
+/// linked computer, and the whole account.
 pub(crate) async fn data_section(state: &AppState, principal_id: &str, csrf: &str) -> String {
-    let records = known_records(state, principal_id).await.unwrap_or_default();
+    let csrf = escape(csrf);
     let mut body = String::new();
     if !state.config.open_enrollment {
         body.push_str(&format!(
-            "<h2>Use an invitation</h2><p>This host takes people by invitation. Enter the code you were given, so you can link a computer and approve chat apps here.</p><form method=\"post\" action=\"/account/invitation\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><label>Invitation code <input type=\"text\" name=\"code\" required autocomplete=\"off\"></label><button type=\"submit\">Use the invitation</button></form>",
-            escape(csrf)
+            "<h2>Use an invitation</h2><p>This host takes people by invitation. Enter the code you were given, so you can link a computer and approve chat apps here.</p><form method=\"post\" action=\"/account/invitation\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><label>Invitation code <input type=\"text\" name=\"code\" required autocomplete=\"off\"></label><button type=\"submit\">Use the invitation</button></form>"
         ));
     }
     body.push_str(
-        "<h2>Your data</h2><p><a href=\"/account/export\">Download everything this host holds about you</a>: each record on this host as a package, and the host's own rows about you.</p>",
+        "<h2>Your data</h2><p><a href=\"/account/export\">Download everything this host holds about you</a>: each copy of a record on this host as a package, and the host's own rows about you.</p>",
     );
+    let listed = async {
+        let copies = owned_copies(state, principal_id).await?;
+        let links = link_only(state, principal_id, &copies).await?;
+        let open = state.directory.open_deletions(Some(principal_id)).await.map_err(internal)?;
+        Ok::<_, ApiError>((copies, links, open))
+    }
+    .await;
+    let (copies, links, open) = match listed {
+        Ok(listed) => listed,
+        Err(error) => {
+            crate::error::log("listing records on the account page", &error);
+            body.push_str("<p class=\"note\">The host could not list your records just now, so this page shows none of them. Reload the page to try again.</p>");
+            (Vec::new(), Vec::new(), Vec::new())
+        }
+    };
+    for copy in copies.iter().filter(|copy| !copy.deleting && copy.database_id.is_none()) {
+        body.push_str(&format!(
+            "<p class=\"note\">The host could not read the copy <code>{}</code>, so the download leaves it out. Ask the person who runs this host about it. You can still delete it below.</p>",
+            escape(&copy.athlete.resource_id)
+        ));
+    }
+    if !open.is_empty() {
+        body.push_str("<h2>Deletions not finished</h2><p>These deletions stopped partway. The host no longer lets anyone read or change what they name, and it finishes them the next time it starts. You can also finish them now.</p>");
+        let mut ordered: Vec<&DeletionRequest> = open.iter().filter(|request| request.kind == "account").collect();
+        ordered.extend(open.iter().filter(|request| request.kind == "record"));
+        for request in ordered {
+            let (action, fields) = if request.kind == "account" {
+                ("/account/delete", String::new())
+            } else {
+                let mut fields = String::new();
+                if let Some(athlete) = &request.athlete_id {
+                    fields.push_str(&format!("<input type=\"hidden\" name=\"athlete\" value=\"{}\">", escape(athlete)));
+                }
+                if let Some(record) = &request.database_id {
+                    fields.push_str(&format!("<input type=\"hidden\" name=\"record\" value=\"{}\">", escape(record)));
+                }
+                ("/account/records/delete", fields)
+            };
+            let mut what = label(request);
+            if let Some(first) = what.get_mut(..1) {
+                first.make_ascii_uppercase();
+            }
+            body.push_str(&format!(
+                "<form method=\"post\" action=\"{action}\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\">{fields}<input type=\"hidden\" name=\"confirm\" value=\"yes\"><p>{}: the deletion did not finish.</p><button type=\"submit\">Finish deleting</button></form>",
+                escape(&what)
+            ));
+        }
+    }
     body.push_str("<h2>Delete</h2><p class=\"note\">Deleting cannot be undone. The record on your computer stays yours. Backups that hold a deleted record are deleted when they reach the age the operator keeps backups for.</p>");
-    for record in &records {
-        let what = match &record.copy {
-            Some(_) => "the copy on this host, and its approvals and links",
-            None => "the approvals and the link of the record on your computer",
+    for copy in copies.iter().filter(|copy| !copy.deleting) {
+        let id = escape(&copy.athlete.resource_id);
+        let target = copy_target(copy, &copies);
+        let (named, record_field) = match &copy.database_id {
+            Some(database) => (
+                format!("Copy <code>{id}</code> of record <code>{}</code>", escape(database)),
+                format!("<input type=\"hidden\" name=\"record\" value=\"{}\">", escape(database)),
+            ),
+            None => (format!("Copy <code>{id}</code>, which the host could not read"), String::new()),
+        };
+        let what = if target.shared_rows {
+            "delete the copy on this host, and its approvals and links"
+        } else if copy.database_id.is_some() {
+            "delete this copy. Its approvals and links stay, because another copy of the same record is on this host"
+        } else {
+            "delete this copy"
         };
         body.push_str(&format!(
-            "<form method=\"post\" action=\"/account/records/delete\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"record\" value=\"{id}\"><p>Record <code>{id}</code>: delete {what}.</p><label><input type=\"checkbox\" name=\"confirm\" value=\"yes\" required> I understand this cannot be undone.</label><button type=\"submit\">Delete this record</button></form>",
-            csrf = escape(csrf),
-            id = escape(&record.database_id),
+            "<form method=\"post\" action=\"/account/records/delete\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"athlete\" value=\"{id}\">{record_field}<p>{named}{}: {what}.</p><label><input type=\"checkbox\" name=\"confirm\" value=\"yes\" required> I understand this cannot be undone.</label><button type=\"submit\">Delete this copy</button></form>",
+            state_note(&copy.athlete.state),
+        ));
+    }
+    for link in &links {
+        body.push_str(&format!(
+            "<form method=\"post\" action=\"/account/records/delete\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"record\" value=\"{id}\"><p>Record <code>{id}</code> on your computer: delete its approvals and its link.</p><label><input type=\"checkbox\" name=\"confirm\" value=\"yes\" required> I understand this cannot be undone.</label><button type=\"submit\">Delete this record</button></form>",
+            id = escape(&link.database_id),
         ));
     }
     body.push_str(&format!(
-        "<form method=\"post\" action=\"/account/delete\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><p>Delete your account: every record above, and everything this host holds about you.</p><label><input type=\"checkbox\" name=\"confirm\" value=\"yes\" required> I understand this cannot be undone.</label><button type=\"submit\">Delete my account</button></form>",
-        escape(csrf)
+        "<form method=\"post\" action=\"/account/delete\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><p>Delete your account: every record above, and everything this host holds about you.</p><label><input type=\"checkbox\" name=\"confirm\" value=\"yes\" required> I understand this cannot be undone.</label><button type=\"submit\">Delete my account</button></form>"
     ));
     body
 }
 
-fn left_note(left_on_server: bool) -> &'static str {
-    if left_on_server {
+fn left_note(state: &AppState) -> &'static str {
+    if state.storage.leaves_databases_on_server() {
         " The database on the operator's libSQL server was set up by the operator, who deletes it there."
     } else {
         ""
     }
+}
+
+/// The page after a deletion that did not finish: what was deleted, what is
+/// left, and how to go on.
+fn unfinished(outcome: &Deleted) -> Response {
+    let list = |items: &[String]| items.iter().map(|item| format!("<li>{}</li>", escape(item))).collect::<String>();
+    let mut body = String::from("<p>The host could not finish deleting. It keeps a note of what is left, and finishes it the next time it starts.</p>");
+    if !outcome.deleted.is_empty() {
+        body.push_str(&format!("<p>Deleted:</p><ul>{}</ul>", list(&outcome.deleted)));
+    }
+    body.push_str(&format!("<p>Not finished:</p><ul>{}</ul>", list(&outcome.left)));
+    body.push_str("<p>Part of a record whose deletion did not finish may be gone already, such as its photos. The host no longer lets anyone read or change it. To finish now, open <a href=\"/account\">your account page</a> and choose Finish deleting. If that fails too, the person who runs this host can see why in its log.</p>");
+    page(StatusCode::INTERNAL_SERVER_ERROR, "The deletion did not finish", &body)
 }
 
 /// `POST /account/invitation`: use an invitation code, on a host that takes
@@ -150,7 +461,42 @@ pub(crate) async fn use_invitation(State(state): State<Shared>, headers: HeaderM
     }
 }
 
-/// `POST /account/records/delete`: delete one record.
+fn not_yours() -> Box<Response> {
+    Box::new(message(StatusCode::NOT_FOUND, "Nothing was deleted", "That record is not one of yours on this host."))
+}
+
+/// The deletion a form names: a copy by its athlete ID, or a record by its
+/// database ID. A database ID that two copies share names neither.
+async fn chosen(
+    state: &AppState,
+    principal_id: &str,
+    athlete: &str,
+    record: &str,
+) -> Result<DeletionTarget, Box<Response>> {
+    let copies = owned_copies(state, principal_id).await.map_err(|error| Box::new(failed(error.message)))?;
+    let staying: Vec<&OwnedCopy> = copies.iter().filter(|copy| !copy.deleting).collect();
+    if !athlete.is_empty() {
+        let copy = staying.iter().find(|copy| copy.athlete.resource_id == athlete).ok_or_else(not_yours)?;
+        return Ok(copy_target(copy, &copies));
+    }
+    let matching: Vec<&&OwnedCopy> =
+        staying.iter().filter(|copy| copy.database_id.as_deref() == Some(record)).collect();
+    match matching.as_slice() {
+        [copy] => Ok(copy_target(copy, &copies)),
+        [] => {
+            let links = link_only(state, principal_id, &copies).await.map_err(|error| Box::new(failed(error.message)))?;
+            links.iter().find(|link| link.database_id == record).map(link_target).ok_or_else(not_yours)
+        }
+        _ => Err(Box::new(message(
+            StatusCode::BAD_REQUEST,
+            "Choose a copy",
+            "This host has more than one copy of that record, so nothing was deleted. Delete each copy with its own button on the account page.",
+        ))),
+    }
+}
+
+/// `POST /account/records/delete`: delete one copy, or one record on a linked
+/// computer, or finish its deletion.
 pub(crate) async fn delete_record(State(state): State<Shared>, headers: HeaderMap, body: Bytes) -> Response {
     if state.config.connector.is_none() {
         return not_running();
@@ -167,24 +513,59 @@ pub(crate) async fn delete_record(State(state): State<Shared>, headers: HeaderMa
             "Tick the box to say you understand, then delete again.",
         );
     }
-    let records = match known_records(&state, &session.principal_id).await {
-        Ok(records) => records,
-        Err(error) => return failed(error.message),
+    let principal_id = &session.principal_id;
+    let (athlete, record) = (form.one("athlete"), form.one("record"));
+    if athlete.is_empty() && record.is_empty() {
+        return message(StatusCode::BAD_REQUEST, "Nothing was deleted", "Choose a record on the account page.");
+    }
+    let _person = person_lock(principal_id).await;
+    // A deletion that did not finish goes on from where it stopped.
+    let open = match state.directory.open_deletions(Some(principal_id)).await {
+        Ok(open) => open,
+        Err(error) => return failed(error),
     };
-    let Some(record) = records.iter().find(|record| record.database_id == form.one("record")) else {
-        return message(StatusCode::NOT_FOUND, "Nothing was deleted", "That record is not one of yours on this host.");
+    let unfinished_one = open.iter().find(|request| {
+        request.kind == "record"
+            && if athlete.is_empty() {
+                request.athlete_id.is_none() && request.database_id.as_deref() == Some(record)
+            } else {
+                request.athlete_id.as_deref() == Some(athlete)
+            }
+    });
+    let target = match unfinished_one {
+        Some(request) => DeletionTarget {
+            athlete_id: request.athlete_id.clone(),
+            database_id: request.database_id.clone(),
+            shared_rows: request.shared_rows,
+        },
+        None => match chosen(&state, principal_id, athlete, record).await {
+            Ok(target) => target,
+            Err(response) => return *response,
+        },
     };
-    match delete_one(&state, &session.principal_id, record).await {
-        Ok((_, left)) => message(
+    match delete(&state, principal_id, &[target], false).await {
+        Ok(outcome) if outcome.left.is_empty() && outcome.unknown_record => message(
+            StatusCode::OK,
+            "The copy is deleted",
+            &format!("This host no longer holds this copy. The host could not read which record it was, so the approvals and links of that record stay. Your account page lists them, and you can withdraw or delete them there.{}", left_note(&state)),
+        ),
+        Ok(outcome) if outcome.left.is_empty() && outcome.kept_shared => message(
+            StatusCode::OK,
+            "The copy is deleted",
+            &format!("This host no longer holds this copy. Its approvals and links stay, because another copy of the same record is still on this host.{}", left_note(&state)),
+        ),
+        Ok(outcome) if outcome.left.is_empty() => message(
             StatusCode::OK,
             "The record is deleted",
-            &format!("This host no longer holds the record, its approvals, or its links.{}", left_note(left)),
+            &format!("This host no longer holds the record, its approvals, or its links.{}", left_note(&state)),
         ),
+        Ok(outcome) => unfinished(&outcome),
+        // The request was not saved, so nothing was deleted.
         Err(error) => failed(error.message),
     }
 }
 
-/// `POST /account/delete`: delete the whole account.
+/// `POST /account/delete`: delete the whole account, or finish its deletion.
 pub(crate) async fn delete_account(State(state): State<Shared>, headers: HeaderMap, body: Bytes) -> Response {
     if state.config.connector.is_none() {
         return not_running();
@@ -202,22 +583,26 @@ pub(crate) async fn delete_account(State(state): State<Shared>, headers: HeaderM
         );
     }
     match delete_all(&state, &session.principal_id).await {
-        Ok((_, left)) => {
+        Ok(outcome) if outcome.account => {
             let mut response = message(
                 StatusCode::OK,
                 "Your account is deleted",
-                &format!("This host no longer holds your records or your account.{}", left_note(left)),
+                &format!("This host no longer holds your records or your account.{}", left_note(&state)),
             );
             set_cookie(&mut response, super::pages::SESSION_COOKIE, "", 0);
             response
         }
+        Ok(outcome) => unfinished(&outcome),
+        // The requests were not saved, so nothing was deleted.
         Err(error) => failed(error.message),
     }
 }
 
+// ---- The download ------------------------------------------------------------------------
+
 /// `GET /account/export`: a zip of everything the host holds about the person:
-/// each record on this host as a package, and `directory.json` with the host's
-/// own rows about them.
+/// each copy on this host as a package, `directory.json` with the host's own
+/// rows about them, and `INCOMPLETE.txt` when a copy could not be included.
 pub(crate) async fn export(State(state): State<Shared>, headers: HeaderMap) -> Response {
     if state.config.connector.is_none() {
         return not_running();
@@ -241,45 +626,86 @@ pub(crate) async fn export(State(state): State<Shared>, headers: HeaderMap) -> R
     }
 }
 
-/// The host's own rows about one person, as JSON.
-async fn directory_data(state: &AppState, principal_id: &str, records: &[KnownRecord]) -> ApiResult<Value> {
+/// One copy in the download, and why it is left out when it is.
+type Packed<'a> = (&'a OwnedCopy, Option<&'static str>);
+
+/// The host's own rows about one person, as JSON: one entry for each copy,
+/// with its state and its package or why it is left out, one for each record
+/// only on a linked computer, and every other row about them.
+async fn directory_data(state: &AppState, principal_id: &str, packed: &[Packed<'_>]) -> ApiResult<Value> {
     let directory = &state.directory;
     let failed = |error: crate::db::DbError| ApiError::internal("directory", error);
+    let links = directory.computer_links(principal_id).await.map_err(failed)?;
+    let live = |database_id: &str| {
+        links.iter().find(|link| link.unlinked_at.is_none() && link.database_id == database_id).cloned()
+    };
     let mut grants = Vec::new();
     let mut reads = Vec::new();
-    for athlete in records.iter().filter_map(|record| record.copy.as_ref()) {
-        for grant in directory.grants_for_athlete(&athlete.resource_id).await.map_err(failed)? {
-            grants.push(json!({ "athlete_id": athlete.resource_id, "grant": grant }));
+    let mut records = Vec::new();
+    for (copy, left_out) in packed {
+        let athlete_id = &copy.athlete.resource_id;
+        for grant in directory.grants_for_athlete(athlete_id).await.map_err(failed)? {
+            grants.push(json!({ "athlete_id": athlete_id, "grant": grant }));
         }
-        for entry in directory.access_log(&athlete.resource_id, "0000-01-01", "9999-12-31").await.map_err(failed)? {
-            reads.push(json!({ "athlete_id": athlete.resource_id, "read": entry }));
+        for entry in directory.access_log(athlete_id, "0000-01-01", "9999-12-31").await.map_err(failed)? {
+            reads.push(json!({ "athlete_id": athlete_id, "read": entry }));
         }
+        records.push(json!({
+            "athlete_id": athlete_id,
+            "database_id": copy.database_id,
+            "state": copy.athlete.state,
+            "on_this_host": true,
+            "package": left_out.is_none().then(|| format!("records/{athlete_id}.zip")),
+            "not_included": left_out,
+            "deletion_unfinished": copy.deleting,
+            "linked_computer": copy.database_id.as_deref().and_then(live),
+        }));
     }
-    let shown: Vec<Value> = records
-        .iter()
-        .map(|record| {
-            json!({
-                "database_id": record.database_id,
-                "athlete_id": record.copy.as_ref().map(|athlete| &athlete.resource_id),
-                "on_this_host": record.copy.is_some(),
-                "linked_computer": record.link,
-            })
-        })
-        .collect();
+    for link in links.iter().filter(|link| link.unlinked_at.is_none()) {
+        if packed.iter().any(|(copy, _)| copy.database_id.as_deref() == Some(link.database_id.as_str())) {
+            continue;
+        }
+        records.push(json!({
+            "athlete_id": null,
+            "database_id": link.database_id,
+            "on_this_host": false,
+            "package": null,
+            "not_included": null,
+            "deletion_unfinished": false,
+            "linked_computer": link,
+        }));
+    }
+    let athlete_ids: Vec<String> = packed.iter().map(|(copy, _)| copy.athlete.resource_id.clone()).collect();
     Ok(json!({
         "exported_at": crate::directory::now(),
+        "complete": packed.iter().all(|(_, left_out)| left_out.is_none()),
         "person": directory.principal_by_id(principal_id).await.map_err(failed)?,
-        "records": shown,
+        "records": records,
         "grants": grants,
         "reads": reads,
         "chat_app_approvals": directory.chat_app_approvals(principal_id).await.map_err(failed)?,
         "consents": directory.consents(principal_id).await.map_err(failed)?,
+        "computer_links": links,
         "audit_log": directory.audit_of(principal_id).await.map_err(failed)?,
+        "rows": directory.rows_about(principal_id, &athlete_ids).await.map_err(failed)?,
     }))
 }
 
+/// The notice at the top of a download that leaves a copy out.
+fn incomplete_notice(packed: &[Packed<'_>]) -> String {
+    let mut text =
+        String::from("This download is not complete.\n\nThese copies of your records on this host are not in it:\n\n");
+    for (copy, left_out) in packed {
+        if let Some(reason) = left_out {
+            text.push_str(&format!("- {}: {reason}\n", copy.athlete.resource_id));
+        }
+    }
+    text.push_str("\ndirectory.json lists every copy, with the reason for each one that is left out. Ask the person who runs this host about the copies that are missing. Your account page says who that is.\n");
+    text
+}
+
 async fn export_zip(state: &AppState, principal_id: &str) -> ApiResult<Vec<u8>> {
-    let records = known_records(state, principal_id).await?;
+    let copies = owned_copies(state, principal_id).await?;
     let folder = state.storage.staging().join("account-exports").join(uuid::Uuid::new_v4().simple().to_string());
     let work = async {
         let write = |path: std::path::PathBuf, bytes: &[u8]| -> ApiResult<()> {
@@ -287,11 +713,31 @@ async fn export_zip(state: &AppState, principal_id: &str) -> ApiResult<Vec<u8>> 
                 .and_then(|()| std::fs::write(&path, bytes))
                 .map_err(|error| ApiError::internal("writing an export", error))
         };
-        let data = directory_data(state, principal_id, &records).await?;
+        let mut packed: Vec<Packed<'_>> = Vec::new();
+        for copy in &copies {
+            let id = &copy.athlete.resource_id;
+            let left_out = if copy.deleting {
+                Some(BEING_DELETED)
+            } else if copy.database_id.is_none() {
+                Some(UNREADABLE)
+            } else {
+                match crate::api::export_zip(state, id).await {
+                    Ok((bytes, _)) => {
+                        write(folder.join("records").join(format!("{id}.zip")), &bytes)?;
+                        None
+                    }
+                    Err(error) => {
+                        crate::error::log("packing a copy for an account download", &error);
+                        Some(UNPACKABLE)
+                    }
+                }
+            };
+            packed.push((copy, left_out));
+        }
+        let data = directory_data(state, principal_id, &packed).await?;
         write(folder.join("directory.json"), serde_json::to_string_pretty(&data).unwrap_or_default().as_bytes())?;
-        for athlete in records.iter().filter_map(|record| record.copy.as_ref()) {
-            let (bytes, _) = crate::api::export_zip(state, &athlete.resource_id).await?;
-            write(folder.join("records").join(format!("{}.zip", athlete.resource_id)), &bytes)?;
+        if packed.iter().any(|(_, left_out)| left_out.is_some()) {
+            write(folder.join("INCOMPLETE.txt"), incomplete_notice(&packed).as_bytes())?;
         }
         crate::package_zip::pack(&folder).map_err(|error| ApiError::internal("packing an export", error))
     };

@@ -4475,7 +4475,7 @@
           "account"
         ],
         "summary": "Show the account page",
-        "description": "Show the athlete's account page: the approved chat apps, with a button to withdraw each, the linked computers, with a button to unlink each, the consents, and who runs the host. Without a session, the page sends the browser to sign in.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "description": "Show the athlete's account page: the approved chat apps, with a button to withdraw each, the linked computers, with a button to unlink each, the consents, each copy of a record on this host, with a button to delete each, any deletion that did not finish, with a button to finish it, and who runs the host. A copy the host cannot read is named with a notice. Without a session, the page sends the browser to sign in.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
         "security": [],
         "responses": {
           "200": {
@@ -4817,7 +4817,7 @@
           "account"
         ],
         "summary": "Download an account's data",
-        "description": "Download a zip of everything this host holds about the signed-in person: each record on this host as a package, in `records/`, and `directory.json` with the host's own rows about them, such as grants, read counts, chat app approvals, consents, computer links, and the audit log of their records (spec section 15.4).\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "description": "Download a zip of everything this host holds about the signed-in person: each copy of a record on this host as a package, in `records/<athlete id>.zip`, and `directory.json` with the host's own rows about them, such as each copy with its state, grants, read counts, apps, chat app approvals, consents, computer links, and the audit log of their records (spec section 15.4). Two copies of one record are both there, and so are copies that moved away or are arriving. A copy the host cannot read or pack is named in `directory.json` with a plain reason, and `INCOMPLETE.txt` at the top of the zip says the download is not complete.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
         "security": [],
         "responses": {
           "200": {
@@ -4847,7 +4847,7 @@
           "account"
         ],
         "summary": "Delete a whole record",
-        "description": "Delete one of the person's records: its storage, its directory rows, the copies a restore, a migration, or a move kept, and its chat app approvals, consents, and computer links. A deletion record keeps what was deleted and when, without health data. Backups that hold it go when they are older than `backup_retention_days`. The record on the athlete's own computer stays.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "description": "Delete one copy of the person's record on this host, named by its athlete ID, or a record on a linked computer, named by its database ID: its photos, its storage, its directory rows, the copies a restore, a migration, or a move kept, and its chat app approvals, consents, and computer links. While another copy of the same record stays on this host, the approvals, consents, and links stay for it. The host saves the deletion before it starts, so a deletion that stops partway is finished when the host starts, or when the athlete sends the form again. The page then names what was deleted and what is left. A deletion record keeps what was deleted and when, without health data. Backups that hold it go when they are older than `backup_retention_days`. The record on the athlete's own computer stays.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
         "security": [],
         "requestBody": {
           "required": true,
@@ -4880,7 +4880,7 @@
           "account"
         ],
         "summary": "Delete an account",
-        "description": "Delete every record of the person, as deleting a record does, and then everything else this host holds about them: grants and guardianships they hold, invitations, remembered answers, and their sign-in on the host's pages.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "description": "Delete every copy and record of the person, as deleting a record does, with a deletion record for each, and then everything else this host holds about them: grants and guardianships they hold, invitations, remembered answers, and their sign-in on the host's pages. When a record cannot be deleted, the account stays, the page names what was deleted and what is left, and the host finishes the deletion when it starts, or when the athlete sends the form again.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
         "security": [],
         "requestBody": {
           "required": true,
@@ -6047,6 +6047,10 @@
             "type": "string",
             "minLength": 1
           },
+          "athlete": {
+            "type": "string",
+            "minLength": 1
+          },
           "record": {
             "type": "string",
             "minLength": 1
@@ -6058,7 +6062,6 @@
         },
         "required": [
           "csrf",
-          "record",
           "confirm"
         ],
         "additionalProperties": false

@@ -24,21 +24,31 @@ Set `operator` in the configuration file: your name, how to reach you, and every
 
 ## Delete a record or an account
 
-The athlete deletes one record, or the whole account, on the account page. This cannot be undone. The host removes:
+The athlete deletes one copy of a record, or the whole account, on the account page. This cannot be undone. The host removes:
 
-- the record's storage, and the copies that a restore or a move between hosts left in the data folder;
-- on a libSQL server, the database the host made, and the record's files in the bucket;
+- the record's storage, the copies that a restore or a move between hosts left in the data folder, and its photo uploads and unfinished writes;
+- on a libSQL server, the record's files in the bucket, and then the database the host made;
 - the record's entries in the host's directory database, and its chat app approvals, consents, and computer links.
+
+When the host holds two copies of one record, the athlete deletes each one by itself. The chat app approvals, consents, and computer links go with the last copy, because the other copy still uses them.
+
+When the host cannot read a copy, it does not know which record the copy holds. Deleting that copy leaves the approvals and links of that record, and the page says so. The athlete can remove them on the account page.
+
+The host notes each deletion before it starts, and notes each step when it is done. If a step fails, for example because the bucket does not answer, the deletion stops. The page then names what was deleted and what is left. Nobody can read, change, or restore what is left, and `ath-host backup` and `ath-host migrate` leave it out. After the host next starts, it finishes the deletion while it serves. The athlete can also finish it on the account page. If it fails again, the host writes it to its log.
+
+With libSQL storage, the host deletes the record's files in the bucket before its database. The database lists the files, so if the list cannot be read, the host stops before it deletes the database. If the provider says that the database is not there, or the database has no record tables, there are no files to delete, and the host goes on. That happens when creating a record failed partway.
 
 `ath-host migrate` keeps its copies of each record in `<backup folder>/<athlete id>/`, the folder you named with `--backup`. The host does not know that folder, so it does not delete those copies. When an athlete deletes a record or an account, delete that athlete's folder there yourself.
 
 The directory database is the host's own list of people, records, apps, and access. With folder storage, it is `host.sqlite` in the data folder.
 
-Backups that hold the record are deleted once they are older than `backup_retention_days`. The host keeps a deletion record with the IDs and the time, and no health data. The record on the athlete's own computer stays theirs.
+Backups that hold the record are deleted once they are older than `backup_retention_days`. The host keeps a deletion record for each copy and for the account, with the IDs and the time, and no health data. The record on the athlete's own computer stays theirs.
 
 ## Give people their data
 
-On the account page, the athlete downloads everything the host holds about them as one zip file. It has each record on this host as a package, the portable copy of a record that `ath export` writes. It also has `directory.json`, the entries about them in the host's directory database, such as approvals, consents, and what was read.
+On the account page, the athlete downloads everything the host holds about them as one zip file. It has each copy of a record on this host as a package, the portable copy of a record that `ath export` writes. Copies that are moving to another host, moved away, or arriving are in it too. It also has `directory.json`, the entries about them in the host's directory database, such as each copy and its state, apps, approvals, consents, and what was read.
+
+If the host cannot read or pack a copy, the download still has the rest. `directory.json` names that copy with a plain reason, and `INCOMPLETE.txt` at the top of the zip says that the download is not complete. The account page names the copy too. Check that copy's folder or database, and the host's log.
 
 ## Keep backups for a set time
 

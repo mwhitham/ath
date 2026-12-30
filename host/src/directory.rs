@@ -16,12 +16,21 @@ use sha2::{Digest, Sha256};
 use crate::db::{first_integer, integer, text, Db, DbError, DbResult, Row};
 
 mod connector;
+mod deletion;
+mod export;
 mod operator;
 pub use connector::{
     ChatAppApproval, ChatAppRequest, ComputerLink, Consent, LinkStanding, PageSession, PendingSignIn, LIVE_REQUESTS,
     REQUEST_SECONDS, SESSION_SECONDS, SIGN_IN_SECONDS,
 };
+pub use deletion::{DeletionRequest, DeletionStep, DeletionTarget};
 pub use operator::{Actor, AuditEvent, Deletion};
+
+/// The condition that leaves out a copy an unfinished deletion names. Such a
+/// copy is gone for every reader and writer, though its row stays until its
+/// deletion finishes.
+const NOT_BEING_DELETED: &str =
+    "NOT EXISTS (SELECT 1 FROM deletion_requests AS deleting WHERE deleting.athlete_id = athletes.resource_id)";
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS host_settings (
@@ -204,6 +213,10 @@ UPDATE app_connections SET main = 1, approved_at = connected_at;
 /// record counts as the owner's way in, so a mistyped client ID can never stand
 /// in for it. Every app row made before this step was made by the app's own
 /// request, so each one counts as used from when it connected.
+///
+/// `deletion_requests` holds each deletion from the account page until it is
+/// finished, with the steps done so far (D401). A record has at most one,
+/// and a person at most one for the whole account.
 const STEP_3: &str = "
 ALTER TABLE app_connections ADD COLUMN first_used_at TEXT;
 UPDATE app_connections SET first_used_at = connected_at;
@@ -287,6 +300,22 @@ CREATE TABLE IF NOT EXISTS deletions (
   deleted_at TEXT NOT NULL,
   backups_expire_at TEXT NOT NULL
 ) STRICT;
+CREATE TABLE IF NOT EXISTS deletion_requests (
+  request_id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('record', 'account')),
+  principal_id TEXT NOT NULL,
+  athlete_id TEXT UNIQUE,
+  database_id TEXT,
+  shared_rows INTEGER NOT NULL CHECK (shared_rows IN (0, 1)),
+  requested_at TEXT NOT NULL,
+  photos_deleted_at TEXT,
+  storage_deleted_at TEXT,
+  CHECK (kind = 'account' OR athlete_id IS NOT NULL OR database_id IS NOT NULL)
+) STRICT;
+CREATE UNIQUE INDEX IF NOT EXISTS deletion_requests_link_idx ON deletion_requests (principal_id, database_id)
+  WHERE kind = 'record' AND athlete_id IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS deletion_requests_account_idx ON deletion_requests (principal_id)
+  WHERE kind = 'account';
 ";
 
 use crate::shapes::PendingOffer;
@@ -735,22 +764,28 @@ impl Directory {
         self.athlete(&resource_id).await?.ok_or_else(|| DbError("athlete was not stored".into()))
     }
 
+    /// The athlete row, unless an unfinished deletion names it.
     pub async fn athlete(&self, resource_id: &str) -> DbResult<Option<Athlete>> {
         if !valid_resource_id(resource_id) {
             return Ok(None);
         }
         let rows = self
             .db
-            .query(&format!("SELECT {ATHLETE_COLUMNS} FROM athletes WHERE resource_id = ?1"), vec![t(resource_id)])
+            .query(
+                &format!("SELECT {ATHLETE_COLUMNS} FROM athletes WHERE resource_id = ?1 AND {NOT_BEING_DELETED}"),
+                vec![t(resource_id)],
+            )
             .await?;
         Ok(rows.first().map(athlete))
     }
 
+    /// The owner's records that are not retired, and that no unfinished
+    /// deletion names.
     pub async fn athletes_owned_by(&self, principal_id: &str) -> DbResult<Vec<Athlete>> {
         let rows = self
             .db
             .query(
-                &format!("SELECT {ATHLETE_COLUMNS} FROM athletes WHERE owner_principal_id = ?1 AND state <> 'retired' ORDER BY created_at, resource_id"),
+                &format!("SELECT {ATHLETE_COLUMNS} FROM athletes WHERE owner_principal_id = ?1 AND state <> 'retired' AND {NOT_BEING_DELETED} ORDER BY created_at, resource_id"),
                 vec![t(principal_id)],
             )
             .await?;
@@ -765,7 +800,7 @@ impl Directory {
             .query(
                 &format!(
                     "SELECT {ATHLETE_COLUMNS} FROM athletes
-                     WHERE owner_principal_id = ?1 AND state <> 'retired'
+                     WHERE owner_principal_id = ?1 AND state <> 'retired' AND {NOT_BEING_DELETED}
                        AND NOT EXISTS (SELECT 1 FROM app_connections AS app
                                        WHERE app.resource_id = athletes.resource_id
                                          AND app.client_id = ?2 AND app.disconnected_at IS NOT NULL)
@@ -1014,11 +1049,17 @@ impl Directory {
         self.app(resource_id, client_id).await
     }
 
+    /// Every record on the host that is not retired, for `ath-host backup` and
+    /// `ath-host migrate`. A copy that an unfinished deletion names is left
+    /// out: the athlete asked to delete it, so no new backup or migration copy
+    /// of it is made (D401).
     pub async fn all_athletes(&self) -> DbResult<Vec<Athlete>> {
         let rows = self
             .db
             .query(
-                &format!("SELECT {ATHLETE_COLUMNS} FROM athletes WHERE state <> 'retired' ORDER BY resource_id"),
+                &format!(
+                    "SELECT {ATHLETE_COLUMNS} FROM athletes WHERE state <> 'retired' AND {NOT_BEING_DELETED} ORDER BY resource_id"
+                ),
                 Vec::new(),
             )
             .await?;
@@ -1230,6 +1271,7 @@ impl Directory {
                 &format!(
                     "SELECT {}, {} FROM grants g JOIN athletes a ON a.resource_id = g.resource_id
                      WHERE g.coach_principal_id = ?1 AND g.client_id = ?2 AND g.revoked_at IS NULL AND a.state <> 'retired'
+                       AND NOT EXISTS (SELECT 1 FROM deletion_requests AS deleting WHERE deleting.athlete_id = a.resource_id)
                        AND (g.ends_at IS NULL OR g.ends_at > ?3)
                      ORDER BY a.resource_id",
                     ATHLETE_COLUMNS.split(", ").map(|c| format!("a.{c}")).collect::<Vec<_>>().join(", "),
@@ -1488,11 +1530,16 @@ impl Directory {
     }
 
     /// Erasures that were requested and never completed: (intent, athlete, record, reason).
+    /// An erasure in a record that is being deleted is left out: the deletion
+    /// removes the whole record, and the erasure note with it.
     pub async fn unfinished_erasure_intents(&self) -> DbResult<Vec<(String, String, String, String)>> {
         let rows = self
             .db
             .query(
-                "SELECT intent_id, resource_id, record_id, reason_code FROM erasure_intents WHERE completed_at IS NULL ORDER BY requested_at",
+                "SELECT intent_id, resource_id, record_id, reason_code FROM erasure_intents
+                 WHERE completed_at IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM deletion_requests AS deleting WHERE deleting.athlete_id = erasure_intents.resource_id)
+                 ORDER BY requested_at",
                 Vec::new(),
             )
             .await?;
