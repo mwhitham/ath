@@ -19,7 +19,6 @@ import ai.athleticstandard.host.HostTokenStore
 import ai.athleticstandard.host.KeystoreTokenStore
 import ai.athleticstandard.host.MemoryTokenStore
 import ai.athleticstandard.host.PreparedWrite
-import ai.athleticstandard.host.capabilitiesFromJson
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONObject
@@ -33,6 +32,8 @@ import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -75,6 +76,35 @@ class HostTest {
         signIn.signIn(TestBrowser())
         return signIn
     }
+
+    /**
+     * The connector part of [body], read by the public client from a one-reply server on
+     * this device. The test host runs no connector, so this stands in for a host that does.
+     */
+    private fun connectorFrom(body: String): ConnectorCapabilities? =
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+            val reply = Thread {
+                server.accept().use { socket ->
+                    val request = socket.getInputStream().bufferedReader()
+                    do {
+                        val line = request.readLine()
+                    } while (!line.isNullOrEmpty())
+                    val bytes = body.toByteArray()
+                    socket.getOutputStream().apply {
+                        write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
+                            "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n").toByteArray())
+                        write(bytes)
+                        flush()
+                    }
+                }
+            }
+            reply.start()
+            try {
+                HostClient("http://127.0.0.1:${server.localPort}") { "" }.capabilities().connector
+            } finally {
+                reply.join(10_000)
+            }
+        }
 
     private fun code(body: () -> Unit): String? = try {
         body()
@@ -308,15 +338,15 @@ class HostTest {
         val connector = """"mcp":"https://records.example.org/mcp",""" +
             """"protected_resource":"https://records.example.org/.well-known/oauth-protected-resource/mcp",""" +
             """"links":"wss://records.example.org/v1/links","account":"https://records.example.org/account","link_protocol":1"""
-        assertNull(capabilitiesFromJson("{$capabilities}").connector)
+        assertNull(connectorFrom("{$capabilities}"))
         assertEquals(
             ConnectorCapabilities("https://records.example.org/mcp",
                 "https://records.example.org/.well-known/oauth-protected-resource/mcp", "wss://records.example.org/v1/links", 1,
                 "https://records.example.org/account", "computer-app"),
-            capabilitiesFromJson("""{$capabilities,"connector":{$connector,"computer_client_id":"computer-app"}}""").connector,
+            connectorFrom("""{$capabilities,"connector":{$connector,"computer_client_id":"computer-app"}}"""),
         )
         // A host that names no computer app links no computer.
-        val linksNone = capabilitiesFromJson("""{$capabilities,"connector":{$connector}}""").connector
+        val linksNone = connectorFrom("""{$capabilities,"connector":{$connector}}""")
         assertEquals("https://records.example.org/mcp", linksNone?.mcp)
         assertNull(linksNone?.computerClientId)
     }
