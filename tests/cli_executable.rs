@@ -449,3 +449,26 @@ fn a_tool_skill_left_by_an_older_ath_is_noted_until_ath_skill_install() {
     let after = ath(folder.path(), &["stats", "--json"], b"");
     assert_eq!((after.status, after.stderr.as_str()), (0, ""));
 }
+
+/// A reader that stops early, such as `ath stats | head -n 1` or `grep -q`,
+/// closes the pipe. `ath` still finishes the command with its own status and
+/// prints no error about the closed pipe.
+#[test]
+fn a_reader_that_stops_early_gets_no_error() {
+    let folder = private_folder();
+    let path = demo_copy(folder.path());
+    let (reader, writer) = std::io::pipe().unwrap();
+    // Nothing reads this pipe, so the first write fails as a closed pipe.
+    drop(reader);
+    let output = Command::new(env!("CARGO_BIN_EXE_ath"))
+        .args(["stats", "--file", path.to_str().unwrap()])
+        .current_dir(folder.path())
+        .env_clear()
+        .stdin(Stdio::null())
+        .stdout(writer)
+        .stderr(Stdio::piped())
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert_eq!((output.status.code(), stderr.as_str()), (Some(0), ""));
+}

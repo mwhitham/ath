@@ -16,7 +16,7 @@ pub mod runtime;
 pub mod spec;
 
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, IsTerminal};
+use std::io::{BufRead, BufReader, IsTerminal, Write};
 
 pub use parse::{Args, Outcome, Parsed, PositiveInteger};
 pub use runtime::{CommandResult, Confirm, Context, Failure, Io, Services, Terminal};
@@ -117,7 +117,7 @@ pub fn main() -> i32 {
     let env: BTreeMap<String, String> = std::env::vars_os()
         .map(|(key, value)| (key.to_string_lossy().into_owned(), value.to_string_lossy().into_owned()))
         .collect();
-    let mut out = stdout.lock();
+    let mut out = QuietWhenClosed { inner: stdout.lock(), closed: false };
     let mut err = stderr.lock();
     let mut input = stdin.lock();
     let mut open_terminal = open_controlling_terminal;
@@ -131,6 +131,44 @@ pub fn main() -> i32 {
         env,
     };
     run(&argv, io, Services::default())
+}
+
+/// Standard output that drops its text once the program reading it has
+/// stopped, as `head -n 1` or `grep -q` do. The command still finishes and
+/// returns its own status, without an error about the closed pipe.
+struct QuietWhenClosed<W> {
+    inner: W,
+    closed: bool,
+}
+
+impl<W> QuietWhenClosed<W> {
+    fn quiet<T>(&mut self, result: std::io::Result<T>, closed: T) -> std::io::Result<T> {
+        match result {
+            Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => {
+                self.closed = true;
+                Ok(closed)
+            }
+            other => other,
+        }
+    }
+}
+
+impl<W: Write> Write for QuietWhenClosed<W> {
+    fn write(&mut self, text: &[u8]) -> std::io::Result<usize> {
+        if self.closed {
+            return Ok(text.len());
+        }
+        let result = self.inner.write(text);
+        self.quiet(result, text.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        if self.closed {
+            return Ok(());
+        }
+        let result = self.inner.flush();
+        self.quiet(result, ())
+    }
 }
 
 /// The width of a stream that is a terminal.
