@@ -397,7 +397,10 @@ pub fn result(mode: Mode, executed: &Executed) -> CallToolResult {
     let summary = match (failed, mode) {
         (true, _) => format!("{} stopped: {}", ran.shown, if message.is_empty() { "it failed" } else { &message }),
         (false, Mode::Preview) => format!("Preview of {}. Nothing was saved.", ran.shown.replace(" --json", "")),
-        (false, Mode::Save) => format!("Done: {}.", ran.shown),
+        (false, Mode::Save) => {
+            let printed = if value.is_none() { leading_object(&ran.stdout) } else { None };
+            save_summary(&ran.shown, value.as_ref().or(printed.as_ref()))
+        }
         (false, Mode::Run) => format!("Ran {}.", ran.shown),
     };
     let mut content = vec![ContentBlock::text(summary)];
@@ -421,6 +424,32 @@ pub fn result(mode: Mode, executed: &Executed) -> CallToolResult {
     let mut result = if failed { CallToolResult::error(content) } else { CallToolResult::success(content) };
     result.structured_content = structured;
     result
+}
+
+/// The JSON object at the start of what a command printed, when a sentence
+/// follows it. `ath migrate` on a record that is current, and `ath repair`
+/// with nothing to repair, print their preview and then a sentence, and report
+/// nothing. The preview says `write_confirmed: false`.
+fn leading_object(stdout: &str) -> Option<Value> {
+    let first = serde_json::Deserializer::from_str(stdout.trim_start()).into_iter::<Value>().next()?;
+    first.ok().filter(Value::is_object)
+}
+
+/// The summary of a save that ran to the end, from what its result says it
+/// did. The result is what the command reported, or else the JSON it printed
+/// first. A result that says it wrote nothing, with `write_confirmed` or
+/// `sync_on` false, or that it was `already_on`, never says "Done" (D406). A
+/// save that writes reports what it wrote, so its own preview never decides the
+/// line.
+fn save_summary(shown: &str, value: Option<&Value>) -> String {
+    let says = |name: &str| value.and_then(|value| value.get(name)).and_then(Value::as_bool);
+    if says("already_on") == Some(true) {
+        format!("Nothing changed: {shown}. It was already on.")
+    } else if says("write_confirmed") == Some(false) || says("sync_on") == Some(false) {
+        format!("Nothing was saved: {shown}.")
+    } else {
+        format!("Done: {shown}.")
+    }
 }
 
 /// The JSON a command printed, when all it printed is JSON.

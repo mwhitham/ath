@@ -10,7 +10,7 @@ Every command that changes your record shows what it will do first, and asks onc
 
 | Option | What it does |
 | --- | --- |
-| `--json` | Prints the result as JSON, a structured text format, for an AI agent or a script. On a command that writes, `--json` only previews. It never confirms a write. |
+| `--json` | Prints the result as JSON, a structured text format, for an AI agent or a script. On a command that writes, `--json` alone only previews. With `--yes` too, `ath pull`, `ath sync on`, and `ath apply --save` write and print the result as JSON. Every other command still only previews. |
 | `-y, --yes` | Answers yes in advance to the one question a write asks. Read the preview first. |
 | `--dry-run` | Where a command offers it, shows the write and writes nothing. |
 | `--file <path>` | Works on a record other than the one in this folder. |

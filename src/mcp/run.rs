@@ -64,7 +64,9 @@ pub struct Ran {
 }
 
 /// The saving commands that also print their result as JSON when `--yes` and
-/// `--json` are given together.
+/// `--json` are given together: `pull` (D358), `sync on` (D406), and `apply
+/// --save`. Every other command reads `--json` as a preview (rule S18), so its
+/// save gets `--yes` alone.
 fn save_prints_json(path: &[&str]) -> bool {
     matches!(path, ["pull"] | ["sync", "on"] | ["apply"])
 }

@@ -4,4 +4,6 @@
 
 The entry names your record by its full path, and it runs only while the computer is on. On a Mac, each run writes what it printed to a log file in `~/Library/Logs/athleticstandard`.
 
+With `--json` alone, `ath sync on` prints the entry it would add and adds nothing. The JSON names the record, how many hours apart the pulls run, the scheduler, and the command the scheduler runs. With `--json` and `--yes`, it adds the entry and prints only the result as JSON. An AI app that uses the `ath` connector adds the entry this way, after it shows you the preview and you allow the change.
+
 Set up a schedule once a provider works with a pull by hand. [Pull new data on a schedule](/guides/connect/pull-on-a-schedule) walks through it.
