@@ -19,7 +19,7 @@ A provider is a company whose device or app measured your data, such as Polar or
 
 **What goes out:** your sign-in, and a request for a range of days. Polar also gets a random member ID the first time you connect. Nothing from your record goes to the provider.
 
-**What comes back:** your data from that provider, which `ath` previews before it writes.
+**What comes back:** your data from that provider. A pull you run shows a preview before it writes. Pulls on a schedule and `ath pull --date` write without one, as [Ways to add your data](/guides/add-data/ways-to-add-data) explains.
 
 Importing a file with [`ath import`](/cli/import), such as an Apple Health export, sends nothing. `ath` reads the file on your computer.
 

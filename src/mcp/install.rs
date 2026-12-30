@@ -1300,6 +1300,15 @@ pub fn remove(context: &mut Context<'_>, args: &Args) -> CommandResult {
                 ("cleared", "it had no entry named ath; its saved settings were cleared".to_string())
             }
             Ok(Found::Missing) => ("none", "it had no entry named ath, so nothing was changed".to_string()),
+            // The other program's entry stays, but the saved settings go below
+            // and the app is marked removed, so the output says both (D399).
+            Ok(_) if had_settings => (
+                "cleared",
+                format!(
+                    "its entry named ath starts another program, so that entry was left alone; its saved settings were cleared, and the connector refuses {} until ath mcp install {} sets it up again",
+                    seen.app.name, seen.app.id
+                ),
+            ),
             Ok(_) => ("left", "its entry named ath starts another program".to_string()),
         };
         if result != "failed" && (had_settings || result == "removed") {

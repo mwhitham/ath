@@ -173,7 +173,12 @@ pub fn preview_erasure(store: &Store, record_id: &str, expected_revision: u64) -
         return Err(Error::other("Expected revision must be a positive whole number"));
     }
     let connection = store.connection();
+    // The database revision is read before the list, as repair does. A save
+    // between the two reads then makes the erasure refuse this preview, so
+    // the list never shows an older revision than the one the erasure checks.
+    let database_revision = store.database_revision()?;
     let records = dependent_records(connection, record_id)?;
+    failpoint!("erase.preview_listed");
     let Some(root) = records.iter().find(|record| record.record_id == record_id) else {
         let erased =
             connection.prepare("SELECT 1 FROM record_erasure_markers WHERE record_id = ?1")?.exists([record_id])?;
@@ -214,7 +219,7 @@ pub fn preview_erasure(store: &Store, record_id: &str, expected_revision: u64) -
         also_holding_locations,
         root_record_id: record_id.to_string(),
         root_expected_revision: expected_revision,
-        database_revision: store.database_revision()?,
+        database_revision,
         records: records
             .iter()
             .map(|record| ErasureRecord {
@@ -289,9 +294,15 @@ pub fn erase_record(
         {
             return Err(Error::stale("Record changed after the erasure preview; preview it again"));
         }
+        // Each record must still be at the revision the preview listed, not
+        // only still be in the list, so a record is never erased at a
+        // revision the athlete did not see (D403).
         let fresh = dependent_records(tx, &preview.root_record_id)?;
-        let fresh_ids: Vec<&str> = fresh.iter().map(|record| record.record_id.as_str()).collect();
-        if fresh_ids != expected_ids.iter().map(String::as_str).collect::<Vec<_>>() {
+        let fresh_list: Vec<(&str, u64)> =
+            fresh.iter().map(|record| (record.record_id.as_str(), record.current_revision)).collect();
+        let listed: Vec<(&str, u64)> =
+            preview.records.iter().map(|record| (record.record_id.as_str(), record.current_revision)).collect();
+        if fresh_list != listed {
             return Err(Error::stale("Erasure dependencies changed after preview; preview it again"));
         }
         let names: Vec<String> = fresh.iter().filter_map(attachment_name).collect();
@@ -390,4 +401,143 @@ fn remove_records(
         insert.execute(params![record_id, erased_at, reason_code.as_str()])?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::package::failpoints;
+    use crate::store::write::StaleStyle;
+    use crate::store::{Changes, Correction, CreateOptions, ExtensionsUpdate, NewRecord, OpenOptions};
+
+    const SOURCE: &str = "01890f3e-e7d3-7cc0-88c8-000000000301";
+    const READING: &str = "01890f3e-e7d3-7cc0-88c8-000000000302";
+
+    fn tool() -> RecordActor {
+        serde_json::from_value(json!({ "author_type": "tool", "tool": "test", "tool_version": "1.0.0" })).unwrap()
+    }
+
+    fn data(record_type: RecordType, value: serde_json::Value) -> RecordData {
+        RecordData::decode(record_type, &value).unwrap()
+    }
+
+    /// An invented heart rate variability reading of the source.
+    fn reading(value: f64) -> RecordData {
+        let at = "2026-10-01T12:00:00.000Z";
+        data(
+            RecordType::PointMeasurement,
+            json!({
+                "source_id": SOURCE,
+                "received_at": "2026-10-03T00:00:00.000Z",
+                "received_at_basis": "import_time",
+                "quantity": "hrv_rmssd",
+                "recorded_at": at,
+                "input_timestamp": {
+                    "timestamp_text": at,
+                    "utc_offset_text": "Z",
+                    "utc_offset_meaning": "documented_recording_offset",
+                    "timestamp_basis": "source_instant",
+                },
+                "value": { "standard_value": value, "standard_unit": "ms", "input_value": value, "input_unit": "ms" },
+            }),
+        )
+    }
+
+    /// A record with one source and one reading that depends on it.
+    fn database() -> (PathBuf, PathBuf) {
+        let directory = files::make_temporary_directory("ath-erase-preview-").unwrap();
+        let path = directory.join("athlete.ath.sqlite");
+        let mut store = Store::create(&path, CreateOptions::default()).unwrap();
+        let source = data(
+            RecordType::Source,
+            json!({ "source_type": "wearable", "data_writer": "Device A", "data_route": "test" }),
+        );
+        let mut creates = Vec::new();
+        for (id, data) in [(SOURCE, source), (READING, reading(60.0))] {
+            let mut record = NewRecord::new(data, tool());
+            record.record_id = Some(id.into());
+            record.created_at = Some("2026-10-03T00:00:00.000Z".into());
+            creates.push(record);
+        }
+        store.apply(Changes { creates, ..Changes::default() }).unwrap();
+        store.close().unwrap();
+        (directory, path)
+    }
+
+    /// Save a new revision of the reading through a second store, as another
+    /// process would.
+    fn correct_elsewhere(path: &Path) {
+        let mut other = Store::open(path, OpenOptions::default()).unwrap();
+        other
+            .apply(Changes {
+                corrections: vec![Correction {
+                    record_id: READING.into(),
+                    expected_revision: 1,
+                    data: reading(61.0),
+                    extensions: ExtensionsUpdate::Keep,
+                    changed_by: tool(),
+                    became_known_at: None,
+                    became_known_at_basis: BecameKnownAtBasis::LocalWrite,
+                    stale_style: StaleStyle::Revision,
+                }],
+                ..Changes::default()
+            })
+            .unwrap();
+        other.close().unwrap();
+    }
+
+    fn revision_of(preview: &ErasurePreview, record_id: &str) -> u64 {
+        preview.records.iter().find(|record| record.record_id == record_id).unwrap().current_revision
+    }
+
+    /// Another process saves a new revision of a dependent record while the
+    /// preview is being made. The preview lists the revision it read, so the
+    /// erasure is refused: the athlete never saw the new revision (D403).
+    #[test]
+    fn a_dependent_saved_again_during_the_preview_is_not_erased() {
+        let (directory, path) = database();
+        let mut store = Store::open(&path, OpenOptions::default()).unwrap();
+        let elsewhere = path.clone();
+        let mut done = false;
+        failpoints::on("erase.preview_listed", move || {
+            if !done {
+                done = true;
+                correct_elsewhere(&elsewhere);
+            }
+        });
+        let preview = preview_erasure(&store, SOURCE, 1);
+        failpoints::disarm_all();
+        let preview = preview.unwrap();
+        assert_eq!(revision_of(&preview, READING), 1, "the preview lists the revision it read");
+        let refused = erase_record(&mut store, &preview, ErasureReasonCode::AthleteRequest, None);
+        assert!(matches!(refused, Err(Error::Stale(_))), "{refused:?}");
+        assert_eq!(store.get_record(READING).unwrap().unwrap().current_revision, 2, "nothing was erased");
+
+        // A new preview lists the new revision, and that erasure goes ahead.
+        let preview = preview_erasure(&store, SOURCE, 1).unwrap();
+        assert_eq!(revision_of(&preview, READING), 2);
+        erase_record(&mut store, &preview, ErasureReasonCode::AthleteRequest, None).unwrap();
+        assert!(store.get_record(READING).unwrap().is_none());
+        store.close().unwrap();
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// The erasure compares each record's revision with the preview's list,
+    /// not only the record IDs, so a list of older revisions is refused even
+    /// when it names the current database revision.
+    #[test]
+    fn a_preview_that_lists_an_older_revision_of_a_dependent_is_refused() {
+        let (directory, path) = database();
+        let mut store = Store::open(&path, OpenOptions::default()).unwrap();
+        let mut preview = preview_erasure(&store, SOURCE, 1).unwrap();
+        correct_elsewhere(&path);
+        preview.database_revision = store.database_revision().unwrap();
+        let refused = erase_record(&mut store, &preview, ErasureReasonCode::AthleteRequest, None);
+        assert!(matches!(refused, Err(Error::Stale(_))), "{refused:?}");
+        assert!(store.get_record(SOURCE).unwrap().is_some(), "nothing was erased");
+        store.close().unwrap();
+        fs::remove_dir_all(directory).unwrap();
+    }
 }

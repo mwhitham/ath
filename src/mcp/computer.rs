@@ -241,6 +241,24 @@ fn failure_text(failure: Failure) -> String {
     }
 }
 
+/// The message for a step of `ath mcp link` that fails after the host welcomed
+/// its check. By then the host counts this computer, under its new identity,
+/// as the one linked to the record, and has closed any other computer's link
+/// of it (D407). So the message says so, not that nothing was changed.
+/// `earlier_kept_old_identity` is true when the earlier link of the same
+/// record kept its old identity, after a new browser sign-in: the host may
+/// then refuse it until `ath mcp link` runs again.
+fn after_the_check(error: &str, earlier_kept_old_identity: bool) -> String {
+    let earlier = if earlier_kept_old_identity {
+        ". Until then, the earlier link on this computer may be refused, because the host may count it as another computer"
+    } else {
+        ""
+    };
+    format!(
+        "{error}. The host already counts this computer as the one linked to this record, and disconnected any other computer that held the link. Fix the problem, then run ath mcp link again{earlier}"
+    )
+}
+
 fn now_utc() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
@@ -324,22 +342,22 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
     // below can fail. Then the earlier link starts again as the computer the
     // host knows, not as another computer. After a new browser sign-in the
     // person may differ, and their row kept the old identity.
-    if !signed_in {
-        let same_record = |link: &LinkSettings| {
-            link.host == host && relay::database_id(&link.record).is_ok_and(|id| id == database_id)
-        };
-        if previous.as_ref().is_some_and(same_record) {
-            let kept = settings::update(&env, |settings| {
-                if let Some(link) = settings.link.as_mut().filter(|link| same_record(link)) {
-                    link.computer_id = computer_id.clone();
-                }
-                Ok(())
-            });
-            if let Err(error) = kept {
-                context.note(&format!(
-                    "ath: warning: the new link identity could not be saved: {error}. If the link stops, run ath mcp link again."
-                ));
+    let same_record =
+        |link: &LinkSettings| link.host == host && relay::database_id(&link.record).is_ok_and(|id| id == database_id);
+    let earlier_of_this_record = previous.as_ref().is_some_and(same_record);
+    // A step below that fails says what the host changed (D407).
+    let earlier_kept_old_identity = signed_in && earlier_of_this_record;
+    if !signed_in && earlier_of_this_record {
+        let kept = settings::update(&env, |settings| {
+            if let Some(link) = settings.link.as_mut().filter(|link| same_record(link)) {
+                link.computer_id = computer_id.clone();
             }
+            Ok(())
+        });
+        if let Err(error) = kept {
+            context.note(&format!(
+                "ath: warning: the new link identity could not be saved: {error}. If the link stops, run ath mcp link again."
+            ));
         }
     }
     // The host accepts the link, so the program the athlete agreed to install
@@ -348,11 +366,12 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
         LoginProgram::Ready(path) => path,
         LoginProgram::Install(manager) => match install::install_globally(&env, manager) {
             Ok(path) => path,
-            Err(error) => return Err(restore(context, refuse(format!("{error}; nothing was changed")))),
+            Err(error) => return Err(restore(context, refuse(after_the_check(&error, earlier_kept_old_identity)))),
         },
     };
     if let Err(error) = store.set(&account, &refresh_token) {
-        return Err(restore(context, refuse(format!("the sign-in could not be saved: {error}; nothing was changed"))));
+        let error = format!("the sign-in could not be saved: {error}");
+        return Err(restore(context, refuse(after_the_check(&error, earlier_kept_old_identity))));
     }
     if let Some(previous) = previous.as_ref().filter(|previous| previous.host != host) {
         store.delete(&relay::account(&previous.host));
@@ -372,9 +391,11 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
         settings.link = Some(linked.clone());
         Ok(())
     });
+    // From here a failure deletes the sign-in and does not start the earlier
+    // link again, so the message does not say that link may be refused.
     if let Err(error) = saved {
         store.delete(&account);
-        return Err(refuse(format!("{error}; nothing is linked now. Fix it, then run ath mcp link again")));
+        return Err(refuse(after_the_check(&format!("{error}; nothing is linked on this computer now"), false)));
     }
     relay::clear_state(&env);
     let item = login_item(&env);
@@ -386,9 +407,8 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
             settings.link = None;
             Ok(())
         });
-        return Err(refuse(format!(
-            "the login item could not be added ({error}); nothing is linked now. Fix it, then run ath mcp link again"
-        )));
+        let error = format!("the login item could not be added ({error}); nothing is linked on this computer now");
+        return Err(refuse(after_the_check(&error, false)));
     }
     let replaced = previous.as_ref().filter(|previous| previous.host != host).map(|previous| previous.host.clone());
     let value = serde_json::json!({

@@ -31,3 +31,5 @@
 **`Not connected since …: … could not be reached`.** This computer is offline, or the host is down. The link tries again by itself. It waits longer each time, up to 5 minutes.
 
 **`This record was linked again on another connection`.** Another computer with a copy of this record ran `ath mcp link` for the same host after this one. Only one computer answers for a record: the one where you last ran `ath mcp link`. To use this computer instead, run `ath mcp link` on it.
+
+**`… The host already counts this computer as the one linked to this record …`.** `ath mcp link` stopped after the host accepted this computer. For example, `ath` could not be installed, the password store did not save the sign-in, or the login item could not be added. The host now counts this computer as the one linked to the record, and any other computer that held the link was disconnected. If the message says nothing is linked on this computer now, this computer has no link to the host either. Fix the problem the message names, then run `ath mcp link` again. If the message says the earlier link may be refused, the link that ran here before may stop until you do.

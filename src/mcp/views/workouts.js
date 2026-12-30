@@ -75,7 +75,7 @@ function draw(result) {
   var workouts = records.filter(function (record) {
     return record && record.record_type === "workout_session";
   });
-  add(main, "h1", heading(workouts.length, records.length, data && data.more));
+  add(main, "h1", heading(workouts.length));
   var list = add(main, "ul");
   workouts.forEach(function (record) {
     workout(list, record);
@@ -89,12 +89,12 @@ function draw(result) {
   }
 }
 
-/* The heading. "No workouts" is said only for an answer that holds no
-   records and says nothing more exists past its limit. An answer of other
-   records may be of another type, and an answer cut off at its limit may
-   have left a workout out. */
-function heading(workouts, records, more) {
+/* The heading. An answer without a workout says only that this answer holds
+   none. The view is drawn for every records_list call, and the result does
+   not say which type the app asked for, so an empty answer may be a list of
+   goals from a record that holds workouts. An answer cut off at its limit
+   may also have left a workout out. */
+function heading(workouts) {
   if (workouts > 0) return plural(workouts, "workout", "workouts");
-  if (records === 0 && more === false) return "No workouts";
   return "No workouts in this answer";
 }

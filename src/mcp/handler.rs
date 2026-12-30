@@ -216,14 +216,8 @@ impl<B: Backend> Handler<B> {
                     }
                     Answer::Declined => return Ok(said("The athlete did not confirm, so nothing was changed.")),
                     Answer::NoForms => {
-                        // The athlete runs it in a terminal, maybe in another
-                        // folder, so it names the record the chat was about.
                         let record = self.backend.record_shown();
-                        let record = record.as_deref().map(std::path::Path::new);
-                        return Ok(refusal(match super::run::terminal(tool, &call.inputs, record, self.hosted) {
-                            Ok(command) => confirm::terminal_command(&command),
-                            Err(message) => message,
-                        }));
+                        return Ok(refusal(no_forms(tool, &call.inputs, record.as_deref(), self.hosted)));
                     }
                     Answer::Tampered => return Ok(refusal(
                         "The confirmation does not match this request, so nothing was changed. Call the tool again.",
@@ -282,6 +276,23 @@ fn refusal(message: impl Into<String>) -> CallToolResponse {
 
 fn said(message: &str) -> CallToolResponse {
     CallToolResult::success(vec![ContentBlock::text(message)]).into()
+}
+
+/// The refusal for an app that cannot show the form a change that cannot be
+/// undone needs: the command the athlete can run in a terminal instead (spec
+/// section 12.5, D418). The athlete may run it in another folder, so it names
+/// the record the chat was about when `record` gives its path on this
+/// computer. A hosted connector does not know that path (D384), so its command
+/// names no file, and the refusal says where to run it.
+fn no_forms(tool: &'static ToolSpec, inputs: &Map<String, Value>, record: Option<&str>, hosted: bool) -> String {
+    match super::run::terminal(tool, inputs, record.map(std::path::Path::new), hosted) {
+        Ok(command) if record.is_none() => format!(
+            "{}\nThe command names no file, because this connector does not know where the record is on the athlete's computer. Run it in the folder that holds the record.",
+            confirm::terminal_command(&command)
+        ),
+        Ok(command) => confirm::terminal_command(&command),
+        Err(message) => message,
+    }
 }
 
 /// True when this call needs the athlete to type an ID (spec section 12.5).
@@ -449,4 +460,36 @@ pub fn parse(stdout: &str) -> Option<Value> {
         return None;
     }
     serde_json::from_str(trimmed).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ID: &str = "01890f3e-e7d3-7cc0-88c8-000000000018";
+
+    /// The sentence a hosted connector adds to its terminal command.
+    const RUN_IT_THERE: &str = "Run it in the folder that holds the record.";
+
+    fn erase_inputs() -> Map<String, Value> {
+        serde_json::json!({ "record_id": ID, "revision": 2 }).as_object().unwrap().clone()
+    }
+
+    /// A hosted connector does not know where the record is on the computer,
+    /// so its command names no file, and the refusal says where to run it
+    /// (D418). On the athlete's computer the command names the record, so it
+    /// runs in any folder.
+    #[test]
+    fn a_terminal_command_with_no_file_says_where_to_run_it() {
+        let erase = catalog::find("erase").unwrap();
+        let hosted = no_forms(erase, &erase_inputs(), None, true);
+        assert!(hosted.contains(&format!("ath erase --revision 2 {ID}")), "{hosted}");
+        assert!(!hosted.contains("--file"), "{hosted}");
+        assert!(hosted.contains(RUN_IT_THERE), "{hosted}");
+
+        let record = "/athlete/athlete.ath.sqlite";
+        let local = no_forms(erase, &erase_inputs(), Some(record), false);
+        assert!(local.contains(&format!("--file {record}")), "{local}");
+        assert!(!local.contains(RUN_IT_THERE), "{local}");
+    }
 }

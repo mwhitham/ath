@@ -227,14 +227,28 @@ fn a_hundred_readings_before_a_workout_do_not_read_as_no_workouts() {
     assert!(notes.is_empty(), "{notes:?}");
 }
 
-/// The view says "No workouts" only for an answer that holds nothing and
-/// was not cut off. Any other answer without a workout says the answer holds
-/// none.
+/// A list of another type that holds nothing does not read as "No workouts":
+/// the result does not say which type the app asked for, and the record
+/// holds a workout.
 #[test]
-fn the_workout_view_says_no_workouts_only_for_a_complete_empty_answer() {
+fn an_empty_list_of_another_type_does_not_read_as_no_workouts() {
+    let (_folder, record) = readings_then_a_workout(1);
+    let goals = listed(&record, &Access::Full, json!({ "type": "goal" }));
+    let list = &goals["structuredContent"];
+    assert_eq!((list["records"].as_array().unwrap().len(), &list["more"]), (0, &json!(false)), "{list}");
+    let (heading, notes) = drawn(&goals);
+    assert_eq!(heading, "No workouts in this answer");
+    assert!(notes.is_empty(), "{notes:?}");
+}
+
+/// The view never says "No workouts" by itself. A result does not say which
+/// type the app asked for, so an answer without a workout says only that this
+/// answer holds none.
+#[test]
+fn the_workout_view_says_only_that_an_answer_holds_no_workouts() {
     let reading = json!({ "record_id": READING, "record_type": "point_measurement", "data": {} });
     for (list, expected) in [
-        (json!({ "records": [], "more": false }), "No workouts"),
+        (json!({ "records": [], "more": false }), "No workouts in this answer"),
         (json!({ "records": [], "more": true }), "No workouts in this answer"),
         (json!({ "records": [reading], "more": false }), "No workouts in this answer"),
         (json!({ "records": [reading], "more": true }), "No workouts in this answer"),

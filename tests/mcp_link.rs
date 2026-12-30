@@ -987,6 +987,10 @@ fn a_link_again_that_fails_after_the_check_keeps_the_identity_the_host_saved() {
     let failed = session.run(&["mcp", "link", &host.base, "--file", &computer.record.display().to_string()]);
     assert_eq!(failed.status, 1, "{failed:?}");
     assert!(failed.stderr.contains("the sign-in could not be saved"), "{failed:?}");
+    // The host holds the record's link for this computer now, so the message
+    // says so, and does not say that nothing was changed.
+    assert_said_after_the_check(&failed.stderr);
+    assert!(!failed.stderr.contains(EARLIER_LINK_MAY_BE_REFUSED), "the earlier link took the new identity: {failed:?}");
     let checked = {
         let seen = host.seen.lock().unwrap();
         assert_eq!(seen.hellos.len(), 1, "{:?}", seen.hellos);
@@ -1006,7 +1010,96 @@ fn a_link_again_that_fails_after_the_check_keeps_the_identity_the_host_saved() {
     assert_eq!(made.status, 0, "{made:?}");
     let failed = session.run(&["mcp", "link", &host.base, "--file", &other.display().to_string()]);
     assert_eq!(failed.status, 1, "{failed:?}");
+    assert_said_after_the_check(&failed.stderr);
     assert_eq!(settings::load(&computer.env()).unwrap().link.unwrap().computer_id, checked);
+}
+
+/// What `ath mcp link` says after the host welcomed its check: the host has
+/// given the record's link to this computer, and closed any other computer's
+/// link of it, so the athlete runs `ath mcp link` again (D407).
+const AFTER_THE_CHECK: &str = "The host already counts this computer as the one linked to this record, and disconnected any other computer that held the link. Fix the problem, then run ath mcp link again";
+
+/// What it adds when the earlier link of the same record kept its old
+/// identity, after a new browser sign-in.
+const EARLIER_LINK_MAY_BE_REFUSED: &str =
+    "again. Until then, the earlier link on this computer may be refused, because the host may count it as another computer";
+
+fn assert_said_after_the_check(stderr: &str) {
+    assert!(!stderr.contains("nothing was changed"), "the host's link changed: {stderr}");
+    assert!(stderr.contains(AFTER_THE_CHECK), "{stderr}");
+}
+
+/// After a new browser sign-in, a step after the check fails. The earlier link
+/// of the same record kept its old identity, so the message says that the
+/// host may refuse it until `ath mcp link` runs again.
+#[test]
+fn a_link_again_that_fails_after_a_new_sign_in_says_the_earlier_link_may_be_refused() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let memory = MemorySecretStore::new();
+    computer.linked(&host, &host.links(), &memory, Some("invented-refresh-0"));
+    // The saved sign-in has ended, so the athlete signs in again in the browser.
+    host.script.lock().unwrap().refused.push("invented-refresh-0".to_string());
+    let store: Rc<dyn SecretStore> = Rc::new(NoSaves(memory));
+    let mut session = common::Session::piped(computer.record.parent().unwrap());
+    session.env = computer.env();
+    session.services.secret_store = Some(store.clone());
+    session.services.open_browser = follow;
+    let failed = session.run(&["mcp", "link", &host.base, "--file", &computer.record.display().to_string()]);
+    assert_eq!(failed.status, 1, "{failed:?}");
+    assert!(failed.stderr.contains("the sign-in could not be saved"), "{failed:?}");
+    assert_eq!(host.seen.lock().unwrap().token_requests, ["refresh_token", "authorization_code"]);
+    assert_said_after_the_check(&failed.stderr);
+    assert!(failed.stderr.contains(EARLIER_LINK_MAY_BE_REFUSED), "{failed:?}");
+    assert_eq!(settings::load(&computer.env()).unwrap().link.unwrap().computer_id, COMPUTER_ID);
+}
+
+/// From npx, the host welcomes the check, and then installing `ath` fails.
+/// The message says what the host changed.
+#[cfg(unix)]
+#[test]
+fn an_install_that_fails_after_the_check_says_what_the_host_changed() {
+    use std::os::unix::fs::PermissionsExt;
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    let (session, _, _) = from_npx(&computer, &store, true);
+    let npm = computer.home.join("bin/npm");
+    std::fs::write(&npm, "#!/bin/sh\necho 'invented install failure' >&2\nexit 1\n").unwrap();
+    std::fs::set_permissions(&npm, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let failed = session.run(&["mcp", "link", &host.base, "--file", &computer.record.display().to_string()]);
+    assert_eq!(failed.status, 1, "{failed:?}");
+    assert!(failed.stderr.contains("invented install failure"), "{failed:?}");
+    assert_eq!(host.seen.lock().unwrap().hellos.len(), 1, "the host welcomed the check");
+    assert_said_after_the_check(&failed.stderr);
+    assert!(!failed.stderr.contains(EARLIER_LINK_MAY_BE_REFUSED), "there was no earlier link: {failed:?}");
+    assert_eq!(settings::load(&computer.env()).unwrap().link, None, "nothing is linked on this computer");
+}
+
+/// The host welcomes the check, and then the link's settings cannot be saved.
+/// The message says what the host changed, and that nothing is linked on this
+/// computer.
+#[test]
+fn link_settings_that_cannot_be_saved_after_the_check_say_what_the_host_changed() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    let session = session(&computer, &store);
+    // A folder where the settings' lock file should be makes every change of
+    // the settings fail. Reading them still works, so the command gets as far
+    // as saving the link.
+    let lock = settings::folder(&computer.env()).unwrap().join(format!("{}.lock", settings::FILE_NAME));
+    std::fs::create_dir_all(&lock).unwrap();
+    let failed = session.run(&["mcp", "link", &host.base, "--file", &computer.record.display().to_string()]);
+    assert_eq!(failed.status, 1, "{failed:?}");
+    assert!(failed.stderr.contains(&format!("cannot open {}", lock.display())), "{failed:?}");
+    assert_eq!(host.seen.lock().unwrap().hellos.len(), 1, "the host welcomed the check");
+    assert!(failed.stderr.contains("nothing is linked on this computer now"), "{failed:?}");
+    assert_said_after_the_check(&failed.stderr);
+    assert!(!failed.stderr.contains(EARLIER_LINK_MAY_BE_REFUSED), "{failed:?}");
+    assert_eq!(store.get(&relay::account(&host.base)), None, "the sign-in was deleted");
+    assert_eq!(settings::load(&computer.env()).unwrap().link, None);
+    assert!(!computer.login_item().exists());
 }
 
 #[test]
@@ -1039,6 +1132,13 @@ fn link_keeps_what_another_command_saved_while_the_browser_was_open() {
     *SAVED_MEANWHILE.lock().unwrap() = None;
     assert_eq!(failed.status, 1, "{failed:?}");
     assert!(failed.stderr.contains("login item could not be added"), "{failed:?}");
+    // The host welcomed the check before the login item failed, so the
+    // message says what the host changed. The sign-in is deleted and the
+    // earlier link does not start again, so it does not say the earlier link
+    // may be refused.
+    assert!(failed.stderr.contains("nothing is linked on this computer now"), "{failed:?}");
+    assert_said_after_the_check(&failed.stderr);
+    assert!(!failed.stderr.contains(EARLIER_LINK_MAY_BE_REFUSED), "{failed:?}");
     let saved = settings::load(&computer.env()).unwrap();
     assert_eq!(saved.link, None);
     assert_eq!(saved.apps["cursor"].access, Access::ReadOnly);
