@@ -14,8 +14,12 @@
 //! The host saves a deletion request before it deletes anything, and marks
 //! each step as it goes (D401). When the record's approvals and computer link
 //! go with the deletion, the host ends them before it deletes any part of the
-//! record, so a deletion that stops partway leaves nothing a chat app can
-//! reach (D421). A deletion that stops partway stays on the account
+//! record, so a deletion that stops partway leaves nothing that a chat app can
+//! reach through the host (D421). An account deletion, and a host start, end
+//! them for every record before any record's parts go. When that fails for
+//! one record, the others are still deleted, and nothing more of that one is
+//! (D424).
+//! A deletion that stops partway stays on the account
 //! page as one to finish, and the host finishes it when it starts. The page
 //! then says what was deleted and what is left, never that nothing was
 //! changed.
@@ -66,8 +70,9 @@ pub struct Deleted {
     pub left: Vec<String>,
     /// The whole account is deleted.
     pub account: bool,
-    /// A copy was deleted whose approvals and links stay for another copy of
-    /// the same record.
+    /// A copy was deleted whose deletion left the approvals and links of its
+    /// record as they were, because another copy used them when the deletion
+    /// began. Whether one still does is read after the deletion.
     pub kept_shared: bool,
     /// A copy was deleted that the host could not read, so it did not know
     /// which record's approvals and links to delete.
@@ -210,6 +215,23 @@ async fn end_shared_rows(state: &AppState, principal_id: &str, database_id: &str
     Ok(())
 }
 
+/// End the approvals, consents, and computer link of every record that these
+/// requests delete them with, before any part of any of the records is
+/// deleted. So no record waits for its turn while a chat app can still reach
+/// it, and the photos of the others go meanwhile (D424). A
+/// failure is logged, and the host goes on, as it does when a record fails
+/// (D401). That record's own deletion tries again, and it stops before any
+/// part of the record when it fails.
+async fn end_requested_rows(state: &AppState, requests: &[DeletionRequest]) {
+    for request in requests.iter().filter(|request| request.kind == "record" && request.shared_rows) {
+        if let Some(database_id) = &request.database_id {
+            if let Err(error) = end_shared_rows(state, &request.principal_id, database_id).await {
+                crate::error::log("ending a deleted record's approvals and link", &error);
+            }
+        }
+    }
+}
+
 /// Finish one record deletion and note the outcome.
 async fn run_record(state: &AppState, request: &DeletionRequest, outcome: &mut Deleted) {
     match finish_record(state, request).await {
@@ -227,9 +249,10 @@ async fn run_record(state: &AppState, request: &DeletionRequest, outcome: &mut D
 
 /// Finish an account deletion: every unfinished record deletion of the person
 /// first, then the person's remaining rows. A copy or a link that has no
-/// request yet, such as one made since, gets one first. When a record is
-/// left, the account stays too, so the athlete can sign in to finish. The
-/// caller holds [`person_lock`].
+/// request yet, such as one made since, gets one first. Then the approvals and
+/// links of every record end, before any record's parts are deleted. When a
+/// record is left, the account stays too, so the athlete can sign in to
+/// finish. The caller holds [`person_lock`].
 async fn finish_account(state: &AppState, request: &DeletionRequest) -> Deleted {
     let mut outcome = Deleted::default();
     let principal_id = &request.principal_id;
@@ -257,6 +280,7 @@ async fn finish_account(state: &AppState, request: &DeletionRequest) -> Deleted 
             return outcome;
         }
     };
+    end_requested_rows(state, &open).await;
     for record in open.iter().filter(|record| record.kind == "record") {
         run_record(state, record, &mut outcome).await;
     }
@@ -313,12 +337,25 @@ async fn delete_all(state: &AppState, principal_id: &str) -> ApiResult<Deleted> 
 /// deletion that fails again stays unfinished, and the host serves anyway:
 /// the answer counts the finished ones and names the others, and the athlete
 /// can finish them on the account page (D401). Each one waits for the
-/// person's deletions that the page runs at the same time.
+/// person's deletions that the page runs at the same time. Before any of them
+/// deletes a part of a record, the approvals and links of every one end, so
+/// no deletion waits behind another person's photos while a chat app can
+/// still reach its record (D424).
 pub async fn finish_deletions(state: &AppState) -> (usize, Vec<String>) {
     let open = match state.directory.open_deletions(None).await {
         Ok(open) => open,
         Err(error) => return (0, vec![format!("the list of deletions could not be read: {error}")]),
     };
+    let people: std::collections::BTreeSet<&str> = open.iter().map(|request| request.principal_id.as_str()).collect();
+    for principal_id in people {
+        let _person = person_lock(principal_id).await;
+        // Read again with the lock: a deletion the page finished meanwhile
+        // is gone, and its rows are the athlete's again.
+        match state.directory.open_deletions(Some(principal_id)).await {
+            Ok(requests) => end_requested_rows(state, &requests).await,
+            Err(error) => crate::error::log("ending deleted records' approvals and links", error),
+        }
+    }
     let accounts: Vec<&DeletionRequest> = open.iter().filter(|request| request.kind == "account").collect();
     let mut finished = 0;
     let mut left = Vec::new();
@@ -504,27 +541,30 @@ fn not_yours() -> Box<Response> {
     Box::new(message(StatusCode::NOT_FOUND, "Nothing was deleted", "That record is not one of yours on this host."))
 }
 
-/// The deletion a form names: a copy by its athlete ID, or a record by its
-/// database ID. A database ID that two copies share names neither.
+/// What a form names on the account page as it is now: a copy that stays, by
+/// its athlete ID, or by a database ID the one copy that stays with it, or
+/// else the record on a linked computer that the page lists. `None` when the
+/// form names nothing the page lists. A database ID that two copies share
+/// names neither.
 async fn chosen(
     state: &AppState,
     principal_id: &str,
     athlete: &str,
     record: &str,
-) -> Result<DeletionTarget, Box<Response>> {
+) -> Result<Option<DeletionTarget>, Box<Response>> {
     let copies = owned_copies(state, principal_id).await.map_err(|error| Box::new(failed(error.message)))?;
     let staying: Vec<&OwnedCopy> = copies.iter().filter(|copy| !copy.deleting).collect();
     if !athlete.is_empty() {
-        let copy = staying.iter().find(|copy| copy.athlete.resource_id == athlete).ok_or_else(not_yours)?;
-        return Ok(copy_target(copy, &copies));
+        let copy = staying.iter().find(|copy| copy.athlete.resource_id == athlete);
+        return Ok(copy.map(|copy| copy_target(copy, &copies)));
     }
     let matching: Vec<&&OwnedCopy> =
         staying.iter().filter(|copy| copy.database_id.as_deref() == Some(record)).collect();
     match matching.as_slice() {
-        [copy] => Ok(copy_target(copy, &copies)),
+        [copy] => Ok(Some(copy_target(copy, &copies))),
         [] => {
             let links = link_only(state, principal_id, &copies).await.map_err(|error| Box::new(failed(error.message)))?;
-            links.iter().find(|link| link.database_id == record).map(link_target).ok_or_else(not_yours)
+            Ok(links.iter().find(|link| link.database_id == record).map(link_target))
         }
         _ => Err(Box::new(message(
             StatusCode::BAD_REQUEST,
@@ -534,26 +574,33 @@ async fn chosen(
     }
 }
 
-/// The unfinished deletion a form names, if any: the copy's by its athlete ID,
-/// or, with only a database ID, the record's on a linked computer, or else the
-/// one copy's whose deletion names that database ID. So sending the delete
-/// form again finishes the deletion it began (D401). When two unfinished copy
-/// deletions name the database ID, the form names neither, and the answer
-/// points to Finish deleting.
-fn unfinished_named<'a>(
+/// The unfinished deletion a form names by itself: the copy's by its athlete
+/// ID, or, with only a database ID, the record's on a linked computer. So
+/// sending the delete form again finishes the deletion it began (D401).
+fn unfinished_named<'a>(open: &'a [DeletionRequest], athlete: &str, record: &str) -> Option<&'a DeletionRequest> {
+    let mut records = open.iter().filter(|request| request.kind == "record");
+    if athlete.is_empty() {
+        records.find(|request| request.athlete_id.is_none() && request.database_id.as_deref() == Some(record))
+    } else {
+        records.find(|request| request.athlete_id.as_deref() == Some(athlete))
+    }
+}
+
+/// With only a database ID, and nothing on the account page that it names,
+/// the one unfinished copy deletion that names it, as older pages and clients
+/// send it (D421). The page is read first, because a record it lists, such as
+/// one on a linked computer, is what the athlete chose (D424).
+/// When two unfinished copy deletions name the database ID, the form names
+/// neither, and the answer points to Finish deleting.
+fn unfinished_copy_named<'a>(
     open: &'a [DeletionRequest],
-    athlete: &str,
     record: &str,
 ) -> Result<Option<&'a DeletionRequest>, Box<Response>> {
-    let records = || open.iter().filter(|request| request.kind == "record");
-    if !athlete.is_empty() {
-        return Ok(records().find(|request| request.athlete_id.as_deref() == Some(athlete)));
-    }
-    let of_record = || records().filter(|request| request.database_id.as_deref() == Some(record));
-    if let Some(link) = of_record().find(|request| request.athlete_id.is_none()) {
-        return Ok(Some(link));
-    }
-    let copies: Vec<&DeletionRequest> = of_record().collect();
+    let copies: Vec<&DeletionRequest> = open
+        .iter()
+        .filter(|request| request.kind == "record" && request.athlete_id.is_some())
+        .filter(|request| request.database_id.as_deref() == Some(record))
+        .collect();
     match copies.as_slice() {
         [] => Ok(None),
         [copy] => Ok(Some(*copy)),
@@ -562,6 +609,29 @@ fn unfinished_named<'a>(
             "Choose a deletion to finish",
             "More than one deletion of that record did not finish, so nothing more was deleted. Open your account page and choose Finish deleting for each one.",
         ))),
+    }
+}
+
+/// The deletion a saved request names, to go on with it.
+fn requested(request: &DeletionRequest) -> DeletionTarget {
+    DeletionTarget {
+        athlete_id: request.athlete_id.clone(),
+        database_id: request.database_id.clone(),
+        shared_rows: request.shared_rows,
+    }
+}
+
+/// True when a copy that stays on this host has this database ID, read now.
+/// A copy that cannot be listed counts as not staying, so the answer then
+/// claims nothing.
+async fn still_shared(state: &AppState, principal_id: &str, database_id: Option<&str>) -> bool {
+    let Some(database_id) = database_id else { return false };
+    match owned_copies(state, principal_id).await {
+        Ok(copies) => copies.iter().any(|copy| !copy.deleting && copy.database_id.as_deref() == Some(database_id)),
+        Err(error) => {
+            crate::error::log("listing the copies after a deletion", &error);
+            false
+        }
     }
 }
 
@@ -589,37 +659,47 @@ pub(crate) async fn delete_record(State(state): State<Shared>, headers: HeaderMa
         return message(StatusCode::BAD_REQUEST, "Nothing was deleted", "Choose a record on the account page.");
     }
     let _person = person_lock(principal_id).await;
-    // A deletion that did not finish goes on from where it stopped.
+    // A deletion that did not finish goes on from where it stopped. With only
+    // a database ID, the account page as it is now comes before an
+    // unfinished copy deletion (D424).
     let open = match state.directory.open_deletions(Some(principal_id)).await {
         Ok(open) => open,
         Err(error) => return failed(error),
     };
-    let unfinished_one = match unfinished_named(&open, athlete, record) {
-        Ok(found) => found,
-        Err(response) => return *response,
-    };
-    let target = match unfinished_one {
-        Some(request) => DeletionTarget {
-            athlete_id: request.athlete_id.clone(),
-            database_id: request.database_id.clone(),
-            shared_rows: request.shared_rows,
-        },
+    let target = match unfinished_named(&open, athlete, record) {
+        Some(request) => requested(request),
         None => match chosen(&state, principal_id, athlete, record).await {
-            Ok(target) => target,
+            Ok(Some(target)) => target,
+            Ok(None) if !athlete.is_empty() => return *not_yours(),
+            Ok(None) => match unfinished_copy_named(&open, record) {
+                Ok(Some(request)) => requested(request),
+                Ok(None) => return *not_yours(),
+                Err(response) => return *response,
+            },
             Err(response) => return *response,
         },
     };
+    let database_id = target.database_id.clone();
     match delete(&state, principal_id, &[target], false).await {
         Ok(outcome) if outcome.left.is_empty() && outcome.unknown_record => message(
             StatusCode::OK,
             "The copy is deleted",
             &format!("This host no longer holds this copy. The host could not read which record it was, so the approvals and links of that record stay. Your account page lists them, and you can withdraw or delete them there.{}", left_note(&state)),
         ),
-        Ok(outcome) if outcome.left.is_empty() && outcome.kept_shared => message(
-            StatusCode::OK,
-            "The copy is deleted",
-            &format!("This host no longer holds this copy. Its approvals and links stay, because another copy of the same record is still on this host.{}", left_note(&state)),
-        ),
+        // The answer reads the host after the deletion: the copy that kept
+        // the approvals and links may be gone since the deletion began.
+        Ok(outcome) if outcome.left.is_empty() && outcome.kept_shared => {
+            let why = if still_shared(&state, principal_id, database_id.as_deref()).await {
+                "Its approvals and links stay, because another copy of the same record is still on this host."
+            } else {
+                "When its deletion began, another copy of the same record used the record's approvals and links, so this deletion left them as they were. Your account page lists any that are left."
+            };
+            message(
+                StatusCode::OK,
+                "The copy is deleted",
+                &format!("This host no longer holds this copy. {why}{}", left_note(&state)),
+            )
+        }
         Ok(outcome) if outcome.left.is_empty() => message(
             StatusCode::OK,
             "The record is deleted",

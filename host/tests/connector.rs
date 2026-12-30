@@ -1291,6 +1291,50 @@ fn an_approved_app_reads_and_saves_on_the_copy_on_the_host() {
     assert!(import["inputSchema"]["properties"].get("path").is_none(), "a hosted tool names no file: {import}");
 }
 
+/// A migration, a repair, and an erase do not run on a copy on the host. Each
+/// refusal says what is true for a copy, which may have no record on any
+/// computer, and names the route that works.
+#[test]
+fn a_migration_a_repair_and_an_erase_on_the_copy_say_what_works_instead() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    approve(&approval_link(&chat.call("stats", json!({}))), "athlete-1", &[("level", "full")]);
+    let options = ListOptions { record_type: None, include_deleted: false, limit: 1 };
+    let listed = runtime().block_on(connected.host.state.storage.read(&id, move |store| store.list_records(&options)));
+    let record = listed.unwrap().remove(0);
+    let erase = json!({ "record_id": record.record_id, "revision": record.current_revision });
+    let expected: [(&str, Value, &[&str]); 3] = [
+        ("migrate", json!({}), &["does not run on the copy", "needs no update", "`ath-host migrate`", "`ath migrate`"]),
+        (
+            "repair",
+            json!({}),
+            &[
+                "does not run on the copy",
+                "`check`",
+                "the person who runs this host",
+                "`ath host sync`",
+                "`ath repair`",
+            ],
+        ),
+        ("erase", erase, &["does not run on the copy", "`ath host connect`", "`ath erase`", "`ath host sync`"]),
+    ];
+    for (tool, inputs, words) in expected {
+        let refused = chat.call(tool, inputs);
+        assert_eq!(refused["isError"], true, "{tool}: {refused}");
+        let said = text(&refused);
+        assert!(!said.contains("needs the athlete's computer"), "{tool}: {said}");
+        for words in words {
+            assert!(said.contains(words), "{tool}: expected {words:?} in {said}");
+        }
+    }
+    let still = runtime().block_on(connected.host.state.storage.read(&id, {
+        let record_id = record.record_id.clone();
+        move |store| store.get_record(&record_id)
+    }));
+    assert!(still.unwrap().is_some(), "nothing was erased");
+}
+
 /// The same save with the same inputs within 10 to 20 minutes counts once
 /// (D389), so a lost reply is never saved twice. A real second entry with the
 /// same words is then not saved either, so the result says it repeats the first
@@ -3984,6 +4028,272 @@ fn the_form_with_only_the_record_finishes_a_copy_deletion_that_stopped() {
     assert_eq!(unclear.status, 400, "{}", unclear.body);
     assert!(unclear.body.contains("Finish deleting"), "{}", unclear.body);
     assert_eq!(runtime().block_on(directory.open_deletions(None)).unwrap().len(), 2, "both are left to finish");
+}
+
+/// `count` copies of one record on the host, each with its own athlete ID, as
+/// a restore or a move can leave them, oldest first, and their database ID.
+fn copies_of_one_record(connected: &Connected, count: usize) -> (Vec<String>, String) {
+    let data = connected.host.state.config.data_directory.clone();
+    let first = connected.host_copy("athlete-1");
+    let mut copies = vec![first.clone()];
+    for _ in 1..count {
+        let other = connected.host_copy("athlete-1");
+        let folder = data.join("athletes").join(&other);
+        std::fs::remove_dir_all(&folder).unwrap();
+        copy_folder(&data.join("athletes").join(&first), &folder);
+        copies.push(other);
+    }
+    let shared = copy_database_id(connected, &first);
+    for copy in &copies {
+        assert_eq!(copy_database_id(connected, copy), shared);
+    }
+    (copies, shared)
+}
+
+/// Send the account page's delete form for one copy, ticked.
+fn delete_copy(connected: &Connected, browser: &mut Browser, copy: &str) -> PageReply {
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let mut fields = form_fields(&account.body, "Delete this copy", copy);
+    fields.push(("confirm".into(), "yes".into()));
+    post_fields(browser, &format!("{}/account/records/delete", connected.host.url), &fields)
+}
+
+/// A copy whose deletion stopped while another copy of the same record stayed
+/// keeps that record's approvals and computer link. Once the other copy is
+/// deleted and a computer links the record, the account page lists the record
+/// on the computer. Its form names only the record, and it deletes what the
+/// page lists: the record's approvals and the computer's link. The stopped
+/// copy deletion stays to finish, and the answer does not say that another
+/// copy keeps the approvals.
+#[test]
+fn the_form_with_only_the_record_deletes_the_record_the_page_lists_before_a_stopped_copy() {
+    let connected = connector_host();
+    let directory = &connected.host.state.directory;
+    let (copies, shared) = copies_of_one_record(&connected, 2);
+    let (stopped, other) = (&copies[0], &copies[1]);
+    let principal = connected.principal("athlete-1");
+    let mut browser = Browser::new("athlete-1");
+    refuse_row_deletion(&connected, stopped);
+    let failed = delete_copy(&connected, &mut browser, stopped);
+    assert_eq!(failed.status, 500, "{}", failed.body);
+    allow_row_deletion(&connected);
+    let deleted = delete_copy(&connected, &mut browser, other);
+    assert_eq!(deleted.status, 200, "{}", deleted.body);
+
+    // A computer links the record, and a chat app is approved for it.
+    let record = demo_record();
+    assert_eq!(database_id(&record), shared);
+    let computer = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    approve(&approval_link(&chat.call("stats", json!({}))), "athlete-1", &[("level", "full")]);
+    let read = text(&chat.call("stats", json!({})));
+    assert!(!read.contains("nothing was read"), "the app reads the record on the computer: {read}");
+
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let mut fields = form_fields(&account.body, "Delete this record", &shared);
+    assert!(!fields.iter().any(|(name, _)| name == "athlete"), "the form names only the record: {fields:?}");
+    fields.push(("confirm".into(), "yes".into()));
+    let gone = post_fields(&mut browser, &format!("{}/account/records/delete", connected.host.url), &fields);
+    assert_eq!(gone.status, 200, "{}", gone.body);
+    assert!(gone.body.contains("The record is deleted"), "{}", gone.body);
+    assert!(!gone.body.contains("another copy"), "{}", gone.body);
+    let links = runtime().block_on(directory.computer_links(&principal)).unwrap();
+    assert!(links.len() == 1 && links[0].unlinked_by.as_deref() == Some("deletion"), "{links:?}");
+    assert!(runtime().block_on(directory.chat_app_approvals(&principal)).unwrap().is_empty());
+    assert_eq!(computer.closed().map(|closed| closed.0), Some(4001), "the computer link was closed");
+    let open = runtime().block_on(directory.open_deletions(Some(&principal))).unwrap();
+    let left: Vec<Option<&str>> = open.iter().map(|request| request.athlete_id.as_deref()).collect();
+    assert_eq!(left, [Some(stopped.as_str())], "the stopped copy deletion is still to finish");
+}
+
+/// Finishing a copy deletion that began while another copy of the same record
+/// stayed says that the approvals and links stay for another copy only while
+/// such a copy is still on the host.
+#[test]
+fn a_finished_copy_deletion_says_the_approvals_stay_only_while_another_copy_stays() {
+    let connected = connector_host();
+    let (copies, _) = copies_of_one_record(&connected, 3);
+    let (early, late, other) = (&copies[0], &copies[1], &copies[2]);
+    let mut browser = Browser::new("athlete-1");
+    refuse_every_row_deletion(&connected);
+    for copy in [early, late] {
+        let failed = delete_copy(&connected, &mut browser, copy);
+        assert_eq!(failed.status, 500, "{}", failed.body);
+    }
+    allow_row_deletion(&connected);
+    let url = format!("{}/account/records/delete", connected.host.url);
+    let kept = "Its approvals and links stay, because another copy of the same record is still on this host.";
+
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let finished = post_fields(&mut browser, &url, &form_fields(&account.body, "Finish deleting", early));
+    assert_eq!(finished.status, 200, "{}", finished.body);
+    assert!(finished.body.contains(kept), "another copy stays: {}", finished.body);
+
+    let deleted = delete_copy(&connected, &mut browser, other);
+    assert_eq!(deleted.status, 200, "{}", deleted.body);
+    assert!(deleted.body.contains("The record is deleted"), "{}", deleted.body);
+
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let finished = post_fields(&mut browser, &url, &form_fields(&account.body, "Finish deleting", late));
+    assert_eq!(finished.status, 200, "{}", finished.body);
+    assert!(finished.body.contains("This host no longer holds this copy."), "{}", finished.body);
+    assert!(!finished.body.contains("is still on this host"), "no other copy stays: {}", finished.body);
+}
+
+/// A stand-in bucket whose deletes wait while `hold` is set, so a test can
+/// look at the host while a deletion waits for the bucket.
+#[derive(Clone, Default)]
+struct HeldBucket {
+    objects: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    hold: Arc<AtomicBool>,
+    /// How many deletes have waited.
+    waited: Arc<AtomicUsize>,
+}
+
+fn held_bucket_server() -> (String, HeldBucket) {
+    use axum::extract::{Path as UrlPath, State};
+    use axum::http::StatusCode;
+    async fn put(
+        State(bucket): State<HeldBucket>,
+        UrlPath(key): UrlPath<String>,
+        body: axum::body::Bytes,
+    ) -> StatusCode {
+        bucket.objects.lock().unwrap().insert(key, body.to_vec());
+        StatusCode::OK
+    }
+    async fn get_object(
+        State(bucket): State<HeldBucket>,
+        UrlPath(key): UrlPath<String>,
+    ) -> Result<Vec<u8>, StatusCode> {
+        bucket.objects.lock().unwrap().get(&key).cloned().ok_or(StatusCode::NOT_FOUND)
+    }
+    async fn remove(State(bucket): State<HeldBucket>, UrlPath(key): UrlPath<String>) -> StatusCode {
+        if bucket.hold.load(Ordering::SeqCst) {
+            bucket.waited.fetch_add(1, Ordering::SeqCst);
+            while bucket.hold.load(Ordering::SeqCst) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        }
+        bucket.objects.lock().unwrap().remove(&key);
+        StatusCode::NO_CONTENT
+    }
+    let bucket = HeldBucket::default();
+    let router = axum::Router::new()
+        .route("/test-bucket/{*key}", axum::routing::get(get_object).put(put).delete(remove))
+        .with_state(bucket.clone());
+    (format!("http://{}", serve_router(router)), bucket)
+}
+
+/// A connector host whose records are on a stand-in libSQL server folder, with
+/// their photos in a bucket whose deletes can be held.
+fn held_connector_host() -> (Connected, HeldBucket) {
+    let (bucket_url, bucket) = held_bucket_server();
+    let server = temporary("ath-host-connector-server-");
+    let connected = connector_host_with(|settings| {
+        let data = settings.data_directory.clone();
+        settings.storage =
+            support::config(&data, Mode::LocalServer { server: &server, bucket: &bucket_url }, "-").storage;
+    });
+    (connected, bucket)
+}
+
+/// A record only on a linked computer, with a chat app approved for it.
+fn linked_and_approved_record(connected: &Connected, subject: &str) -> (PathBuf, Computer, Chat) {
+    let record = empty_record();
+    let computer = link_computer(connected, subject, &record, Access::Full, PROTOCOL).unwrap();
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token(subject, "chat-app"), json!({}));
+    let link = approval_link(&chat.call("stats", json!({})));
+    approve(&link, subject, &[("level", "full"), ("record", database_id(&record).as_str())]);
+    let read = text(&chat.call("stats", json!({})));
+    assert!(!read.contains("nothing was read"), "the app reads the record on the computer: {read}");
+    (record, computer, chat)
+}
+
+/// Deleting the account ends the approvals and the computer link of every
+/// record before it deletes any part of any record. So while the bucket holds
+/// up the photo of the first record, the record on a linked computer, whose
+/// turn comes later, is unlinked already, and its chat app reaches nothing.
+#[test]
+fn deleting_the_account_ends_every_record_s_approvals_and_link_before_any_photo() {
+    let (connected, bucket) = held_connector_host();
+    connected.host_copy("athlete-1");
+    assert_eq!(bucket.objects.lock().unwrap().len(), 1, "the copy's photo is in the bucket");
+    let (record, computer, mut chat) = linked_and_approved_record(&connected, "athlete-1");
+    let on_computer = database_id(&record);
+    let principal = connected.principal("athlete-1");
+    let directory = &connected.host.state.directory;
+
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let csrf = field(&account.body, "csrf");
+    let url = format!("{}/account/delete", connected.host.url);
+    bucket.hold.store(true, Ordering::SeqCst);
+    let deleting = std::thread::spawn(move || browser.post(&url, &[("csrf", &csrf), ("confirm", "yes")]));
+    wait_until("the copy's photo waits for the bucket", || bucket.waited.load(Ordering::SeqCst) > 0);
+    let open = runtime().block_on(directory.open_deletions(Some(&principal))).unwrap();
+    let links = runtime().block_on(directory.computer_links(&principal)).unwrap();
+    let in_force = runtime().block_on(directory.chat_app_approvals_for(&principal, "chat-app")).unwrap();
+    let photos = bucket.objects.lock().unwrap().len();
+    let reached = text(&chat.call("stats", json!({})));
+    let closed = computer.closed();
+    bucket.hold.store(false, Ordering::SeqCst);
+    let gone = deleting.join().unwrap();
+
+    let waiting = |request: &ath_host::directory::DeletionRequest| {
+        request.athlete_id.is_none() && request.database_id.as_deref() == Some(on_computer.as_str())
+    };
+    assert!(open.iter().any(waiting), "the record on the computer waits for its turn: {open:?}");
+    assert_eq!(photos, 1, "the copy's photo is not deleted yet");
+    assert!(links.len() == 1 && links[0].unlinked_by.as_deref() == Some("deletion"), "{links:?}");
+    assert!(in_force.is_empty(), "no approval is in force: {in_force:?}");
+    assert!(reached.contains("nothing was read or saved"), "the chat app reaches nothing: {reached}");
+    assert_eq!(closed.map(|closed| closed.0), Some(4001), "the computer link was closed");
+    assert_eq!(gone.status, 200, "{}", gone.body);
+    assert!(bucket.objects.lock().unwrap().is_empty(), "every photo is gone");
+}
+
+/// A host that starts with unfinished deletions ends the approvals and the
+/// computer link of each of them before it deletes any record's photos. So an
+/// account deletion that stopped after its requests were saved does not leave
+/// its record reachable while the host waits on another person's photos.
+#[test]
+fn a_host_start_ends_every_deletion_s_approvals_and_link_before_any_photo() {
+    let (connected, bucket) = held_connector_host();
+    let copy = connected.host_copy("athlete-2");
+    let (record, computer, _chat) = linked_and_approved_record(&connected, "athlete-1");
+    computer.stop();
+    let state = connected.host.state.clone();
+    let directory = &state.directory;
+    let (principal, other) = (connected.principal("athlete-1"), connected.principal("athlete-2"));
+    // Both deletions were saved, and the host stopped before either began.
+    let copy_target = ath_host::directory::DeletionTarget {
+        athlete_id: Some(copy.clone()),
+        database_id: Some(copy_database_id(&connected, &copy)),
+        shared_rows: true,
+    };
+    runtime().block_on(directory.request_deletions(&other, &[copy_target], false)).unwrap();
+    let link_target = ath_host::directory::DeletionTarget {
+        athlete_id: None,
+        database_id: Some(database_id(&record)),
+        shared_rows: true,
+    };
+    runtime().block_on(directory.request_deletions(&principal, &[link_target], true)).unwrap();
+
+    bucket.hold.store(true, Ordering::SeqCst);
+    let restarted = runtime().block_on(ath_host::start(state.config.clone())).unwrap();
+    wait_until("the other person's photo waits for the bucket", || bucket.waited.load(Ordering::SeqCst) > 0);
+    let links = runtime().block_on(restarted.directory.computer_links(&principal)).unwrap();
+    let in_force = runtime().block_on(restarted.directory.chat_app_approvals_for(&principal, "chat-app")).unwrap();
+    let photos = bucket.objects.lock().unwrap().len();
+    bucket.hold.store(false, Ordering::SeqCst);
+    wait_until("the restart finishes both deletions", || {
+        runtime().block_on(restarted.directory.open_deletions(None)).unwrap().is_empty()
+    });
+
+    assert_eq!(photos, 1, "the other person's photo is not deleted yet");
+    assert!(links.len() == 1 && links[0].unlinked_by.as_deref() == Some("deletion"), "{links:?}");
+    assert!(in_force.is_empty(), "no approval is in force: {in_force:?}");
+    assert!(runtime().block_on(restarted.directory.principal_by_id(&principal)).unwrap().is_none());
 }
 
 /// Deleting a copy also removes its photo uploads and staged writes that no

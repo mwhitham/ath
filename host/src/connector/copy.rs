@@ -14,7 +14,10 @@
 //!
 //! Commands that need the athlete's computer are refused: provider
 //! connections, pulls, schedules, keys, skills, models, imports, exports,
-//! migration, repair, and updates.
+//! and updates. A migration, a repair, and an erase are refused on the copy
+//! too, and each refusal says what is true for a copy and the route that
+//! works (D424). A copy may have no record on any computer,
+//! because an app can make one on the host.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -55,8 +58,33 @@ pub fn runs_on_copy(tool: &ToolSpec) -> bool {
     catalog::runs_on_host_copy(tool)
 }
 
+/// The refusal for a tool that does not run on a copy on this host.
+pub fn refusal(tool: &ToolSpec) -> String {
+    match tool.path {
+        ["migrate"] => MIGRATE_ON_COPY.to_string(),
+        ["repair"] => REPAIR_ON_COPY.to_string(),
+        ["erase"] => ERASE_ON_COPY.to_string(),
+        _ => needs_computer(tool),
+    }
+}
+
+/// The host opens a copy only at its own SQL step, older and newer ones are
+/// refused, and `ath-host migrate` moves every copy when the operator
+/// upgrades the host. `ath migrate` changes one file on a computer.
+const MIGRATE_ON_COPY: &str = "migrate does not run on the copy of the record on this host. The host opens a copy only when its database is at the version this host uses, so this copy needs no update. When the person who runs this host upgrades it, they update every copy on it with `ath-host migrate`. A record on the athlete's computer is a separate file. The athlete updates it there with `ath migrate`, or links the computer with `ath mcp link` so chat reaches it while it is on.";
+
+/// A repair rebuilds rows from each record's saved version and saves no new
+/// version, so the change log has nothing for `ath host sync` to send, and
+/// `ath-host` has no repair.
+const REPAIR_ON_COPY: &str = "repair does not run on the copy of the record on this host, and the host has no repair of its own. Run `check` on this copy: if it finds a problem, ask the person who runs this host. A repair on the athlete's computer changes only the file there, because it saves no new version for `ath host sync` to send. The athlete repairs that file with `ath repair` on the computer, or links the computer with `ath mcp link` so chat reaches it while it is on.";
+
+/// An erasure travels in the packages of `ath host sync`, so an erase on a
+/// computer whose record `ath host connect` keeps in step reaches the copy.
+/// The host API's erasure takes a main app.
+const ERASE_ON_COPY: &str = "erase does not run on the copy of the record on this host. An erase reaches this copy from a computer whose record `ath host connect` keeps in step with it. The athlete runs `ath erase` there, then `ath host sync`. If that computer is linked with `ath mcp link`, chat can erase there while it is on. The next `ath host sync` then erases the record here too. An app that is a main app for this record on the host can also erase it through the host's API.";
+
 /// The refusal for a tool that needs the athlete's computer.
-pub fn needs_computer(tool: &ToolSpec) -> String {
+fn needs_computer(tool: &ToolSpec) -> String {
     format!(
         "{} needs the athlete's computer, and this chat reaches the copy of the record on this host. The athlete can run `ath {}` on the computer, or link the computer with `ath mcp link` so chat reaches it while it is on.",
         tool.name(),
@@ -90,7 +118,7 @@ impl HostCopy {
     ) -> Result<CopyAnswer, String> {
         let tool = call.spec()?;
         if !runs_on_copy(tool) {
-            return Err(needs_computer(tool));
+            return Err(refusal(tool));
         }
         match call.mode {
             Mode::Save => self.save(call, access, remembered).await,

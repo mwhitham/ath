@@ -96,12 +96,24 @@ pub struct Folder {
 }
 
 impl Folder {
+    /// A folder straight in the system's temporary folder.
     pub fn new(prefix: &str) -> Folder {
-        let root = athleticstandard::files::simplified(std::fs::canonicalize(std::env::temp_dir()).unwrap());
-        let path = root.join(format!("{prefix}{}", athleticstandard::ids::new_record_id()));
+        Folder::new_in(&temporary_folder(), prefix)
+    }
+
+    /// A folder inside `base`, a folder whose path has no symbolic link in it.
+    /// A folder that is never dropped, such as one held in a `static`, goes
+    /// under a folder the next run of the test program removes.
+    pub fn new_in(base: &Path, prefix: &str) -> Folder {
+        let path = base.join(format!("{prefix}{}", athleticstandard::ids::new_record_id()));
         private(&path);
         Folder { path }
     }
+}
+
+/// The system's temporary folder, by its real path.
+fn temporary_folder() -> PathBuf {
+    athleticstandard::files::simplified(std::fs::canonicalize(std::env::temp_dir()).unwrap())
 }
 
 impl Drop for Folder {
@@ -141,10 +153,19 @@ impl Computer {
         Computer::with_record(&demo_folder(), key_in_environment)
     }
 
+    /// A computer with a copy of the demo record, in a folder inside `base`.
+    pub fn new_in(base: &Path, key_in_environment: bool) -> Computer {
+        Computer::with_record_in(base, &demo_folder(), key_in_environment)
+    }
+
     /// A computer with a copy of the record in `source`, a folder that holds
     /// `athlete.ath.sqlite`.
     pub fn with_record(source: &Path, key_in_environment: bool) -> Computer {
-        let folder = Folder::new("ath-mcp-computer-");
+        Computer::with_record_in(&temporary_folder(), source, key_in_environment)
+    }
+
+    fn with_record_in(base: &Path, source: &Path, key_in_environment: bool) -> Computer {
+        let folder = Folder::new_in(base, "ath-mcp-computer-");
         let home = folder.path.join("home");
         let bin = folder.path.join("bin");
         let training = folder.path.join("training");
@@ -743,15 +764,15 @@ pub fn sweep(client: &mut Client, record: &dyn Record, sweep: &Sweep<'_>) {
     }
     saves(client, record, home);
     if on_copy {
-        for (tool, inputs) in [
-            ("apply", json!({ "calculation": "best-efforts", "record": WORKOUT })),
-            ("erase", json!({ "record_id": GOAL, "revision": 1 })),
-            ("export", json!({})),
-            ("migrate", json!({})),
-            ("repair", json!({})),
-        ] {
+        for (tool, inputs) in
+            [("apply", json!({ "calculation": "best-efforts", "record": WORKOUT })), ("export", json!({}))]
+        {
             needs_computer(client, tool, inputs);
         }
+        // Each of these says what is true for a copy, and names the route that works.
+        refused("erase", &client.call("erase", json!({ "record_id": GOAL, "revision": 1 })), "`ath host sync`");
+        refused("migrate", &client.call("migrate", json!({})), "`ath-host migrate`");
+        refused("repair", &client.call("repair", json!({})), "ask the person who runs this host");
     } else {
         apply(client, record);
         erase(client, record);

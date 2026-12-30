@@ -140,7 +140,7 @@ It takes no inputs.
 - Kind: save
 - Hints: changes something, deletes or overwrites, and stays inside the record and this computer
 - Access levels that list it: full access
-- Through a hosted connector: refused when the record is a copy kept on the host, because it needs the athlete's computer.
+- Through a hosted connector: refused when the record is a copy kept on the host. The host opens a copy only when it is at the version the host uses, and the person who runs the host updates every copy with `ath-host migrate`.
 
 It takes no inputs.
 
@@ -152,7 +152,7 @@ It takes no inputs.
 - Kind: save
 - Hints: changes something, deletes or overwrites, and stays inside the record and this computer
 - Access levels that list it: full access
-- Through a hosted connector: refused when the record is a copy kept on the host, because it needs the athlete's computer.
+- Through a hosted connector: refused when the record is a copy kept on the host, because the host has no repair. `check` shows whether the copy has a problem, and the athlete then asks the person who runs the host.
 
 **Inputs**
 

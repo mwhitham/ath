@@ -208,8 +208,10 @@ pub const TOOLS: &[ToolSpec] = &[
 ];
 
 /// The commands a host runs on the copy of a record it keeps (spec section
-/// 15.3, D380). Every other tool needs the athlete's computer, so a host
-/// refuses it on a copy and names the command to run on the computer.
+/// 15.3, D380). A host refuses every other tool on a copy. Most need the
+/// athlete's computer, and the refusal names the command to run there.
+/// `migrate`, `repair`, and `erase` do not, and their refusals name the
+/// route that works for a copy (D424).
 pub const ON_HOST_COPY: &[&[&str]] = &[
     &["records", "list"],
     &["records", "show"],

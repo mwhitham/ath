@@ -438,9 +438,14 @@ fn hosted_note(tool: &ToolSpec) -> Option<String> {
     }
     if !refused && !catalog::runs_on_host_copy(tool) {
         let refuse = if notes.is_empty() { "refused" } else { "It is refused" };
-        notes.push(format!(
-            "{refuse} when the record is a copy kept on the host, because it needs the athlete's computer."
-        ));
+        // Each reason says what is true for a copy (spec section 15.3, D424).
+        let why = match tool.path {
+            ["migrate"] => ". The host opens a copy only when it is at the version the host uses, and the person who runs the host updates every copy with `ath-host migrate`",
+            ["repair"] => ", because the host has no repair. `check` shows whether the copy has a problem, and the athlete then asks the person who runs the host",
+            ["erase"] => ". The athlete erases on the computer whose record `ath host connect` keeps in step with the copy, then runs `ath host sync`. A main app can also erase through the host's API",
+            _ => ", because it needs the athlete's computer",
+        };
+        notes.push(format!("{refuse} when the record is a copy kept on the host{why}."));
     }
     (!notes.is_empty()).then(|| notes.join(" "))
 }
