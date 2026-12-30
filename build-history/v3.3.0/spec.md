@@ -1,7 +1,7 @@
 # Athletic Standard 3.3.0 — profile fields, food targets, and an MCP connector built into `ath`
 
 Status: **in progress; not released.** The profile fields are built. The connector is
-being built. The decisions are D370–D385 in [decisions.md](decisions.md). Progress is
+being built. The decisions are D370–D420 in [decisions.md](decisions.md). Progress is
 in [progress.md](progress.md).
 
 Version 3.3.0 does two things in one release (D375):
@@ -301,9 +301,18 @@ reports its preview, which says `write_confirmed: false`, so the summary line sa
 
 A refusal returns `isError: true` with the command's own message, such as `ath:
 --revision is required`. An unknown tool name or a malformed call is a protocol
-error. Large lists are paged with the command's own `--limit`, and the tools that can
-return many items say so in their description and ask Claude Code to keep up to
-500,000 characters (`_meta["anthropic/maxResultSizeChars"]`).
+error. Large lists stop at the command's own `--limit`, and the tools that can return
+many items say so in their description and ask Claude Code to keep up to 500,000
+characters (`_meta["anthropic/maxResultSizeChars"]`). `ath records list` takes no
+offset. Its result ends with `more`, which is true when more records match past the
+limit. `--newest`, the `newest` input, lists the most recently saved records first.
+The order is by when each record was added, not when it happened, so after an import
+of older data the most recently saved workout may not be the latest one. The
+`records_list` description tells an app to ask again with a larger `limit` while
+`more` is true, and to compare `start_at`, before it names the latest workout. With
+chosen data, the connector reads the list again with the command's checked inputs and
+keeps only the records the app may see. A hidden record takes no room in the list and
+is never counted in `more` (D417).
 
 ### 12.4 Saving a change
 
@@ -338,7 +347,9 @@ permanently: 9 records and no files. This cannot be undone." The form for `repai
 says how many records it rebuilds. The change runs only when the athlete accepts
 and the typed ID matches. Declining, cancelling, or a wrong ID changes nothing. An
 app that cannot show forms gets a refusal that gives the exact terminal command
-instead.
+instead. The connector builds it from the command's words: the inputs, `--file` with
+the record's path when the record is on the athlete's computer, and the ID. Each word
+is quoted for the athlete's shell, so the command runs as printed (D418).
 
 The typed ID holds only for the list the form named (D403). For `erase` the list is
 each record with its revision and each attached file. For `repair` it is each record
@@ -424,6 +435,8 @@ files.
 
 A record saved through the connector names the AI app as its agent: the app's name
 from the install, and its version when it is a version number (`RecordActor::Agent`).
+This covers a link and a deletion too: `ath link` and `ath delete` take the app's name
+through `--agent`, as `ath log` and `ath correct` do (D416).
 A coaching note or another authored record also names the model, which the tool asks
 for.
 
@@ -448,6 +461,10 @@ specification 2026-01-26) is the standard for these views.
   draws no positions, and says so.
 - Every tool still returns its whole result as text and JSON, because most apps show
   no views; Claude Code shows none.
+- The workout list says "No workouts" only for a result that holds no records and
+  whose `more` is false. Any other result without a workout says "No workouts in this
+  answer". When `more` is true, the view adds "The record holds more records than
+  this answer shows." (D417).
 
 ### 12.10 Protocol
 
@@ -810,8 +827,15 @@ folder, migration, repair, and updates. `grade` runs on the copy.
 MCP has no retry key, so the same save with the same inputs from the same app within
 10 to 20 minutes counts as one request (D389). The repeat says so: its summary gives
 the time of the first save, says that nothing new was saved and how to save it again,
-and says when the record that save made was deleted since. Its result carries
-`repeat.first_saved_at`.
+and says when the record that save made was deleted since. Its result shows each
+record as that save wrote it, with that save's database revision, and says whether
+the record is deleted now. When a record the result shows has changed since, the
+summary says so, and `repeat.changed_since` lists it with its current revision. A
+record erased since is left out, and the summary says so without naming it. With
+chosen data, a repeat leaves out each record the app may not see as it is now, and
+names it nowhere, as a read would (section 13.1). That covers a record deleted since,
+and one that a later change moved into a category the app does not share. Its result
+carries `repeat.first_saved_at` and `repeat.changed_since`.
 
 Each call picks its record again: the newest approval whose record can answer, with a
 connected computer before the copy. So the host remembers, for an hour, which record
@@ -963,7 +987,9 @@ repository has:
 The new host routes and bodies are in `schema/3.3.0/host-api.json`. The released
 `schema/3.2.0/host-api.json` stays as 3.2.1 shipped it. `/v1/capabilities` names the
 connector, the computer links, and the account routes, so a client can check what a
-host supports. The host's directory database gains step 3: computer links, each
+host supports. The JavaScript, iPhone, and Android host clients read the connector,
+and the app list's `used` field, as optional fields (D419).
+The host's directory database gains step 3: computer links, each
 naming the computer that holds it by its link identity and saying why it is
 unlinked (D407, D408), chat app approvals and consents, the audit log, deletion
 records, and deletion requests,

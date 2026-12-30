@@ -2400,3 +2400,301 @@ Rejected alternatives:
   `--expect-result` option. Rejected because the connector already compares a plan
   for `log` and `grade` the same way, and a second way would add a command option
   for chat alone.
+
+## D416. A link or a deletion from an AI app names the app
+
+`ath link` and `ath delete` take `--agent <name>`, as `ath log`, `ath correct`, and
+`ath predict` do. The MCP connector gives both commands the AI app's name, so a link
+or a deletion made through it names the app:
+
+- On the athlete's computer, the result's new revision names the app in
+  `changed_by`, and the deletion names it in `deleted_by`. Each is
+  `RecordActor::Agent`, with the app's name from the install, or the name the app
+  gives, and its version when that is a version number.
+- On a copy on the host, the host's own `link` and `delete` steps name the app the
+  same way, from the same call.
+- Neither tool offers `agent` as an input. The connector fills it in, as it does for
+  `log`, `correct`, and `predict`.
+- Without `--agent`, both commands name the athlete, as before. A link or a deletion
+  typed in a terminal is still the athlete's.
+
+Spec section 12.8 says a record saved through the connector names the AI app as its
+agent. `log` and `correct` already did, on both homes, but `link` and `delete` named
+the athlete. So the history credited the athlete with a change an app made, and the
+computer and the host copy could not tell the two apart. A record's history is how
+the athlete and a coach see who changed what, so it must name who did.
+
+This carries out spec section 12.8 for `link` and `delete`. It replaces the note in
+the step 3 entry of `progress.md`: "`link` and `delete` take no `--agent` option, so
+the records they change name the athlete, as on the terminal." It follows change 8 in
+`appendix/cli-changes.md`, which gave `ath predict` the same option, and is change 13
+there. It keeps D377: every tool still runs its command, and the app's name reaches
+the command as an option.
+
+Rejected alternatives:
+
+- Keep naming the athlete, as the step 3 notes describe. Rejected because spec
+  section 12.8 says the app is named, and a history that credits the athlete with an
+  app's change is wrong.
+- Pass the app's name some other way than a command option, such as a setting the
+  connector writes before the command runs. Rejected because D377 runs every tool
+  through its command, and `--agent` is how `log`, `correct`, and `predict` already
+  take the name. A second way would be one more path to keep the same.
+- Let the app give the name as a tool input. Rejected because an app could then
+  name another app, or no one. The name comes from the install, or from the app
+  itself when it connects, as for every other saving tool.
+- Name the athlete on the host copy, because the athlete approved the app. Rejected
+  because an approval says what the app may do, not who made a change. The same
+  change on the computer names the app, and both homes must keep the same history.
+
+## D417. A records list says when more records exist, and `--newest` lists the most recently saved first
+
+`ath records list` and its `records_list` tool now say when the list was cut off,
+and can start from the most recently saved records:
+
+- `ath records list --json` ends with a new field, `more`. It is `true` when more
+  records match past `--limit`, and `false` when the list holds every match. It
+  follows `records`, so `file` and `records` keep the places 2.1.0 gave them. The
+  table that `ath records list` prints without `--json` is unchanged.
+- A new flag, `--newest`, lists the most recently saved records first, in reverse
+  creation order. The order is by when each record was added, not when it happened.
+  One import saves all its records at the same time, so they follow their record IDs,
+  in the order the import made them. After an import of older data, the most
+  recently saved workout can be an old one. Without the flag, the list keeps the
+  creation order 2.1.0 used, the first saved first. With `--newest`, `more` says that
+  records saved earlier exist past the limit.
+- The `records_list` tool returns the same result and gains the `newest` input. Its
+  description says that the list is in the order the records were saved, the first
+  saved first, or the most recently saved first when `newest` is true. It says that
+  the order is when each record was added, not when it happened. It tells an app
+  asked about workouts to give `type` as `workout_session`, because a list of every
+  type can fill its limit with other records. Before the app names the latest
+  workout, it is told to compare the workouts' `start_at` times, and to ask again
+  with a larger `limit` while `more` is true. It says what `more` means. The words
+  "use `limit` to ask for fewer" are gone from this tool, because the problem is a
+  list that holds too few.
+- With chosen data, the connector reads the list again from the record, with the
+  command's inputs, after the command has checked them. It lists only the records the
+  app may see, as the filter shows them, up to the limit. `more` is `true` only when
+  the app may see another record past the limit. A record the app cannot see takes no
+  room in the list and is never counted, so the list and `more` say nothing about
+  hidden records. A hosted copy and a linked computer use the same filter, so they
+  answer the same. Each record in that list is written with the numbers the command
+  prints, so a whole number such as an average heart rate of 168 has no `.0`, as
+  with full access. A typed client then reads the same kind of number at every
+  access level.
+- The workout view says "No workouts" only for an answer that holds no records and
+  whose `more` is `false`. Any other answer without a workout says "No workouts in
+  this answer". When `more` is `true`, the view adds a note: "The record holds more
+  records than this answer shows."
+
+The reason: the list returned the oldest records first, at most 100 by default, and
+gave no sign of more. The tool returned the first 100 records of every type, and the
+workout view picked out the workouts. When none were in that page, its heading said
+"No workouts", even when the record held one. A chat usually asks about recent
+records, and those were the ones cut off. With chosen data, the command listed the
+first records of every kind and the filter removed the hidden ones afterwards. So
+hidden records used up the limit. An app could get fewer records than it asked for,
+or none, while records it may see existed past them, and nothing told it so.
+
+`more` changes the `--json` output that the 2.1.0 golden test pins (D218). This is a
+deliberate change, recorded in `build-history/v3.3.0/appendix/cli-changes.md`. The
+golden test takes the field out before it compares, and `tests/lists_records.rs`
+checks its value. `--newest` is a new option, recorded in the same list and in the
+command inventory's changes.
+
+This extends D377: the tool still returns the command's real result, and with chosen
+data the list is read again so that it holds only what the app may see, as `stats`
+already counts only what the app may see. It extends D340 and spec section 13.1: the
+same core filter decides which records the list holds. It changes spec section 12.3,
+which says that large lists are paged with the command's own `--limit`. No offset
+existed, so the limit only cut a list off. It adds to spec section 12.9 what the
+workout view says when an answer holds no workout.
+
+Rejected alternatives:
+
+- Put `more` only in the tool's result. Rejected because D377 says that the tool
+  returns the command's real result. The terminal and the tool would then disagree,
+  and a script that reads `--json` needs the same answer.
+- Leave `more` out, and change only the heading and the description. Rejected
+  because neither the app nor the view could tell a cut-off answer from a complete
+  one. The view could then never say "No workouts" truthfully.
+- Give a count of every matching record in place of `more`. Rejected because with
+  chosen data the count must leave out hidden records, so every list would read the
+  whole record. An app needs to know only whether to ask again.
+- List the most recently saved records first by default. Rejected because it
+  changes the order that 2.1.0 printed, and that scripts and the golden tests rely
+  on.
+- Order `--newest` by when each record happened. Rejected because each record type
+  keeps its own time in its own field, such as `start_at` for a workout, and some
+  types, such as a source or a goal, have no single time. That order would need a
+  rule and an index for every type, and a list of every type would still mix times
+  that mean different things. The time a record was saved is the one time every
+  record has. The tool's description says what the order is, and tells an app to
+  compare `start_at` to find the latest workout.
+- Add `--offset` to page through the list. Rejected because reaching the most
+  recently saved records would then need the total first, and a second call. With
+  chosen data, an offset over every record would count hidden ones. `--newest`
+  reaches the most recently saved records in one call. `--type`, and a larger
+  `--limit` of up to 10,000, still reach the records saved earlier.
+- Remove hidden records before the limit inside the command. Rejected because the
+  command line does not know an app's access; the connector holds it (spec section
+  13). The hosted copy already runs the connector's filter on the command's result.
+- Read the tool's inputs in the view, through the MCP Apps tool-input message, to
+  know whether the app asked for workouts. Rejected because spec section 12.9 says a
+  view draws only the result, and not every app sends the inputs.
+
+## D418. The terminal command an app gives runs as it is printed
+
+When an app cannot show the form for a change that cannot be undone, the connector
+gives the athlete a command to run in a terminal (D378). The connector builds that
+command from the command's words, never from the text of a summary:
+
+- It holds the command's name and inputs, then `--file` with the record's path when
+  the record is on the athlete's computer, then the record ID. So it works from any
+  folder.
+- It leaves out what the connector adds for itself: `--json`, `--yes`, the typed ID,
+  the list's code, and the app's name. The athlete makes this change.
+- `--` comes only before an argument that starts with `-`. The IDs `erase` takes
+  never do, and `migrate` and `repair` take none, so the printed command has no `--`.
+- A hosted connector names no file on the computer (D384), so its command has no
+  `--file`. The athlete runs it in the record's folder.
+
+One quoting rule serves this command and the summary line of every tool call. A word
+made only of letters, digits, and `_ - . / : = +` stays as it is, and on Windows a
+backslash does too. Any other word goes in single quotes. A quote inside is written
+`'\''` for the shell on macOS and Linux. For PowerShell on Windows, each character
+PowerShell reads as a single quote is written twice: the straight quote `'` and the
+typographic quotes `‘ ’ ‚ ‛`. The summary of a preview leaves out the connector's own
+`--json` word from the list of words, so an input that holds the text ` --json` is
+shown whole.
+
+The printed command put `--file` after `--`, so `ath erase` read the path as a second
+argument and stopped with "too many arguments". The athlete could not run the one
+command the refusal gave. The command was made by removing " --json" from the
+preview's summary and adding `--file` at the end. The summary of a preview was made
+the same way, so an entry that held " --json" was shown without it. The summary also
+put a word in single quotes without escaping a quote inside it, while the terminal
+command used double quotes on Windows. PowerShell is the Windows terminal the docs
+use. In its single quotes every character stays as it is, except the five characters
+it reads as a single quote: the straight quote and the four typographic quotes
+`‘ ’ ‚ ‛`. Each of these ends the quoted word unless it is doubled. A folder name such as
+`Coach’s records` holds one, so a command that doubled only the straight quote would
+still fail.
+
+This carries out D378 and spec section 12.5, which say an app that cannot show forms
+gets the exact terminal command. It adds to spec section 12.5 how that command is
+written.
+
+Rejected alternatives:
+
+- Keep editing the summary's text, and only move `--file` before `--`. Rejected
+  because an input that holds the same text would still be changed. The summary also
+  shows a `--data` value as `<data>` and photos by their names, so it cannot always
+  be run.
+- Double quotes on Windows. Rejected because PowerShell reads `$` and the backtick
+  inside double quotes, and a folder name may hold either.
+- Always print `--` before the arguments, as the connector does when it runs a
+  command. Rejected because these commands never need it, and PowerShell reads `--`
+  as a token of its own language. Leaving it out keeps the command the same in each
+  shell.
+- Put every word in quotes. Rejected because the summary line is for reading, and
+  quotes around every word make it harder to read.
+
+## D419. The three host clients read the hosted connector and whether an app has used a record
+
+The JavaScript, iPhone, and Android host clients read the optional fields that a
+3.3.0 host adds to the replies they already model:
+
+- The reply of `capabilities` gains an optional `connector`: the connector's `mcp`
+  address, its `protected_resource` metadata address, the `links` address a linked
+  computer keeps open, the `link_protocol` version, the `account` page, and an
+  optional `computer_client_id`. JavaScript names the type `HostConnectorCapabilities`
+  and keeps the wire names. Swift and Kotlin name it `ConnectorCapabilities`, with
+  `protectedResource`, `linkProtocol`, and `computerClientID` in Swift or
+  `computerClientId` in Kotlin.
+- Each app on a record's list gains the optional `used` field in Swift and Kotlin.
+  JavaScript has had it since D398.
+- Every new field is optional. A reply from a host that runs no connector, or from a
+  host older than 3.3.0, reads as before, with the field empty. No call changes, and
+  no existing field changes. In Kotlin the new constructor parameters come last, with
+  a default of `null`, so code that builds these classes still compiles.
+
+Spec section 16 says `/v1/capabilities` names the connector so that a client can check
+what a host supports. Without the field, an app had to read the raw reply to find the
+account page or to see whether the host links computers. D398 gave `used` to
+JavaScript only, and its progress entry said the phone libraries did not read it yet.
+A release ships every program complete, so all three clients read the same replies.
+
+The JavaScript test reads the capabilities of a real `ath-host` with a connector and of
+one without. The Swift tests decode replies with and without each field, and both
+phone libraries check `used` against a real host for an app approved ahead. The phone
+tests run in the release check, because pull requests do not build the phone
+libraries (`.github/workflows/validate.yml`).
+
+This extends spec section 16 and D330, the phone host client, and it completes D398 for
+the phone libraries. It replaces the line of the D398 progress entry that says the
+iPhone and Android libraries do not read `used`.
+
+Rejected alternatives:
+
+- Add `connector` to JavaScript only, and note the gap for the phone libraries, as
+  D398 did for `used`. Rejected because a phone app is the client most likely to show
+  the account page, and leaving a piece for a later release goes against shipping each
+  release complete.
+- Leave the clients as they are, and let apps read the raw reply. Rejected because the
+  clients exist so that apps do not parse the host's JSON themselves, and the
+  libraries' other reply types are all modeled.
+- Make `connector` required in the reply types. Rejected because a host without a
+  connector, and every host before 3.3.0, leaves it out, so the reply would fail to
+  decode.
+- Add the Kotlin parameters with no default, in their natural place. Rejected because
+  existing code that builds a `Capabilities` or a `ConnectedApp` would stop
+  compiling, and the public API must only grow.
+
+## D420. An ordinary save keeps the chat app's own prompt, and the guides say so
+
+An ordinary save through the MCP connector works as D378 and spec section 12.4 say.
+`ath` asks the app to show a preview with the read-only `preview` tool. The chat
+app's own approval prompt, such as "Allow once" or "Always allow", confirms the save.
+`ath` adds no prompt of its own, and a save with no preview shown in that process is
+not checked against one. Nothing in the program changes.
+
+The public guides now say this as it is:
+
+- "Connect an AI app" says that `ath` asks the app to show a preview, and that the
+  app asks for approval with its own prompt. It says that an app set to always allow
+  can save without asking and without showing a preview.
+- It says that a change that cannot be undone always asks the athlete to type the
+  record ID or the database ID: in a form in the chat, or in a terminal when the app
+  cannot show forms. A key or a sign-in uses a page in the browser, or a terminal
+  when the app cannot open links.
+- "Ways to add your data" says which commands ask: `ath log` asks to confirm, and
+  `ath import` and `ath pull` write only when run again with `--yes`. It lists the
+  three ways that save without a preview: pulls on a schedule, `ath pull --date`, and
+  an AI app.
+- "Pull new data" says that a pull the athlete runs starts with a preview, and that
+  scheduled pulls and `ath pull --date` write without one.
+
+The reason: the guides said that every way to add data shows a preview, and that
+nothing changes until the athlete confirms. A chat app set to always allow, a
+scheduled pull, and `ath pull --date` all save without a preview, so the athlete was
+promised a step that did not happen. An athlete can only stay in control of what is
+saved when the guides say exactly when they are asked. Whether a chat app keeps
+asking is the athlete's choice in that app, as D378 says.
+
+This keeps D378 and spec sections 12.4 and 12.5 as they are, and keeps the rule that
+D404 repeats, that a save with no preview is not checked. It keeps D356: the athlete
+approves scheduled pulls once, with `ath sync on`. It changes only the public guides.
+
+Rejected alternatives:
+
+- Make every save through the connector need a preview first, and refuse a save
+  whose call was not previewed. Rejected for D378's reason: with the chat app's own
+  prompt, it asks twice for each save. It would also override the athlete's own
+  choice to let the app save without asking.
+- Show `ath`'s own form before each save as well. Rejected in D378, because it asks
+  twice for each save.
+- Keep the guides' old wording. Rejected because it promised a confirmation that a
+  chat app set to always allow, a scheduled pull, and `ath pull --date` never ask
+  for.

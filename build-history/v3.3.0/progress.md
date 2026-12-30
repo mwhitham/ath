@@ -851,6 +851,105 @@ an invented folder. Not checked: a real nvm-windows install.
   and tests: 110 passed, 2 skipped; Vale found no errors on the 13 changed docs
   pages, and Mintlify found no build errors or broken links.
 
+## Review fixes, batch 6: smaller corrections
+
+- **A link or a deletion made through an AI app named the athlete (#9): fixed
+  (D416).** `ath link` and `ath delete` take `--agent`, and the connector gives
+  both the app's name, on the computer and on a copy on the host. This replaces the
+  step 3 note that `link` and `delete` name the athlete. Tests:
+  `a_link_and_a_deletion_from_an_app_name_the_app`,
+  `a_link_and_a_deletion_on_the_copy_name_the_app`,
+  `a_link_and_a_deletion_name_the_app`.
+- **The workout list could say "No workouts" when the record held one (#10): fixed
+  (D417).** `ath records list --json` ends with `more`, and the view says "No
+  workouts" only when the answer holds no records and `more` is false. Tests:
+  `the_list_says_whether_more_records_exist_past_the_limit`,
+  `a_hundred_readings_before_a_workout_do_not_read_as_no_workouts`,
+  `the_workout_view_says_no_workouts_only_for_a_complete_empty_answer`,
+  `the_list_tool_says_how_to_find_workouts_and_the_newest_records`,
+  `a_limit_too_large_for_any_list_is_refused`.
+- **The list always started from the first saved records, so a chat could not reach
+  the most recent ones: fixed (D417).** `--newest`, the `newest` input, lists the
+  most recently saved records first. The order is by when each record was added,
+  and the tool tells the app to compare `start_at` before it names the latest
+  workout. Tests: `newest_starts_the_list_from_the_newest_records`,
+  `newest_is_the_order_of_saving_not_of_the_workouts`,
+  `a_page_starts_from_either_end_and_counts_only_what_it_keeps`,
+  `with_chosen_data_the_newest_records_are_the_newest_the_app_may_see`.
+- **With chosen data, hidden records used up the list's limit: fixed (D417).** The
+  connector lists only records the app may see, up to the limit, and `more` counts
+  only those. Its numbers are written as with full access. Tests:
+  `with_chosen_data_hidden_records_take_no_room_in_a_list`,
+  `with_chosen_data_a_list_writes_numbers_as_full_access_does`.
+- **A repeated save on a host copy showed the current record beside the first
+  save's revision (#15): fixed.** It shows each record as the first save wrote it,
+  says whether it is deleted now, and names each changed record in
+  `repeat.changed_since`. With chosen data, it leaves out and never names a record
+  the app may not see now. This follows spec sections 13.1 and 15.3, so it needs no
+  new decision. Tests:
+  `a_repeat_after_a_correction_shows_the_first_version_and_names_the_newer_one`,
+  `a_repeat_of_a_correction_with_chosen_data_hides_what_the_app_cannot_read`,
+  `a_repeat_after_the_access_narrows_names_no_hidden_record`,
+  `a_repeat_after_a_deletion_shows_the_record_as_deleted`,
+  `a_repeat_with_chosen_data_leaves_out_a_record_deleted_since`,
+  `a_repeat_names_no_record_a_correction_moved_out_of_the_shared_categories`.
+- **The terminal command for an app without forms failed with "too many arguments"
+  (#16): fixed (D418).** The connector builds it from the command's words, with
+  `--file` before the record ID. Tests:
+  `the_printed_erase_command_runs_in_a_terminal_and_asks_for_the_id`,
+  `the_terminal_command_parses_as_the_command_it_names`.
+- **Summary lines and the terminal command quoted words wrongly, and a preview's
+  summary dropped the words " --json" from an entry: fixed (D418).** One quoting
+  rule serves both. It escapes a quote inside a word, and on Windows it doubles
+  each of the five characters PowerShell reads as a single quote. Tests:
+  `a_preview_summary_keeps_the_words_of_each_input`,
+  `a_word_is_quoted_as_the_athletes_shell_reads_it`,
+  `a_word_is_quoted_as_powershell_reads_it`,
+  `a_word_is_quoted_as_the_shell_on_macos_and_linux_reads_it`.
+- **The JavaScript, iPhone, and Android host clients did not read the hosted
+  connector, and the phone libraries did not read `used` (#25): fixed (D419).** This
+  replaces the note in the WorkOS entry that the iPhone and Android libraries do not
+  read `used`. Tests: `reads the hosted connector from a host that runs one, and
+  none from a host that does not` and `lists an app approved ahead as not used until
+  it opens the record` (JavaScript); `HostReplyTests`, built and run alone against
+  the real Swift types; `anAppApprovedAheadIsNotUsedUntilItOpensTheRecord` (Swift
+  and Kotlin) and `capabilitiesReadTheConnectorOnlyWhenTheHostRunsOne` (Kotlin),
+  which run in the release check.
+- **The install guide's download name matched both the `ath-` and the `ath-host-`
+  file (#28): fixed.** Each tab names the whole download, and the guide says what
+  the `ath-host-` files are. Tests: `the_install_guide_names_each_download_in_full`,
+  `release_names_in_the_docs_name_the_current_version`,
+  `release_names_are_found_with_their_version_and_system`.
+- **`ath --update` told a copy from a release archive to download "the newest
+  archive" for its system, which also matched the `ath-host-` file: fixed.** It
+  names `ath-<version>-<system>` and says not to take the `ath-host-` file, and
+  "Keep ath up to date" quotes the new message. Tests:
+  `pages_name_a_release_system_only_inside_a_download_name`,
+  `a_release_system_counts_only_inside_a_download_name`,
+  `a_release_archive_gets_download_instructions_and_is_not_mistaken_for_npm`.
+- **The guides promised a preview and a confirmation before every save: fixed
+  (D420).** "Connect an AI app", "Ways to add your data", and "Pull new data" now
+  say when a save asks and when it does not. No program changes. No test, because
+  only text changed.
+- **"Move to a new computer" had no step for AI apps: fixed.** It lists
+  `ath mcp install` and `ath mcp link`, and says to run `ath mcp unlink` on the old
+  computer. No test, because only text changed.
+- **The spec's header named the decisions as D370–D385: fixed.** It now names
+  D370–D420.
+- **Not run here:** the Swift host tests that need the phone test host, and the
+  Kotlin tests, because this machine has no Java, Kotlin, or Android SDK. They run
+  in the release check.
+- **Open:** no test covers a repeated `grade` whose grade or link the app may no
+  longer see. Through a linked computer, the terminal command is quoted with the
+  host's rule, so a Windows computer linked to a host on Linux gets macOS and Linux
+  quoting. A hosted command has no `--file`, and record IDs need no quotes, so
+  nothing is quoted there today.
+- Checks on macOS: `cargo fmt --check` and
+  `cargo clippy --workspace --all-targets -- -D warnings` clean;
+  `cargo test --workspace`: 1,545 passed, 0 failed, 18 ignored; the npm typecheck
+  and tests: 112 passed, 2 skipped; Vale found no errors on the 15 changed docs
+  pages, and Mintlify found no build errors or broken links.
+
 ## Part B, step 6 review
 
 A review of step 6 by area (page security, app settings files, Windows and Linux,
