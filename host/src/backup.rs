@@ -8,8 +8,8 @@
 //! One athlete's failed backup does not stop the others. The cleanup afterwards
 //! keeps the newest backup of every record on the host, so a record whose
 //! backup fails keeps its last good one until a backup works or the record is
-//! deleted (D410). It keeps the newest copy of the directory too
-//! (D421).
+//! deleted (D410). It keeps the newest good copy of the directory too
+//! (D421, D423).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -35,11 +35,15 @@ pub struct BackedUp {
 pub struct Failed {
     pub athlete_id: String,
     pub error: ApiError,
-    /// True when the backup read the whole record before it failed, such as
-    /// when the trial restore or the write failed. With libSQL storage, it is
-    /// true for every failure after the working copy was built, such as a
-    /// photo that could not be fetched or a package that could not be made.
-    /// The audit log then names every category, as for a backup that worked.
+    /// True when the backup read the record, or a part of it, before it
+    /// failed, such as when the trial restore or the write failed. With
+    /// libSQL storage, building the working copy first checks the server's
+    /// revision and the database's SQL step, which read no record data, and
+    /// then asks for the record's rows. It is true for every failure from
+    /// then on, because some rows may have arrived: copying the rows, and
+    /// later a photo that could not be fetched or a package that could not
+    /// be made. The audit log then names every category, as for a backup
+    /// that worked (D421, D423).
     pub read_record: bool,
 }
 
@@ -202,8 +206,8 @@ pub async fn backup_one(state: &AppState, output: &Path, athlete_id: &str, stamp
 async fn export_into(state: &AppState, athlete_id: &str, folder: &Path) -> Result<(Vec<u8>, String), (ApiError, bool)> {
     // With libSQL storage, this builds the working copy, a whole copy of the
     // record, before it fetches the photos, so its error says whether the
-    // record was read. Once it worked, the record was read, so every later
-    // error says so too (D421).
+    // host had asked for the record's rows. Once it worked, the record was
+    // read, so every later error says so too (D421, D423).
     state.storage.fetch_attachment_files(athlete_id).await?;
     let copied = state.storage.is_remote();
     let failed = |error| (error, copied);
@@ -258,11 +262,13 @@ pub struct Pruned {
     /// The files it deleted.
     pub removed: Vec<PathBuf>,
     /// Backups older than the retention setting that it kept: the newest
-    /// backup of each record on the host, and the newest copy of the
+    /// backup of each record on the host, and the newest good copy of the
     /// directory.
     pub kept: Vec<PathBuf>,
     /// The folders and files it could not read or delete, each with the
-    /// reason. The cleanup went on with the others.
+    /// reason. The cleanup went on with the others. It also names each copy
+    /// of the directory, newer than the newest good one and within the
+    /// setting, that is not a good copy.
     pub left: Vec<(PathBuf, String)>,
 }
 
@@ -293,16 +299,21 @@ impl Pruned {
 /// regular file named exactly `<time>-<12 lowercase hex>.zip`, and a
 /// half-written `….zip.partial` that has not changed for an hour. At the top
 /// of `output`, a copy of the directory named `host-<time>.sqlite`, as the
-/// guide saves it, goes after the same number of days. No link is followed,
-/// and only a folder that this cleanup emptied is removed.
+/// guide saves it, goes after the same number of days. The guide's command
+/// writes the copy as `host-<time>.sqlite.partial` and renames it only when
+/// SQLite finished, so such a file that has not changed for an hour is what a
+/// failed run left, and goes too. No link is followed, and only a folder that
+/// this cleanup emptied is removed.
 ///
 /// For each record in `live`, one on the host that is not being deleted, the
 /// newest backup stays even when it is older than the setting. So a record
 /// whose backup fails keeps its last good backup until a backup works or the
 /// record is deleted, also in a run that backs up only another athlete
-/// (D410). The newest copy of the directory stays in the same way, so the
-/// last good copy stays when the directory's own backup stops working
-/// (D421).
+/// (D410). The newest good copy of the directory stays in the same way, so
+/// the last good copy stays when the directory's own backup stops working
+/// (D421). A newer copy that is not good, such as the empty file that a
+/// failed run of an older form of the guide's command left, does not count
+/// (`prune_directory_copies`, D423).
 ///
 /// A folder or file that cannot be read or deleted does not stop the
 /// cleanup: it goes on with the others, and [`Pruned::left`] names each one.
@@ -338,13 +349,167 @@ pub fn prune(
         if kind.is_file() {
             if let Some(made) = directory_copy_time(&name) {
                 directory_copies.push((made, entry.path()));
+            } else if name.strip_suffix(".partial").and_then(directory_copy_time).is_some()
+                && unchanged_for(&entry, PARTIAL_AGE)
+            {
+                pruned.remove(&entry.path(), false);
             }
         } else if kind.is_dir() && name.starts_with("ath_") {
             prune_athlete(&entry.path(), oldest, live.contains(&name), &mut pruned);
         }
     }
-    prune_newest_kept(directory_copies, oldest, true, &mut pruned);
+    prune_directory_copies(directory_copies, oldest, &mut pruned);
     pruned
+}
+
+/// The cleanup of the copies of the directory. Going from the newest, it
+/// checks each copy until it finds a good one, a whole directory database
+/// ([`check_directory_copy`]). That copy stays even when it is older than
+/// the setting, and the older copies go after the setting, unchecked.
+///
+/// A newer copy that is not good is named in [`Pruned::left`] while it is
+/// within the setting, so the command fails and the operator sees it. Its
+/// reason says whether the cleanup found a good copy. Once it is older than
+/// the setting it goes, as it holds no directory to keep. A copy that
+/// cannot be opened or read stays and is named, because it may be a good
+/// copy (D423).
+fn prune_directory_copies(
+    mut copies: Vec<(chrono::NaiveDateTime, PathBuf)>,
+    oldest: chrono::NaiveDateTime,
+    pruned: &mut Pruned,
+) {
+    copies.sort();
+    // The copies named as not good, by their place in `pruned.left`. Their
+    // reason says whether a good copy stays, which is known only at the end.
+    let mut bad = Vec::new();
+    let mut good = false;
+    while let Some((made, path)) = copies.pop() {
+        match check_directory_copy(&path) {
+            DirectoryCopy::Good => {
+                copies.push((made, path));
+                prune_newest_kept(copies, oldest, true, pruned);
+                good = true;
+                break;
+            }
+            DirectoryCopy::Unread(error) => pruned.left.push((path, error)),
+            DirectoryCopy::Bad(_) if made < oldest => {
+                pruned.remove(&path, false);
+            }
+            DirectoryCopy::Bad(why) => {
+                bad.push(pruned.left.len());
+                pruned.left.push((path, why));
+            }
+        }
+    }
+    let stays = if good { "The newest good copy stays" } else { "The cleanup found no good copy" };
+    for index in bad {
+        let why = &mut pruned.left[index].1;
+        *why = format!(
+            "{why}, so it is not a good copy of the directory. {stays}. Check the command that saves the directory"
+        );
+    }
+}
+
+/// The tables that every copy of the directory has, from the first host on:
+/// its settings, which hold the receipt key, the people, and the records
+/// they own.
+const DIRECTORY_TABLES: [&str; 3] = ["host_settings", "principals", "athletes"];
+
+/// What the cleanup found in a copy of the directory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum DirectoryCopy {
+    /// A whole directory database: it starts with SQLite's header, passes
+    /// SQLite's quick database check, and has the directory's tables.
+    Good,
+    /// A file that is not one, and why, such as the empty file that a failed
+    /// run of an older form of the guide's command left.
+    Bad(String),
+    /// A file that the cleanup cannot open or read, and why. It may be a
+    /// good copy.
+    Unread(String),
+}
+
+/// Check one copy of the directory. It is opened read-only and immutable,
+/// so SQLite reads the file as it is and makes no file beside it, also for
+/// a copy whose header says it uses a WAL file (write-ahead log), as
+/// `.backup` saves a copy of the host's directory.
+fn check_directory_copy(path: &Path) -> DirectoryCopy {
+    use std::io::Read;
+    let mut header = Vec::new();
+    if let Err(error) = std::fs::File::open(path).and_then(|file| file.take(100).read_to_end(&mut header)) {
+        return DirectoryCopy::Unread(error.to_string());
+    }
+    if header.is_empty() {
+        return DirectoryCopy::Bad("it is empty".to_string());
+    }
+    if header.len() < 100 || !header.starts_with(b"SQLite format 3\0") {
+        return DirectoryCopy::Bad("it is not a SQLite database".to_string());
+    }
+    let address = std::path::absolute(path).ok().and_then(|path| url::Url::from_file_path(path).ok());
+    let Some(address) = address else {
+        return DirectoryCopy::Unread("SQLite cannot be given its path".to_string());
+    };
+    check_directory_database(&sqlite_address(address))
+}
+
+/// The address at which SQLite opens a copy: the file's `file:` address,
+/// with `immutable=1`. A file on a Windows network share,
+/// `\\server\share\…`, has the server's name in its address, as
+/// `file://server/share/…`. SQLite as the host builds it refuses such an
+/// address, so the name goes in the path instead, as `file:////server/share/…`,
+/// the form that SQLite's own code gives for such a file.
+fn sqlite_address(mut file: url::Url) -> String {
+    file.set_query(Some("immutable=1"));
+    match file.host_str() {
+        Some(server) if !server.is_empty() => format!("file:////{server}{}?immutable=1", file.path()),
+        _ => file.into(),
+    }
+}
+
+/// Check the database at `address`, as [`check_directory_copy`] does once
+/// the file starts with SQLite's header.
+fn check_directory_database(address: &str) -> DirectoryCopy {
+    use rusqlite::{ErrorCode, OpenFlags};
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    // Opening reads no page that could show the file is not a database, so
+    // a copy that SQLite cannot open may still be good. After that, an error
+    // that says the file could not be read means the same. Any other error
+    // means that the copy is not good.
+    let connection = match rusqlite::Connection::open_with_flags(address, flags) {
+        Ok(connection) => connection,
+        Err(error) => return DirectoryCopy::Unread(format!("SQLite cannot open it: {error}")),
+    };
+    let failed = |error: rusqlite::Error| match error.sqlite_error_code() {
+        Some(ErrorCode::CannotOpen | ErrorCode::SystemIoFailure | ErrorCode::PermissionDenied) => {
+            DirectoryCopy::Unread(format!("SQLite cannot read it: {error}"))
+        }
+        _ => DirectoryCopy::Bad(format!("SQLite's check of it failed: {error}")),
+    };
+    match connection.query_row("PRAGMA quick_check(1)", [], |row| row.get::<_, String>(0)) {
+        Ok(result) if result == "ok" => {}
+        Ok(result) => return DirectoryCopy::Bad(format!("SQLite's check of it failed: {result}")),
+        Err(error) => return failed(error),
+    }
+    let mut missing = Vec::new();
+    for table in DIRECTORY_TABLES {
+        let found = connection.query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            [table],
+            |row| row.get::<_, i64>(0),
+        );
+        match found {
+            Ok(0) => missing.push(table),
+            Ok(_) => {}
+            Err(error) => return failed(error),
+        }
+    }
+    match missing.len() {
+        0 => DirectoryCopy::Good,
+        count if count == DIRECTORY_TABLES.len() => {
+            DirectoryCopy::Bad("it has none of the directory's tables".to_string())
+        }
+        _ => DirectoryCopy::Bad(format!("it lacks the directory's tables {}", missing.join(", "))),
+    }
 }
 
 /// Delete each of `backups` made before `oldest`, except the newest when
@@ -629,5 +794,143 @@ mod tests {
         assert!(directory_copy_time("host-20261213T210142Z.sqlite").is_some());
         assert!(directory_copy_time("host.sqlite").is_none());
         assert!(directory_copy_time("host-2026-12-13.sqlite").is_none());
+    }
+
+    /// A database at `path` with these tables, in WAL mode when `wal` is
+    /// true, as `.backup` saves a copy of the host's directory.
+    fn database(path: &Path, tables: &[&str], wal: bool) {
+        let connection = rusqlite::Connection::open(path).unwrap();
+        for table in tables {
+            connection.execute_batch(&format!("CREATE TABLE {table} (id TEXT PRIMARY KEY)")).unwrap();
+        }
+        if tables.is_empty() {
+            // SQLite writes the file's first page only when it changes.
+            connection.execute_batch("CREATE TABLE gone (id TEXT); DROP TABLE gone;").unwrap();
+        }
+        if wal {
+            let mode: String = connection.query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0)).unwrap();
+            assert_eq!(mode, "wal");
+        }
+    }
+
+    /// Only a whole directory database is a good copy of the directory: an
+    /// empty file, a file that is not a database, a damaged one, and one
+    /// without the directory's tables are not. The check leaves no file
+    /// beside the copy, also for a copy in WAL mode.
+    #[test]
+    fn only_a_whole_directory_database_is_a_good_copy() {
+        let folder = folder();
+        let bad = |name: &str| matches!(check_directory_copy(&folder.join(name)), DirectoryCopy::Bad(_));
+        database(&folder.join("good.sqlite"), &DIRECTORY_TABLES, true);
+        database(&folder.join("rollback.sqlite"), &DIRECTORY_TABLES, false);
+        assert_eq!(check_directory_copy(&folder.join("good.sqlite")), DirectoryCopy::Good);
+        assert_eq!(check_directory_copy(&folder.join("rollback.sqlite")), DirectoryCopy::Good);
+        let mut names: Vec<String> = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["good.sqlite", "rollback.sqlite"], "the check left no file beside the copies");
+
+        std::fs::write(folder.join("empty.sqlite"), b"").unwrap();
+        std::fs::write(folder.join("text.sqlite"), b"an invented note that is not a database").unwrap();
+        database(&folder.join("no-tables.sqlite"), &[], false);
+        database(&folder.join("some-tables.sqlite"), &["principals"], true);
+        // A copy whose first page after the header is overwritten.
+        let mut damaged = std::fs::read(folder.join("rollback.sqlite")).unwrap();
+        damaged[100..4096].fill(0xff);
+        std::fs::write(folder.join("damaged.sqlite"), &damaged).unwrap();
+        for name in ["empty.sqlite", "text.sqlite", "no-tables.sqlite", "some-tables.sqlite", "damaged.sqlite"] {
+            assert!(bad(name), "{name}: {:?}", check_directory_copy(&folder.join(name)));
+        }
+        assert_eq!(check_directory_copy(&folder.join("empty.sqlite")), DirectoryCopy::Bad("it is empty".into()));
+        assert!(matches!(check_directory_copy(&folder.join("missing.sqlite")), DirectoryCopy::Unread(_)));
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let locked = folder.join("good.sqlite");
+            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+            // An administrator reads every file, so there is nothing to show then.
+            if std::fs::File::open(&locked).is_err() {
+                assert!(matches!(check_directory_copy(&locked), DirectoryCopy::Unread(_)), "a copy it cannot read");
+            }
+            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// From the newest copy of the directory, the cleanup checks each copy
+    /// until it finds a good one. That one stays past the setting, and the
+    /// older ones go unchecked. A newer copy that is not good is named
+    /// within the setting and goes after it.
+    #[test]
+    fn the_newest_good_copy_of_the_directory_stays() {
+        let folder = folder();
+        let time = |stamp: &str| stamp_time(stamp).unwrap();
+        let oldest = time("20250101T000000Z");
+        let copy = |stamp: &str| folder.join(format!("host-{stamp}.sqlite"));
+        std::fs::write(copy("20230101T000000Z"), b"older, never checked").unwrap();
+        database(&copy("20240101T000000Z"), &DIRECTORY_TABLES, true);
+        std::fs::write(copy("20240601T000000Z"), b"").unwrap();
+        std::fs::write(copy("20250601T000000Z"), b"").unwrap();
+        let copies = ["20230101T000000Z", "20240101T000000Z", "20240601T000000Z", "20250601T000000Z"]
+            .map(|stamp| (time(stamp), copy(stamp)))
+            .to_vec();
+        let mut pruned = Pruned::default();
+        prune_directory_copies(copies, oldest, &mut pruned);
+        let mut removed = pruned.removed.clone();
+        removed.sort();
+        assert_eq!(removed, [copy("20230101T000000Z"), copy("20240601T000000Z")]);
+        assert_eq!(pruned.kept, [copy("20240101T000000Z")]);
+        assert_eq!(pruned.left.len(), 1, "{:?}", pruned.left);
+        assert_eq!(pruned.left[0].0, copy("20250601T000000Z"));
+        assert!(pruned.left[0].1.starts_with("it is empty, so it is not a good copy"), "{:?}", pruned.left);
+        assert!(pruned.left[0].1.contains("The newest good copy stays."), "{:?}", pruned.left);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// When the cleanup finds no good copy of the directory, the reason it
+    /// gives for a copy that is not good does not say that a good copy stays.
+    #[test]
+    fn a_copy_that_is_not_good_says_when_no_good_copy_stays() {
+        let folder = folder();
+        let copy = folder.join("host-20250601T000000Z.sqlite");
+        std::fs::write(&copy, b"").unwrap();
+        let mut pruned = Pruned::default();
+        let made = stamp_time("20250601T000000Z").unwrap();
+        prune_directory_copies(vec![(made, copy.clone())], stamp_time("20250101T000000Z").unwrap(), &mut pruned);
+        assert_eq!(pruned.left.len(), 1, "{:?}", pruned.left);
+        assert_eq!(pruned.left[0].0, copy);
+        let reason = &pruned.left[0].1;
+        assert!(!reason.contains("good copy stays"), "{reason}");
+        assert!(reason.contains("The cleanup found no good copy."), "{reason}");
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// A copy that SQLite cannot open may still be good, so the cleanup
+    /// leaves it. A copy on a Windows network share, `\\server\share\…`, gets
+    /// an address with the server in the path, `file:////server/share/…`,
+    /// because SQLite refuses an address that names a server,
+    /// `file://server/share/…`, which is how the `url` crate writes it.
+    #[test]
+    fn a_copy_that_sqlite_cannot_open_may_be_good() {
+        let refused = check_directory_database("file://nas/backups/host-20261213T031000Z.sqlite?immutable=1");
+        assert!(matches!(refused, DirectoryCopy::Unread(_)), "{refused:?}");
+        let share = url::Url::parse("file://nas/backups/host-20261213T031000Z.sqlite").unwrap();
+        assert_eq!(sqlite_address(share), "file:////nas/backups/host-20261213T031000Z.sqlite?immutable=1");
+        let local = url::Url::parse("file:///srv/ath-host-backups/host-20261213T031000Z.sqlite").unwrap();
+        assert_eq!(sqlite_address(local), "file:///srv/ath-host-backups/host-20261213T031000Z.sqlite?immutable=1");
+        // SQLite opens an address whose path starts with two slashes, which
+        // on this computer names the same file as one slash.
+        #[cfg(unix)]
+        {
+            let folder = folder();
+            database(&folder.join("good.sqlite"), &DIRECTORY_TABLES, true);
+            let path = url::Url::from_file_path(folder.join("good.sqlite")).unwrap();
+            let address = format!("file:///{}?immutable=1", path.path());
+            assert_eq!(check_directory_database(&address), DirectoryCopy::Good, "{address}");
+            std::fs::remove_dir_all(&folder).unwrap();
+        }
     }
 }

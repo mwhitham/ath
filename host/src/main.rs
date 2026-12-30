@@ -261,7 +261,8 @@ async fn backup(config: Config, args: &[String]) {
         failed.len(),
         plan.athletes.len()
     );
-    let cleanup = "cleanup could not read or delete each folder or file named above. It cleaned the others";
+    let cleanup =
+        "cleanup could not clean each folder or file named above, for the reason given. It cleaned the others";
     match (failed.is_empty(), pruned.left.is_empty()) {
         (true, true) => {}
         (false, true) => fail(&backups_failed),

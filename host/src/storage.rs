@@ -375,17 +375,22 @@ impl Storage {
     }
 
     /// [`Storage::ensure_attachment_files`], whose error also says whether the
-    /// whole record was read before it. With libSQL storage, the host first
-    /// brings the working copy, a whole copy of the record, up to date. A
-    /// failure there is not a read. Then it lists the photos in the copy and
-    /// fetches each photo the copy lacks. A failure there comes after the
-    /// record was read (D421).
+    /// record, or a part of it, was read before it. With libSQL storage, the
+    /// host first brings the working copy, a whole copy of the record, up to
+    /// date. A failure in the checks before it asks the server for the
+    /// record's rows is not a read. A failure once it asked for them is,
+    /// because some rows may have arrived (`Remote::current_reading`). Then
+    /// it lists the photos in the copy and fetches each photo the copy lacks.
+    /// A failure there comes after the record was read (D421,
+    /// D423).
     ///
     /// A photo is fetched without the record's lock, so reads and writes of the
     /// record go on meanwhile. It is written with the lock, and only while the
     /// record's deletion has not begun and its working copy is there. So a
     /// deletion, or the removal of an idle copy, that runs while a photo is on
-    /// its way leaves no file of the record behind.
+    /// its way leaves no file of the record behind. Each photo written marks
+    /// the copy as in use, so a fetch that takes longer than the idle time
+    /// keeps its copy.
     pub async fn fetch_attachment_files(&self, resource_id: &str) -> Result<(), (ApiError, bool)> {
         checked(resource_id).map_err(|error| (error, false))?;
         let Mode::Remote(remote) = &self.mode else {
@@ -396,7 +401,7 @@ impl Storage {
         let names = {
             let _guard = self.lock(resource_id).await;
             self.refuse_deleted(resource_id).map_err(|error| (error, false))?;
-            remote.current(self, resource_id).await.map_err(|error| (error, false))?;
+            remote.current_reading(self, resource_id).await?;
             let copy = path.clone();
             blocking(move || attachment_names(&Store::open(&copy, OpenOptions::default())?)).await.map_err(read)?
         };
@@ -421,6 +426,8 @@ impl Storage {
             std::fs::create_dir_all(&folder)
                 .map_err(|error| read(ApiError::internal("creating an attachment folder", error)))?;
             std::fs::write(&target, bytes).map_err(|error| read(ApiError::internal("writing an attachment", error)))?;
+            // The copy is in use, so the removal of idle copies leaves it.
+            remote.touch(resource_id);
         }
         Ok(())
     }
@@ -528,20 +535,26 @@ impl Storage {
 
     /// Remove every working copy and what the last process left in the staging
     /// folder, as the host does when it starts (D268). The trial restores in
-    /// `staging/verify/` stay while a backup holds `.ath-host-backup.lock`.
+    /// `staging/verify/` go only while the host holds `.ath-host-backup.lock`.
     /// With folder storage a backup runs beside the host and works there, so
-    /// they are the running backup's, which removes them itself
-    /// (D411, D421).
+    /// they may be a running backup's, which removes them itself
+    /// (D411, D421, D423).
     ///
-    /// When no backup holds the lock, the host holds it until the staging
-    /// folders are clear. So a backup that starts meanwhile refuses, and
-    /// cannot make a trial restore that the host then removes.
+    /// The host opens the lock file for writing, makes it when it is not there
+    /// yet, and tries to take the lock. When it gets the lock, it holds it
+    /// until the staging folders are clear. So a backup that starts meanwhile
+    /// refuses, and cannot make a trial restore that the host then removes.
+    /// When a backup holds the lock, or the file cannot be opened or locked,
+    /// the trial restores stay, and the next backup removes them.
     pub fn clear_at_start(&self) {
-        let lock = std::fs::File::open(self.data.join(".ath-host-backup.lock"));
-        match lock.as_ref().map(|lock| lock.try_lock()) {
-            Ok(Err(std::fs::TryLockError::WouldBlock)) => self.clear(false),
-            _ => self.clear(true),
-        }
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.data.join(".ath-host-backup.lock"));
+        let held = lock.as_ref().is_ok_and(|lock| lock.try_lock().is_ok());
+        self.clear(held);
         drop(lock);
     }
 
@@ -770,11 +783,32 @@ impl Remote {
         }
     }
 
+    /// Note that the record's working copy is in use now, so
+    /// [`Storage::sweep_idle`] leaves it until it is idle again.
+    fn touch(&self, resource_id: &str) {
+        self.last_used.lock().expect("last-used map").insert(resource_id.to_string(), Instant::now());
+    }
+
     /// Bring the working copy to the server's revision and return that revision.
     async fn current(&self, storage: &Storage, resource_id: &str) -> ApiResult<u64> {
-        self.last_used.lock().expect("last-used map").insert(resource_id.to_string(), Instant::now());
-        let (revision, _) = self.revision_and_epoch(resource_id).await?;
+        self.current_reading(storage, resource_id).await.map_err(|(error, _)| error)
+    }
+
+    /// [`Remote::current`], whose error also says whether the host had asked
+    /// the server for the record's rows before it failed. The revision check
+    /// and the check of the database's SQL step read no record data, so a
+    /// failure there is not a read. A failure once the host asked for the
+    /// replication log or for a table of the record is, because some rows
+    /// may have arrived. That holds also when the log could not bring the
+    /// copy up to date and the rebuild after it fails in its check of the
+    /// SQL step (D423).
+    async fn current_reading(&self, storage: &Storage, resource_id: &str) -> Result<u64, (ApiError, bool)> {
+        self.touch(resource_id);
+        let (revision, _) = self.revision_and_epoch(resource_id).await.map_err(|error| (error, false))?;
         let path = storage.database(resource_id);
+        // True once the host asked for the replication log. Rows of it may
+        // have arrived, so a later failure of the rebuild is a read too.
+        let mut asked = false;
         if path.exists() {
             let copy_path = path.clone();
             let copy_revision =
@@ -782,7 +816,10 @@ impl Remote {
             match copy_revision {
                 Ok(copy) if copy == revision => return Ok(revision),
                 Ok(copy) if copy < revision => {
-                    if let Some(entries) = self.log_after(resource_id, copy, revision).await? {
+                    asked = true;
+                    if let Some(entries) =
+                        self.log_after(resource_id, copy, revision).await.map_err(|error| (error, true))?
+                    {
                         let copy_path = path.clone();
                         let caught_up = blocking(move || {
                             let mut store = Store::open(&copy_path, OpenOptions::default())?;
@@ -801,7 +838,7 @@ impl Remote {
                 _ => {}
             }
         }
-        self.rebuild(storage, resource_id).await?;
+        self.rebuild(storage, resource_id).await.map_err(|(error, read)| (error, read || asked))?;
         Ok(revision)
     }
 
@@ -837,24 +874,29 @@ impl Remote {
         Ok((at == current).then_some(entries))
     }
 
-    async fn rebuild(&self, storage: &Storage, resource_id: &str) -> ApiResult<()> {
-        let server = self.server(resource_id).await?;
+    /// Build the working copy from the server's tables. The error says whether
+    /// the host had asked for the record's rows before it failed, as
+    /// [`Remote::current_reading`] gives it.
+    async fn rebuild(&self, storage: &Storage, resource_id: &str) -> Result<(), (ApiError, bool)> {
+        let (unread, read) = (|error| (error, false), |error| (error, true));
+        let server = self.server(resource_id).await.map_err(unread)?;
         // A database an older host wrote needs `ath-host migrate` first. The reason
         // goes to the operator's log; the caller sees an internal error.
         let step = server
             .query("SELECT sql_schema_version FROM database_metadata WHERE singleton_id = 1", Vec::new())
             .await
-            .map_err(|error| ApiError::internal("reading a server database", error))?;
+            .map_err(|error| unread(ApiError::internal("reading a server database", error)))?;
         let step = crate::db::first_integer(&step).unwrap_or(0) as u32;
         if step != athleticstandard::store::migrate::SQL_SCHEMA_VERSION {
-            return Err(ApiError::internal(
+            return Err(unread(ApiError::internal(
                 "opening a server database",
                 format!(
                     "{resource_id} is at SQL step {step}, and this host writes step {}; stop the host and run ath-host migrate",
                     athleticstandard::store::migrate::SQL_SCHEMA_VERSION
                 ),
-            ));
+            )));
         }
+        // From here on, the host asks for the record's rows.
         let mut tables = Vec::new();
         for shape in &self.shapes {
             if NOT_COPIED.contains(&shape.name.as_str()) {
@@ -865,14 +907,14 @@ impl Remote {
             let rows = server
                 .query(&format!("SELECT {columns} FROM \"{}\" ORDER BY {order}", shape.name), Vec::new())
                 .await
-                .map_err(|error| ApiError::internal("copying a server database", error))?;
+                .map_err(|error| read(ApiError::internal("copying a server database", error)))?;
             tables.push(TableRows { table: shape.name.clone(), columns: shape.columns.clone(), rows });
         }
         let folder = storage.folder(resource_id);
         let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).map_err(|error| ApiError::internal("creating a working copy", error))?;
+        std::fs::create_dir_all(&folder).map_err(|error| read(ApiError::internal("creating a working copy", error)))?;
         let path = storage.database(resource_id);
-        blocking(move || Store::build_working_copy(&path, &tables).map(|_| ())).await
+        blocking(move || Store::build_working_copy(&path, &tables).map(|_| ())).await.map_err(read)
     }
 
     fn discard(&self, storage: &Storage, resource_id: &str) {

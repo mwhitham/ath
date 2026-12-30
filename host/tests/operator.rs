@@ -373,7 +373,8 @@ fn changed_hours_ago(path: &Path, hours: u64) {
 /// whatever its time, and so does the folder it leaves empty. One being
 /// written now stays. A copy of the directory saved as the guide shows,
 /// `host-<time>.sqlite` in the backups folder, goes after the retention
-/// setting too.
+/// setting too. The guide's command writes it as `host-<time>.sqlite.partial`
+/// first, and such a file that a failed run left goes after an hour.
 #[test]
 fn half_written_backups_and_old_directory_copies_go() {
     let folder = temporary("ath-host-leftovers-");
@@ -389,9 +390,13 @@ fn half_written_backups_and_old_directory_copies_go() {
     changed_hours_ago(&backups.join("ath_deleted").join(&partial), 2);
     std::fs::create_dir_all(backups.join("ath_writing")).unwrap();
     std::fs::write(backups.join("ath_writing").join(&partial), b"being written").unwrap();
-    std::fs::write(backups.join("host-20200101T000000Z.sqlite"), b"an old directory").unwrap();
-    std::fs::write(backups.join(format!("host-{recent}.sqlite")), b"a recent directory").unwrap();
+    directory_copy(&folder, &backups.join("host-20200101T000000Z.sqlite"));
+    directory_copy(&folder, &backups.join(format!("host-{recent}.sqlite")));
     std::fs::write(backups.join("host.sqlite"), b"not named for a time").unwrap();
+    let (failed, saving) = (format!("host-{recent}.sqlite.partial"), format!("{}.partial", directory_copy_name(0)));
+    std::fs::write(backups.join(&failed), b"").unwrap();
+    changed_hours_ago(&backups.join(&failed), 2);
+    std::fs::write(backups.join(&saving), b"being saved").unwrap();
 
     let printed = run(&file, &["backup", "--output", backups.to_str().unwrap()]);
     assert!(!backups.join(&id).join(&partial).exists(), "{printed}");
@@ -400,14 +405,39 @@ fn half_written_backups_and_old_directory_copies_go() {
     assert!(!backups.join("host-20200101T000000Z.sqlite").exists(), "{printed}");
     assert!(backups.join(format!("host-{recent}.sqlite")).exists());
     assert!(backups.join("host.sqlite").exists());
+    assert!(!backups.join(&failed).exists(), "a copy of the directory that a failed run left goes: {printed}");
+    assert!(backups.join(&saving).exists(), "a copy of the directory being saved now stays");
     let removed = printed.lines().filter(|line| line.starts_with("removed\t")).count();
-    assert_eq!(removed, 3, "{printed}");
+    assert_eq!(removed, 4, "{printed}");
 }
 
-/// The newest copy of the directory stays even when it is older than the
-/// retention setting, as the newest backup of each record does, and the
+/// A copy of the test host's directory at `to`, as SQLite's `.backup` command
+/// saves it: a whole database whose header keeps the directory's WAL mode
+/// (write-ahead log), with no WAL file beside it.
+fn directory_copy(folder: &Path, to: &Path) {
+    let directory = rusqlite::Connection::open(folder.join("data").join("host.sqlite")).unwrap();
+    directory.execute("VACUUM INTO ?1", [to.to_str().unwrap()]).unwrap();
+    drop(directory);
+    let copy = rusqlite::Connection::open(to).unwrap();
+    let mode: String = copy.query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0)).unwrap();
+    assert_eq!(mode, "wal");
+}
+
+/// The name of a copy of the directory saved `days` ago.
+fn directory_copy_name(days: i64) -> String {
+    format!("host-{}.sqlite", (chrono::Utc::now() - chrono::Duration::days(days)).format("%Y%m%dT%H%M%SZ"))
+}
+
+/// The newest good copy of the directory stays even when it is older than
+/// the retention setting, as the newest backup of each record does, and the
 /// cleanup prints it as kept. The older ones go. So when the directory's own
 /// backup stops working, the last good copy stays.
+///
+/// A failed run of SQLite's `.backup` command leaves an empty file, or a
+/// database with no tables when the directory's file is missing. Such a copy
+/// is not a good copy, so the last good one stays. The cleanup names each one
+/// within the setting, and the command fails. Once older than the setting,
+/// such a copy goes.
 #[test]
 fn the_newest_directory_copy_stays_past_the_retention_setting() {
     let folder = temporary("ath-host-directory-copies-");
@@ -415,14 +445,37 @@ fn the_newest_directory_copy_stays_past_the_retention_setting() {
     let backups = folder.join("backups");
     std::fs::create_dir_all(&backups).unwrap();
     let (older, newest) = ("host-20190101T000000Z.sqlite", "host-20200101T000000Z.sqlite");
-    std::fs::write(backups.join(older), b"an older directory").unwrap();
-    std::fs::write(backups.join(newest), b"the newest directory").unwrap();
+    directory_copy(&folder, &backups.join(older));
+    directory_copy(&folder, &backups.join(newest));
+    let kept = |printed: &str| printed.lines().any(|line| line.starts_with("kept\t") && line.contains(newest));
 
     let printed = run(&file, &["backup", "--output", backups.to_str().unwrap()]);
     assert!(!backups.join(older).exists(), "{printed}");
     assert!(backups.join(newest).exists(), "the newest directory copy stays: {printed}");
     assert!(printed.lines().any(|line| line.starts_with("removed\t") && line.contains(older)), "{printed}");
-    assert!(printed.lines().any(|line| line.starts_with("kept\t") && line.contains(newest)), "{printed}");
+    assert!(kept(&printed), "{printed}");
+
+    // Copies that failed runs of the command left: one older than the
+    // setting, and two within it.
+    let expired = "host-20210101T000000Z.sqlite";
+    std::fs::write(backups.join(expired), b"").unwrap();
+    let (empty, no_tables) = (directory_copy_name(2), directory_copy_name(1));
+    std::fs::write(backups.join(&empty), b"").unwrap();
+    let missing = rusqlite::Connection::open_in_memory().unwrap();
+    missing.execute("VACUUM INTO ?1", [backups.join(&no_tables).to_str().unwrap()]).unwrap();
+    let output = run_output(&file, &["backup", "--output", backups.to_str().unwrap()]);
+    let (printed, errors) =
+        (String::from_utf8_lossy(&output.stdout).into_owned(), String::from_utf8_lossy(&output.stderr).into_owned());
+    assert!(!output.status.success(), "a copy that is not good fails the command: {printed}{errors}");
+    assert!(backups.join(newest).exists(), "the last good copy stays: {printed}{errors}");
+    assert!(kept(&printed), "{printed}");
+    for bad in [&empty, &no_tables] {
+        let named = errors.lines().any(|line| line.starts_with("not cleaned\t") && line.contains(bad.as_str()));
+        assert!(named, "{bad} is named: {errors}");
+        assert!(backups.join(bad).exists(), "{bad} stays for the operator to see");
+    }
+    assert!(!backups.join(expired).exists(), "a copy that is not good goes after the setting: {printed}");
+    assert!(printed.lines().any(|line| line.starts_with("removed\t") && line.contains(expired)), "{printed}");
 }
 
 /// Every file in a folder and the folders in it, as paths relative to it.
@@ -543,6 +596,81 @@ fn a_libsql_backup_leaves_no_copy_of_a_record_in_its_data_folder() {
     let message = String::from_utf8_lossy(&refused.stderr);
     assert!(message.contains("back-up-and-restore#back-up-with-libsql-storage"), "{message}");
     drop(lock);
+}
+
+/// With libSQL storage, a backup that fails while it builds the working copy
+/// is in the audit log. A failure in the checks before it asks the server for
+/// the record's rows, the revision check and the check of the SQL step, names
+/// no category, because those read no record data. A failure once it asked
+/// for the rows names every category, because some rows may have arrived.
+/// `local_server` stands in for libSQL.
+#[test]
+fn a_libsql_backup_that_fails_while_copying_the_record_names_every_category() {
+    let jwks = key_server();
+    let (bucket_url, _bucket) = bucket_server();
+    let folder = temporary("ath-host-remote-backup-copy-");
+    let server = folder.join("server");
+    let host =
+        host(config(&folder.join("host-data"), Mode::LocalServer { server: &server, bucket: &bucket_url }, &jwks));
+    let owner = token("athlete-1", ATHLETE_APP);
+    let created = call("POST", &format!("{}/v1/athletes", host.url), &owner, Some(json!({})), None);
+    let id = created.json["athlete_id"].as_str().unwrap().to_string();
+    let restored = send_bytes("PUT", &format!("{}/v1/athletes/{id}/package", host.url), &owner, &demo_package_zip());
+    assert_eq!(restored.status, 200, "{}", restored.json);
+    let file = settings_file(
+        &folder,
+        json!({
+            "data_directory": folder.join("backup-data"),
+            "storage": {
+                "kind": "local_server",
+                "directory": server,
+                "attachments": {
+                    "endpoint": bucket_url,
+                    "bucket": "test-bucket",
+                    "region": "test",
+                    "access_key_env": "ATH_TEST_S3_KEY",
+                    "secret_key_env": "ATH_TEST_S3_SECRET",
+                    "path_style": true,
+                },
+            },
+        }),
+    );
+    let database = rusqlite::Connection::open(server.join(format!("{}.sqlite", id.replace('_', "-")))).unwrap();
+    let backups = folder.join("backups");
+    // Run a backup that fails after `break_it`, then repair the record, and
+    // give the number of categories in the backup's entry in the audit log.
+    let failed_with = |break_it: &str, repair: &str| {
+        database.execute_batch(break_it).unwrap();
+        let failed = run_output(&file, &["backup", "--output", backups.to_str().unwrap()]);
+        database.execute_batch(repair).unwrap();
+        assert!(!failed.status.success(), "{}", String::from_utf8_lossy(&failed.stdout));
+        let events = runtime()
+            .block_on(host.state.directory.audit_between("2020-01-01T00:00:00.000Z", "2999-01-01T00:00:00.000Z"))
+            .unwrap();
+        let entry = events.into_iter().rev().find(|event| event.action == "backup-failed").unwrap();
+        assert_eq!(entry.athlete_id.as_deref(), Some(id.as_str()));
+        entry.categories.len()
+    };
+    let every = athleticstandard::access::Category::ALL.len();
+
+    // The revision check fails.
+    let hidden = failed_with(
+        "ALTER TABLE internal_access_state RENAME TO hidden_access_state;",
+        "ALTER TABLE hidden_access_state RENAME TO internal_access_state;",
+    );
+    assert_eq!(hidden, 0, "the revision check reads no record data");
+    // The record is at another SQL step.
+    let step = failed_with(
+        "UPDATE database_metadata SET sql_schema_version = sql_schema_version + 1;",
+        "UPDATE database_metadata SET sql_schema_version = sql_schema_version - 1;",
+    );
+    assert_eq!(step, 0, "the check of the SQL step reads no record data");
+    // A table of the record cannot be copied.
+    let copied =
+        failed_with("ALTER TABLE records RENAME TO hidden_records;", "ALTER TABLE hidden_records RENAME TO records;");
+    assert_eq!(copied, every, "a failure once the rows were asked for names every category");
+    let printed = run(&file, &["backup", "--output", backups.to_str().unwrap()]);
+    assert!(printed.starts_with(&id), "the repaired record is backed up: {printed}");
 }
 
 /// With folder storage, a backup runs while the host serves, and removes the

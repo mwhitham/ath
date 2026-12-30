@@ -58,19 +58,28 @@ Keep backups where the host's own passwords and keys cannot change them. For exa
     With folder storage, copy `host.sqlite` with SQLite's own backup command, which is safe while the host runs:
 
     ```bash
-    sudo -u ath-host sqlite3 /var/lib/ath-host/host.sqlite ".backup /srv/ath-host-backups/host-$(date -u +%Y%m%dT%H%M%SZ).sqlite"
+    sudo -u ath-host sh -c 'copy=/srv/ath-host-backups/host-$(date -u +%Y%m%dT%H%M%SZ).sqlite && sqlite3 "file:/var/lib/ath-host/host.sqlite?mode=rw" ".backup $copy.partial" && mv "$copy.partial" "$copy"'
     ```
 
-    Keep the name `host-<time>.sqlite` and the backups folder. Then `ath-host backup` deletes each copy once it is older than the retention setting, as for the records. It always keeps the newest copy, so when this command stops working, the last good copy of the directory stays.
+    The command saves the copy as `host-<time>.sqlite.partial`. It gives the copy its final name only when SQLite ends without an error. So a run that fails leaves no file that looks like a copy.
+
+    `?mode=rw` tells SQLite to open `host.sqlite` only if it is there. So when the folder that the command names has no `host.sqlite`, SQLite reports an error and makes no file there.
+
+    Keep the name `host-<time>.sqlite` and the backups folder. Then `ath-host backup` deletes each copy once it is older than the retention setting, as for the records.
+
+    It always keeps the newest good copy, even when that copy is older than the setting. A good copy is a SQLite database that passes SQLite's quick check and has the directory's tables of settings, people, and records. The cleanup does not check that a copy holds every entry, so check a copy yourself now and then, as [Check that it worked](#check-that-it-worked) shows.
 
     With libSQL storage, use the provider's backup of the directory database.
   </Step>
   <Step title="Run it every day">
-    Run both commands on a schedule, such as a systemd timer or a line in the `ath-host` user's crontab. A crontab is the list of commands the system runs for a user at set times. This line runs the backup at 03:15 every day:
+    Run both commands on a schedule, such as a systemd timer or lines in the `ath-host` user's crontab. A crontab is the list of commands the system runs for a user at set times. These lines run the directory copy at 03:10 and the backup at 03:15 every day:
 
     ```text
+    10 3 * * * copy=/srv/ath-host-backups/host-$(date -u +\%Y\%m\%dT\%H\%M\%SZ).sqlite && sqlite3 "file:/var/lib/ath-host/host.sqlite?mode=rw" ".backup $copy.partial" && mv "$copy.partial" "$copy"
     15 3 * * * /usr/local/bin/ath-host backup --config /etc/ath-host/ath-host.json --output /srv/ath-host-backups
     ```
+
+    The lines have no `sudo`, because the crontab already runs them as the `ath-host` user. Cron turns each `%` sign into a new line unless a `\` comes before it, so each one has a `\`.
 
     Each run then deletes the backups in its folder that are older than `backup_retention_days`, a setting in the configuration file. It is 30 days unless you set it. It prints `removed` and the file for each one.
 
@@ -78,11 +87,17 @@ Keep backups where the host's own passwords and keys cannot change them. For exa
 
     The cleanup deletes only files that a backup makes. Those are the files in each `ath_…` folder named `<time>-<12 characters>.zip`, and the copies of the directory named `host-<time>.sqlite`. Every other file and folder stays, and the cleanup does not follow a symbolic link, a name that points to another folder.
 
-    It also deletes a half-written backup, a file ending in `.zip.partial`, once nothing has changed it for an hour.
+    It also deletes a half-written file once nothing has changed it for an hour. That is a backup ending in `.zip.partial`, or a copy of the directory ending in `.sqlite.partial`.
 
-    The cleanup always keeps the newest backup of each record on the host, even when that backup is older than the setting. So when an athlete's backup fails, the athlete's last good backup stays. It also keeps the newest copy of the directory. For each backup it keeps past the setting, the cleanup prints `kept` and the file. A record's file goes under the setting again once a newer backup of the athlete works, or when the athlete deletes the record. A copy of the directory goes once a newer copy is in the folder.
+    The cleanup always keeps the newest backup of each record on the host, even when that backup is older than the setting. So when an athlete's backup fails, the athlete's last good backup stays. That file goes under the setting again once a newer backup of the athlete works, or when the athlete deletes the record.
+
+    It also keeps the newest good copy of the directory, until a newer good copy is in the folder. For each file it keeps past the setting, the cleanup prints `kept` and the file.
 
     A `kept` line for a copy of the directory means that the directory has not been backed up for longer than the setting. Until a newer copy is saved, that copy still holds the entries of accounts deleted since it was made. Check the command that saves it.
+
+    A newer copy that is not good does not count. Such a copy can come from an older form of the command, without `?mode=rw` and the `.partial` name. That form saved an empty file when SQLite failed, and a database with no tables when the folder it named had no `host.sqlite`.
+
+    The cleanup names a copy that is not good with `not cleaned`, and the command exits with status 1.
 
     To back up one athlete, add `--athlete` and the athlete ID. The cleanup still covers the whole folder, and still keeps each other athlete's newest backup.
 
@@ -117,6 +132,21 @@ The last lines are:
 restored package at database revision 10
 /home/you/restore-test/athlete.ath.sqlite: valid Athletic Standard 3.3.0 database (36 records)
 ```
+
+To check a copy of the directory, run SQLite's full check on it and count the records it lists. `immutable=1` opens the copy without changing it or making a file beside it:
+
+```bash
+sqlite3 "file:/srv/ath-host-backups/host-20261213T210000Z.sqlite?immutable=1" "PRAGMA integrity_check; SELECT count(*) FROM athletes WHERE state <> 'retired'"
+```
+
+```text
+ok
+2
+```
+
+`ok` means that the database is whole. The number is how many records the directory lists, leaving out the records that moved to another host.
+
+Compare it with a run of `ath-host backup` soon after the copy was made. Count the lines that name an athlete: one for each record it backed up, plus its `skipped` and `failed` lines. For the example run above, with its two lines, the count is 2.
 
 To check that a host lets each owner download the complete record, run [`ath host test-kit`](/cli/host) as an athlete. It ends with `The host passes: the owner can take the complete record away.` when every required check passes.
 
@@ -209,7 +239,7 @@ One backup at a time uses a data folder. A backup holds the file `.ath-host-back
 
 ```text wrap
 not cleaned	/srv/ath-host-backups/ath_0123456789abcdef0123456789abcdef	Permission denied (os error 13)
-ath-host: the cleanup could not read or delete each folder or file named above. It cleaned the others
+ath-host: the cleanup could not clean each folder or file named above, for the reason given. It cleaned the others
 ```
 
 The command prints the other `removed` and `kept` lines, then exits with status 1. Most often another user owns the folder, such as after a backup run as `root`. Give the folder back to the `ath-host` user, then run the backup again:
@@ -217,6 +247,19 @@ The command prints the other `removed` and `kept` lines, then exits with status 
 ```bash
 sudo chown -R ath-host:ath-host /srv/ath-host-backups
 ```
+
+**A copy of the directory is not good.**
+
+```text wrap
+not cleaned	/srv/ath-host-backups/host-20261214T031000Z.sqlite	it is empty, so it is not a good copy of the directory. The newest good copy stays. Check the command that saves the directory
+ath-host: the cleanup could not clean each folder or file named above, for the reason given. It cleaned the others
+```
+
+The reason says what is wrong, such as `it is empty` or `it has none of the directory's tables`. When the folder has no good copy at all, the reason says `The cleanup found no good copy` instead.
+
+Such a copy can come from an older form of the command that saves the directory. Use the command in [Back up every record](#back-up-every-record) instead, with `?mode=rw` and the `.partial` name. With it, SQLite reports a missing `host.sqlite` as an error, and saves no copy.
+
+The cleanup leaves the copy so you can look at it, and deletes it once it is older than the setting. The newest good copy stays until a newer good copy is saved.
 
 **With libSQL storage, a host uses the backup's data folder.**
 
