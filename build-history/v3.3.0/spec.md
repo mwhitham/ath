@@ -40,8 +40,9 @@ meals.
 - Each new part has a data category (D373). Food allergies and intolerances are
   `clinical_records`, which is Private.
 - When an app changes a record on a host, the parts it cannot read keep their values
-  (D374). An app's add or change also needs the category of each part it writes, and
-  each lap keeps its own hidden summaries when the app moves it (D405).
+  (D374). An app's add, change, or deletion also needs the category of each part it
+  writes, at that part's level, and each lap keeps its own hidden summaries when the
+  app moves it (D405, D409).
 - Migration step 11 records the version, adds the record type, and adds its table
   (D370).
 - `ath skill install` updates unedited 3.1.0 and 3.2.0 calculation skills (D370).
@@ -286,7 +287,9 @@ Every tool returns the command's real result:
   `{ "records": [...] }`.
 - `content`: one short summary line, then the same JSON as text. Claude Code and
   Codex read the structured result, and Claude chat reads the text, so both carry the
-  whole result.
+  whole result. The summary line of a save says what the result says happened:
+  "Nothing was saved" when `write_confirmed` or `sync_on` is false, "Nothing
+  changed" when `already_on` is true, and "Done" otherwise (D406).
 
 A command that saves something reports what it saved: the record IDs, revisions, and
 the saved records. The command line prints these as text today. Each command also
@@ -312,14 +315,15 @@ A tool that saves something runs in two steps, as the command line does:
    prompt for an ordinary change.
 
 Each saving tool checks that what it saves matches the record as previewed. A tool
-that takes a revision refuses a stale one. For `log`, the connector keeps each
-preview it showed for an hour; a save of the same call plans the entry again and is
-refused when the new plan differs, apart from new record IDs and the entry time. A
-save with no preview shown in that process is not checked. The host's copy, which
-saves with its own code, makes the same check. The hosted connector also remembers
-which record answered each preview. So the save of a call whose preview it still
-remembers never reaches another record. A `log` save of that call is compared with
-the plan shown, whichever home of the record it reaches (section 15.3, D404).
+that takes a revision refuses a stale one. For `log` and `grade`, the connector keeps
+each preview it showed for an hour; a save of the same call, with its inputs in any
+order, plans again and is refused when the new plan differs, apart from new record
+IDs and the time the plan takes from the clock (D409). A save with no preview shown
+in that process is not checked. The host's copy, which saves with its own code,
+makes the same check. The hosted connector also remembers which record answered
+each preview. So the save of a call whose preview it still remembers never reaches
+another record. A `log` or `grade` save of that call is compared with the plan
+shown, whichever home of the record it reaches (section 15.3, D404).
 
 ### 12.5 A change that cannot be undone
 
@@ -483,11 +487,17 @@ With chosen data:
 - A correction's `data` must be a whole record object. A correction that would remove
   a retired field the app cannot read is refused (D393).
 - An app writes each part of a record only with the operation on that part's
-  category, such as `add` on `location` for a workout's route (D405). A change keeps
-  each part the app cannot read. Each lap's hidden summaries stay on that lap,
-  matched by its times or, when its times changed, by a label no other lap has. A
-  misspelled field name, or a value of the wrong kind, is refused as invalid data
-  before any part is put back.
+  category, at that part's level, such as `add` on `location` at the detail level for
+  a workout's route (D405, D409). An add links only to records the app can see. A
+  change or a deletion names only a record the app can see; any other gets the
+  answer a missing record gets. A deletion takes every part of the record, so the
+  app must read each part that has its own category and hold `delete` on it; free
+  text and links go with the record. A change keeps each part the app cannot read.
+  Each lap's hidden summaries stay on that lap, matched by its times, by a label no
+  other lap has, or by its start or end time alone. A lap with a hidden summary that
+  cannot be matched to exactly one lap is refused with the reason. A misspelled field
+  name, or a value of the wrong kind, is refused as invalid data before any part is
+  put back.
 
 ### 13.2 Where the athlete chooses
 
@@ -672,18 +682,39 @@ it fails. That process keeps one WebSocket open to the host.
   ID, which WorkOS gives every app registered by hand (D397).
 - It signs in, then opens the link once to check that the host accepts it. Only then
   does it save the sign-in, the settings, and the login item; if the check fails,
-  nothing changes. Run again for the same host, it reuses the saved sign-in.
+  nothing changes. Run again for the same host, it reuses the saved sign-in. When it
+  links the same record on the same host again with the saved sign-in, it saves the
+  check's new link identity in the earlier link as soon as the host welcomes the
+  check, so the earlier link still links if a later step fails (D407).
 - A computer has one link; linking to another host replaces it. Run from `npx`, it
   installs `ath` for the user first, as `ath mcp install` does (14.3).
+- Each `ath mcp link` makes a new link identity for the computer, a random ID saved
+  with the link settings, and sends it in the hello (D407). The computer that last
+  ran `ath mcp link` for a record keeps the link: the check's hello says
+  `new_link`, and the host closes another computer's live link of the record with
+  4003. A hello from `ath mcp link --run` links only while the host's row names that
+  computer, so an old computer that wakes is refused with 4003 and never takes the
+  link back. A hello without an identity links only while no computer with one
+  holds the record.
+- `ath mcp unlink` sends `goodbye` in place of `hello`, with the identity. The host
+  links nothing for it and never ends another computer's link. It forgets the link
+  only when the row names that computer and is not unlinked, and closes with 4006
+  and a reason that says what it did. A running link that closes with 4006 after
+  `ath mcp unlink` is forgotten the same way. A forgotten link does not block a
+  later `ath mcp link`. After a saved 4003, `ath mcp unlink` does not reach the
+  host, because another computer holds the link.
 - The `--run` process stays stopped when the host ends the link on purpose (close
-  codes 4000 to 4003, and 4005 when the person links as many computers as the host
-  allows), when the sign-in is refused, or when the athlete runs `ath mcp unlink`.
-  `ath mcp unlink` closes the link with code 4006, and the host then forgets it
-  without blocking a later `ath mcp link`. After any other close it links again, waiting 2 seconds and
-  doubling each time up to 5 minutes; close codes 1001 and 4004 start again from 2
-  seconds. It links again at once after the computer wakes. It answers the host's
-  pings while a call runs, runs each call on its own thread, and waits up to 60
-  seconds for running calls before it stops.
+  codes 4000 to 4003; 4005 when the person links as many computers as the host
+  allows; and 4006 when the host forgot the link for a goodbye from another
+  computer with the same link settings), when the sign-in is refused, or when the
+  athlete runs `ath mcp unlink`. The host refuses a `--run` hello with code 4003
+  when another computer ran `ath mcp link` for the record after this one, and with
+  code 4002 when it holds no link of the record for this computer, as after that
+  other computer's `ath mcp unlink` (D407). After any other close it links again,
+  waiting 2 seconds and doubling each time up to 5 minutes; close codes 1001 and
+  4004 start again from 2 seconds. It links again at once after the computer wakes.
+  It answers the host's pings while a call runs, runs each call on its own thread,
+  and waits up to 60 seconds for running calls before it stops.
 - `ath --update` points the login item at the installed program when the old one is
   gone, and starts the link again when it runs an older version or is not running.
   On Windows it stops the link's task before the update. An "update needed" stop
@@ -709,8 +740,10 @@ it fails. That process keeps one WebSocket open to the host.
   1001, or with 4006 after `ath mcp unlink`. At start it removes `ath-received-*`
   folders of this user that nobody changed for 15 minutes.
 - `ath mcp unlink` tells the host itself, with the saved sign-in, before deleting it,
-  and reports when the host could not be reached. It checks that the password store
-  removed the sign-in, and exits 1 with the item's name when it did not.
+  prints what the host did, and reports when the host could not be reached. A host
+  that refuses the goodbye with 4001 has the computer unlinked already. It checks
+  that the password store removed the sign-in, and exits 1 with the item's name when
+  it did not.
 - A rate-limit or server error from the sign-in provider (408, 425, 429, or 5xx)
   means try later, after any `Retry-After`, never that the sign-in was refused.
 - `ath mcp link` and `ath mcp unlink` are not tools, so no chat can start a sign-in or
@@ -777,12 +810,13 @@ memory is never written to disk.
   an erase, a migration, or a repair is refused in the same way, before the form.
 - A home is the copy on the host, or one link of a computer. A computer whose
   `ath mcp link` starts again answers on a new link, and so does another computer
-  with a copy of the same record. When a `log` save and its preview reach different
-  homes of the same record, the save is compared with the plan the athlete saw. A
-  computer is first asked for a preview of the same call. A different plan saves
-  nothing, and the refusal asks for a new preview.
-- A `log` save that stays on the copy is compared with the host's memory as well,
-  because the memory in the host's own process holds every person's previews.
+  with a copy of the same record. When a `log` or `grade` save and its preview reach
+  different homes of the same record, the save is compared with the plan the athlete
+  saw. A computer is first asked for a preview of the same call. A different plan
+  saves nothing, and the refusal asks for a new preview.
+- A `log` or `grade` save that stays on the copy is compared with the host's memory
+  as well, because the memory in the host's own process holds every person's
+  previews. After the save succeeds, the copy forgets its preview too.
 - A save that succeeds forgets its preview. A save with no preview remembered, as
   after an hour or a restart of the host, takes the record that answers now, as in
   section 12.4.
@@ -801,10 +835,15 @@ features (D382):
 - **Deletion:** the athlete deletes one copy of a record, a record on a linked
   computer, or the whole account, from the host's account page, after ticking that
   it cannot be undone. That removes the record's storage, its photo uploads and
-  staged writes, its directory rows, retired and replaced copies, approvals,
-  consents, and computer links, and its backups when they expire under the retention
-  setting. Each copy on the host is deleted by its athlete ID. While another copy of
-  the same record stays, the approvals, consents, and computer links stay for it
+  staged writes, its directory rows, retired and replaced copies, approvals, and
+  consents, and its backups when they expire under the retention setting. Its
+  computer link stays, marked unlinked, so a computer that was asleep is refused with
+  4001 when it wakes, until the athlete chooses "Allow again" (D408). Deleting the
+  account removes every link, and a computer cannot make the person again: its
+  hello is refused with 4002 until the person signs in to the host again and then
+  runs `ath mcp link` on it. Each copy on the host is deleted by its athlete ID.
+  While another copy of the same record stays, the approvals, consents, and
+  computer link stay for it
   (D402). On a libSQL server it deletes every one of the record's files in the
   bucket, and then the database the host made; a database the operator made by hand
   stays, and the page says so. The host saves each deletion before it starts and
@@ -844,9 +883,11 @@ features (D382):
   `/v1/ready`; settings from environment variables as well as the file; and a
   sign-up setting (open, or invitation only). On an invitation-only host the
   connector serves only a person the host knows: one who owns a record there, used an
-  invitation, or already has a linked computer or an approved chat app. Anyone else
-  is refused on `/mcp`, `/v1/links`, and the approval page with the host API's own
-  message.
+  invitation, or already has a linked computer that is not unlinked, or an approved
+  chat app. Anyone else is refused on `/mcp`, `/v1/links`, and the approval page with
+  the host API's own message. A person whose only computer links are unlinked still
+  reaches `/v1/links`, where a goodbye is answered and a hello hears why it stays
+  unlinked (D408).
 
 ### 15.5 Pages
 
@@ -889,8 +930,10 @@ repository has:
 The new host routes and bodies are in `schema/3.3.0/host-api.json`. The released
 `schema/3.2.0/host-api.json` stays as 3.2.1 shipped it. `/v1/capabilities` names the
 connector, the computer links, and the account routes, so a client can check what a
-host supports. The host's directory database gains step 3: computer links, chat app
-approvals and consents, the audit log, deletion records, and deletion requests,
+host supports. The host's directory database gains step 3: computer links, each
+naming the computer that holds it by its link identity and saying why it is
+unlinked (D407, D408), chat app approvals and consents, the audit log, deletion
+records, and deletion requests,
 which keep each unfinished deletion from the account page (D401). Step 3 also
 records when each app first used its record, so an app the athlete approves before
 its first use counts as unused until then (D398).
@@ -922,8 +965,10 @@ its first use counts as unused until then (D398).
   call returned.
 - The access levels, the typed confirmation, the link to a secret page, a retry after
   a lost reply, a second athlete, a replaced record file, a computer going offline,
-  and a preview whose save would reach another record or another home of the same
-  record each have a test.
+  a preview whose save would reach another record or another home of the same
+  record, an old computer that unlinks or wakes after a new one linked the same
+  record, and a computer that wakes after its record or its account was deleted
+  each have a test.
 - `ath mcp install`, `status`, `access`, and `remove` run against each app in a
   temporary home folder, through the packed npm package installed globally into a
   temporary prefix, with npm 11.21.3 and npm 12.2.3, the newest of each on 27

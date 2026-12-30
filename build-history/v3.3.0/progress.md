@@ -631,6 +631,117 @@ an invented folder. Not checked: a real nvm-windows install.
   and tests: 110 passed, 2 skipped; Vale found no errors on the 8 changed docs
   pages, and Mintlify found no build errors or broken links.
 
+## Review fixes, batch 4: scheduling, links, and the gaps from batch 3
+
+- **Chat said "Done" for `ath sync on`, but nothing was scheduled: fixed (D406).**
+  `ath sync on --json --yes` now adds the entry and prints only JSON, and `--json`
+  alone still only previews. Tests:
+  `json_alone_previews_the_entry_and_json_with_yes_adds_it`,
+  `a_chat_save_switches_scheduled_pulls_on`,
+  `chat_previews_the_entry_then_adds_it_once`,
+  `without_json_a_script_still_reads_what_the_entry_does_first`,
+  `chat_saves_a_calculation_and_says_done`.
+- **The connector said "Done" for every save that exited with status 0: fixed
+  (D406).** A save whose result says `write_confirmed` or `sync_on` is false now
+  says "Nothing was saved", and one that says `already_on` says "Nothing changed".
+  Tests: `a_save_says_done_only_when_its_result_says_it_saved`,
+  `chat_previews_the_entry_then_adds_it_once`.
+- **The `sync on` preview did not show the entry it adds: fixed (D406).** It now
+  names the database, how often it runs, the scheduler, and the command. Tests:
+  `chat_previews_the_entry_then_adds_it_once`,
+  `json_alone_previews_the_entry_and_json_with_yes_adds_it`.
+- **A chat `migrate` on a current record, or a `repair` with nothing to repair,
+  said "Done": fixed (D406).** The summary reads the preview at the start of their
+  output, so they say "Nothing was saved". Tests:
+  `a_chat_save_that_changes_nothing_never_says_done`,
+  `a_save_says_done_only_when_its_result_says_it_saved`.
+- **The `sync on` and option notes on the command pages were out of date: fixed.**
+  They say that `--json --yes` writes for `ath pull`, `ath sync on`, and `ath apply
+  --save`. No test, because only text changed.
+- **Unlinking an old laptop disconnected the new one: fixed (D407).** Each `ath mcp
+  link` saves a new link identity, and `ath mcp unlink` sends a goodbye that never
+  ends another computer's link. Tests:
+  `unlinking_the_old_computer_leaves_the_new_one_linked`,
+  `a_computer_without_an_identity_never_takes_or_ends_another_link`,
+  `unlink_makes_no_connection_after_another_computer_took_the_link`,
+  `unlink_tells_the_host_to_forget_the_computer_and_removes_everything`,
+  `every_close_reason_fits_in_a_close_frame`, `a_hello_without_an_identity_is_read`,
+  `messages_round_trip_as_tagged_json`.
+- **An old laptop that was off when a new one linked took the link back when it
+  woke: fixed (D407).** Its hello is refused with code 4003. Test:
+  `an_old_computer_that_wakes_does_not_take_the_link_back`.
+- **An old laptop that slept through the new one's link and unlink linked again by
+  itself: fixed (D407).** Only `ath mcp link` makes a link row now, and a `--run`
+  hello that finds no row is refused with code 4002. Test:
+  `an_old_computer_that_slept_through_the_new_one_s_unlink_stays_unlinked`.
+- **`ath mcp unlink` said the host had no link to forget, after the stopping link
+  process had just forgotten it: fixed (D407).** The answer now says what the host
+  holds now. Test:
+  `a_goodbye_after_the_link_process_ended_its_link_says_what_the_host_holds_now`.
+- **Running `ath mcp link` again could break the working link when a later step
+  failed: fixed (D407).** The new identity is saved in the earlier link as soon as
+  the host welcomes the check. Test:
+  `a_link_again_that_fails_after_the_check_keeps_the_identity_the_host_saved`.
+- **`ath mcp unlink` said the host could not be told when the host had unlinked the
+  computer already: fixed (D407).** Test:
+  `unlink_of_a_computer_the_host_unlinked_already_says_so`.
+- **A deleted record's computer link could come back: fixed (D408).** The deletion
+  keeps the link row and marks it unlinked, so a computer that wakes is refused with
+  code 4001 until the athlete chooses "Allow again". Test:
+  `a_computer_whose_record_was_deleted_stays_unlinked_until_the_athlete_allows_it`.
+- **A computer could bring back a deleted account: fixed (D408).** The link route
+  no longer makes the person again, and refuses each hello with code 4002 until the
+  person signs in to the host again. Test:
+  `a_computer_does_not_bring_back_a_deleted_account`.
+- **An unlinked computer still admitted its person on an invitation-only host:
+  fixed (D408).** Test: `an_unlinked_computer_alone_does_not_admit_its_person`.
+- **After a record deletion, the computer was told it was unlinked on the account
+  page: fixed (D408).** The reason now says the record was deleted. Tests:
+  `a_computer_whose_record_was_deleted_stays_unlinked_until_the_athlete_allows_it`,
+  `the_host_close_codes_that_stop_the_link_say_what_to_do`.
+- **The docs said that only a sign-in on the account page brings back a deleted
+  account: fixed in the text (D408).** They now say any sign-in to the host does,
+  as the code works. No test, because only text changed.
+- **The operator duties page said a deletion removes the record's computer links:
+  fixed.** It now says the link stays, marked unlinked. No test, because only text
+  changed.
+- **A save whose inputs came in another order than its preview's was not checked:
+  fixed (D409).** Tests:
+  `a_log_save_with_its_inputs_in_another_order_is_compared_with_its_preview`,
+  `a_preview_is_found_by_its_inputs_in_any_order_until_it_is_forgotten`,
+  `a_grade_on_the_copy_saves_only_what_its_preview_showed`.
+- **A `grade` save planned again and was not compared with its preview: fixed
+  (D409).** Tests: `a_grade_on_the_copy_saves_only_what_its_preview_showed`,
+  `a_grade_saves_only_what_its_preview_showed`,
+  `a_grade_plan_without_its_new_ids_and_time`.
+- **An app's add did not check the level each category allows: fixed (D409).** A
+  route needs `add` on `location` at the detail level. Test:
+  `an_apps_add_needs_the_level_of_each_part`, on the core and on the host.
+- **An app's delete was checked only on the record's own category: fixed (D409).**
+  The app must read each part with its own category and hold `delete` on it. Tests:
+  `an_apps_delete_needs_each_part_it_takes`,
+  `a_delete_with_chosen_data_needs_each_part_it_takes`.
+- **An app's add could link to a record it cannot see: fixed (D409).** Test:
+  `an_apps_add_links_only_to_records_it_can_see`, on the core and on the host.
+- **An app could change or delete a record it cannot see on a host: fixed (D409).**
+  It gets the answer a missing record gets, whatever data it sends. Test:
+  `an_app_changes_and_deletes_only_records_it_can_see`.
+- **Laps that lost their times and labels together kept hidden readings by place:
+  fixed (D409).** Such a lap is refused with the reason. Test:
+  `laps_that_lost_their_times_and_labels_together_are_refused`.
+- **The sharing pages, the host API descriptions, and comments in the host's
+  preview memory described the write rules from before this batch: fixed.** No
+  test, because only text changed.
+- **A chat import of a package with fields it cannot read still says "Done": open.**
+  `ath import` writes nothing and reports nothing in that case. The fix is one
+  report call in `src/cli/commands/package.rs` and a test, and it waits for the
+  maintainer.
+- Checks on macOS: `cargo fmt --check` and
+  `cargo clippy --workspace --all-targets -- -D warnings` clean;
+  `cargo test --workspace`: 1,480 passed, 0 failed, 18 ignored; the npm typecheck
+  and tests: 110 passed, 2 skipped; Vale found no errors on the 9 changed docs
+  pages, and Mintlify found no build errors or broken links.
+
 ## Part B, step 6 review
 
 A review of step 6 by area (page security, app settings files, Windows and Linux,

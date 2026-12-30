@@ -158,3 +158,39 @@ Tests: `tests/mcp_install.rs` and `src/mcp/apps.rs`.
 
 Tests: `tests/cli_confirmed_list.rs`, `tests/mcp_serve.rs`, `tests/mcp_link.rs`,
 `host/tests/connector.rs`, `src/mcp/run.rs`, and `src/store/fingerprint.rs`.
+
+## 11. `ath sync on --json --yes` switches scheduled pulls on (D406)
+
+- `ath sync on <provider> --json` adds nothing and prints the entry it would add:
+  `provider`, `sync_on: false`, `database`, `every_hours`, `scheduler`, `command`,
+  and `write_confirmed: false`. 3.2.1 printed only `provider`, `sync_on`, and
+  `write_confirmed`.
+- `ath sync on <provider> --json --yes` adds the entry and prints only JSON: the same
+  fields, with `sync_on: true` and `write_confirmed: true`. 3.2.1 printed the
+  sentence about the entry, then `sync_on: false`, and added nothing.
+- When the entry is already there, `--json` prints the same fields with
+  `sync_on: true` and `already_on: true`, with or without `--yes`. 3.2.1 printed the
+  sentence.
+- Without `--json`, `ath sync on` is unchanged.
+- The MCP connector's summary line of a save says "Nothing was saved" when the result
+  says `write_confirmed` or `sync_on` is false, and "Nothing changed" when it says
+  `already_on`. Every other save still says "Done".
+
+Tests: `tests/sync_on.rs`, `tests/cli_connect.rs`, and `tests/mcp_tools.rs`.
+
+## 12. `ath mcp link` names the computer, and `ath mcp unlink` says goodbye (D407, D408)
+
+- Each `ath mcp link` saves a new link identity, `computer_id`, with the link
+  settings in `mcp.json`. Its check tells the host `new_link: true`, so the computer
+  that last ran `ath mcp link` for a record keeps the link.
+- `ath mcp unlink` sends a `goodbye` message in place of a `hello`. It no longer
+  opens a link, so it never ends another computer's link. It prints what the host
+  did, and `--json` gives the host's answer as `host_said`. When the saved state
+  shows that another computer took the link, it does not reach the host, and
+  `host_told` is `null`. A host that answers with code 4001 had unlinked the
+  computer already, and the command says so.
+- `ath mcp link --run` stops for good when the host refuses its hello with code 4003,
+  because another computer ran `ath mcp link` for the record later, or with code
+  4002, because the host holds no link of the record for this computer.
+
+Tests: `tests/mcp_link.rs` and `host/tests/connector.rs`.

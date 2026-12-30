@@ -1471,3 +1471,414 @@ Rejected alternatives:
 - Compare the JSON values as they arrive. Rejected because an app's JSON writes a
   stored `2.0` as `2`, so an unchanged number would count as a change, and a part in
   another category could not be sent back unchanged.
+
+## D406. `ath sync on --json --yes` switches scheduled pulls on
+
+`ath sync on <provider>` reads `--json` and `--yes` together as the athlete's
+confirmation, as `ath pull` does (D358):
+
+- `--json` alone is a preview. It adds nothing and prints, as JSON, the entry it would
+  add: the provider, `sync_on: false`, the database, `every_hours`, the scheduler, the
+  command the scheduler runs, and `write_confirmed: false`.
+- `--json --yes` adds the entry and prints only JSON: the same fields, with
+  `sync_on: true` and `write_confirmed: true`. It prints no sentence first.
+- When the entry is already there, `--json` prints the same fields with
+  `sync_on: true` and `already_on: true`, with or without `--yes`, and adds nothing.
+  Without `--json`, the sentence stays as it was.
+- Without `--json`, nothing changes: the command prints what the entry does, then asks,
+  or switches on with `--yes`.
+
+The MCP connector already saves `sync_on` with `--yes --json` (spec sections 12.2 and
+12.4), and the shared confirmation step returns "do not write" whenever `--json` is
+set (rule S18). So the save always came back with `sync_on: false`, the chat said
+"Done", and the scheduler held no entry. The same command run by a script did the
+same. The command printed a sentence before its JSON, so no script could read the
+result either. The athlete still approves each entry: the chat app asks before the
+save, and the preview shows the entry first.
+
+The MCP connector's summary line also reads the result. The result is what the command
+reported, or else the JSON object at the start of its output. A save whose result says
+`write_confirmed: false` or `sync_on: false` says "Nothing was saved", and one that
+says `already_on: true` says "Nothing changed". Only the rest say "Done". `ath migrate`
+on a record that is current, and `ath repair` with nothing to repair, print their
+preview, which says `write_confirmed: false`, and then a sentence. So chat says
+"Nothing was saved" for them. A command that writes reports what it wrote, so its own
+preview never decides the line.
+
+This is a per-command exception to D377's rejected alternative, "Change `--json
+--yes` to print the saved result", as D358 is for `ath pull`. Rule S18
+(`build-history/v2.1.1/appendix/command-behavior.md`) stays true for the shared
+confirmation step, which every other command keeps. It extends D356, whose confirm
+step now also runs through the chat app's approval prompt, and spec section 12.4,
+whose preview shows exactly what the save adds. `ath apply --save --yes --json`
+already writes and prints JSON, so it needs no change.
+
+Rejected alternatives:
+
+- Make the shared confirmation step treat `--json --yes` as approval for every command.
+  Rejected because rule S18 makes `--json` a preview that never writes, and scripts
+  rely on it. Changing it for one command keeps every other command as it was.
+- Stop passing `--json` to the `sync_on` save in the connector, and read the sentence.
+  Rejected because the chat needs the result as JSON (spec section 12.3), and the
+  sentence names no fields an app can check.
+- Remove `sync_on` from the chat tools. Rejected because the maintainer asked for every
+  command as a tool (D377), and the chat app's prompt is the confirm step D356 asks
+  for.
+- Keep "Done" for every save that exits with status 0. Rejected because a save that
+  wrote nothing then reads as a success, which is how this bug went unseen.
+- Read the sentence a command prints last, such as "no migration is required", to
+  tell a save that wrote nothing. Rejected because those sentences are written for
+  people and can change. The `write_confirmed` field is what scripts already check.
+- Say "Nothing was saved" for every save that reported nothing. Rejected because a
+  command that forgets to report would then tell the athlete a save failed when it
+  worked, and the athlete might save it twice.
+- Leave the preview as `{provider, sync_on: false}`. Rejected because the athlete would
+  approve an entry without seeing what it runs, how often, or on which record.
+
+## D407. The computer that last ran `ath mcp link` keeps a record's link
+
+Each run of `ath mcp link` makes a new link identity for the computer, and the host
+keeps a record's link for the computer that last ran it.
+
+- The identity is a random ID: a version 4 UUID, written as 32 hex characters. `ath
+  mcp link` saves it with the link settings in `mcp.json`, as `computer_id`. It
+  names nothing about the computer: no machine name and no hardware ID.
+- The hello names the computer by that ID. The hello of the check that `ath mcp
+  link` makes also says `new_link: true`. The host then writes the ID into the
+  record's `computer_links` row, or makes the row, and closes another computer's
+  live link of the record with code 4003.
+- A hello from `ath mcp link --run` links only while the row names that computer.
+  The host refuses a hello with another ID with code 4003 and a reason that says
+  another computer ran `ath mcp link` for the record after this one, and that `ath
+  mcp link` here takes the link back. So an old computer that was off when a new
+  one linked never takes the link back when it wakes.
+- A hello from `ath mcp link --run` never makes a row. When the record has no row,
+  the host refuses it with code 4002 and a reason that says the host holds no link
+  of the record for this computer, and that `ath mcp link` here links it again. So
+  an old computer that was off through a new computer's `ath mcp link` and its `ath
+  mcp unlink` stays unlinked too. Code 4002 is used, not 4003, because no other
+  computer may hold the link: the computer's own text for 4003 says the record was
+  linked again on another connection, and `ath mcp unlink` after a 4003 does not
+  tell the host.
+- The computer stops after a 4002 or a 4003, as after any refusal the athlete must
+  act on, until `ath mcp link` runs again.
+- `ath mcp unlink` sends `goodbye` in place of `hello`, with the database ID and the
+  ID. The host links nothing for it, skips the limit on computers, and never
+  replaces a live link. It deletes the row only when the row names that ID and is
+  not unlinked, and then closes a live link of that same ID with code 4006.
+  Otherwise it changes nothing. It answers by closing with code 4006 and a reason
+  that says what it did: it forgot the link, the computer was already unlinked on
+  the account page, the record was already deleted there, another computer holds
+  the link, or it holds no link of this computer now. The computer prints that
+  reason, and its `--json` output says `host_told: true` and gives the reason as
+  `host_said`.
+- On macOS and Linux, `ath mcp unlink` stops the link process before it says
+  goodbye, and the stopping process closes its link with code 4006. So the host has
+  often forgotten the link when the goodbye comes. The reason "holds no link of this
+  computer now" is true in that case too. It never says that there was no link to
+  forget.
+- The host closes a goodbye with another code only when it cannot answer it: 4000
+  for another link protocol, 4002 for a goodbye that names no record, and 1011 when
+  its directory fails.
+- A running link that closes with code 4006 after `ath mcp unlink` is forgotten in
+  the same way: only when the row names its ID.
+- When the computer's saved state says another connection took the link (close code
+  4003), `ath mcp unlink` does not reach the host, because the host holds no link of
+  this computer to forget. `host_told` is then `null`, and the command says why.
+- A host that refuses the goodbye with code 4001 has the computer unlinked already.
+  `ath mcp unlink` says so, and does not say that the host could not be told.
+- The ID is optional in the hello and in the goodbye. A computer that sends none
+  counts as one computer with no identity. It links while there is no row, or the
+  row names no computer, and among such connections the last one wins, as before.
+  Its hello may make the row. It never takes the link from a computer that sent an
+  ID, unless its hello says `new_link`. Its goodbye forgets the row only when the
+  row names no computer and no connection holds the record now. Every `ath` from
+  3.3.0 on sends an ID, so this rule covers only other programs and tests.
+- The row keeps the ID in a new column, `computer_id`, of directory step 3, which is
+  new in 3.3.0. The account download lists it with the row.
+- After the host adds a new link to its list of live links, it reads the row again
+  before its welcome. An unlink, a deletion, a goodbye, or another computer's new
+  link that changed the row meanwhile then ends the new link.
+- A WebSocket close reason holds at most 123 bytes, so every reason the host closes a
+  link with is short. A test checks each reason that the link code holds, including
+  the ones the record deletion uses. The computer puts its own sentence about what
+  to do before the host's reason.
+- When `ath mcp link` runs again for the same host and the same database ID, with
+  the saved sign-in, it saves the new ID in the earlier link's settings as soon as
+  the host welcomes the check. It does this before any later step can fail. The
+  host has saved the ID by then. So when installing `ath` from `npx`, or saving the
+  sign-in, fails afterwards, the earlier link starts again as the computer the host
+  knows.
+
+Two failures still leave the earlier link with its old ID. One is a connection that
+drops after the host saved the new ID and before its welcome. The other is a later
+step that fails after a new browser sign-in, because the person may differ from the
+earlier link's, and their row kept the old ID. The host then refuses the earlier
+link with code 4003, and running `ath mcp link` again fixes it.
+
+A host whose directory was restored from an older backup refuses some computers
+until each runs `ath mcp link` again. A computer that linked after the backup finds
+no row, and is refused with code 4002. One that ran `ath mcp link` again after the
+backup finds the old ID in the row, and is refused with code 4003.
+
+The reason: a link is named by the person and the database ID (D389), so two laptops
+with copies of one record share one row. To say goodbye, the old laptop opened a
+full link. That replaced the new laptop's connection, which closed with code 4003
+and stopped until the athlete ran `ath mcp link` again. The goodbye then deleted the
+shared row. A laptop that was off when the new one linked never learned that it was
+replaced, so when it woke it took the link back. When the new laptop was unlinked
+while the old one slept, the old one made the row again when it woke, and chat apps
+approved for the record reached it. An athlete who moved to a new laptop wants the
+new one to answer, and the old one to answer only after they run `ath mcp link` on
+it. A new ID on each `ath mcp link` follows that choice. It keeps device details
+off the host. A copied settings folder, as a move to a new computer makes, stops
+counting as the old computer once `ath mcp link` runs on either one.
+
+This changes D389's sentence "The computer's hello message cannot tell a new `ath
+mcp link` from a restart": `new_link` now tells them apart. The rest of D389 stays:
+an unlink on the account page lasts until "Allow again". It changes spec section
+15.2, where `ath mcp unlink` closed a link with code 4006 and the last computer to
+connect took the link. It extends the rule in 15.2 that a stop the athlete must act
+on lasts across logins.
+
+Rejected alternatives:
+
+- Keep the last connection's win, and only skip the goodbye after a saved 4003.
+  Rejected because a laptop that was off never learned that it was replaced, so its
+  goodbye and its next start would still end the new laptop's link.
+- Send the ID in the hello, and keep the goodbye as a link that closes with code
+  4006. Rejected because the host replaces the live link when the hello arrives,
+  before the close shows that it was a goodbye. A hello from another ID looks the
+  same as a real new link.
+- Use the machine's name or a hardware ID. Rejected because a copied settings folder
+  or a restored backup would carry it, so two computers would count as one. The host
+  would also hold a device detail it does not need.
+- Keep the same ID across runs of `ath mcp link` on one computer. Rejected because a
+  computer with a copy of the settings folder would then share it for good. With a
+  new ID on each run, the computer where the athlete last ran `ath mcp link` keeps
+  the link.
+- Let a hello from `ath mcp link --run` with another ID take the link while the
+  other computer is off. Rejected because the athlete who moved to a new computer
+  would find the old one answering again with no action of theirs. D389 rejects the
+  same for an unlinked computer.
+- Let a hello from `ath mcp link --run` with an ID make the row when there is none.
+  Rejected because an old computer that slept through the new computer's link and
+  unlink would then link the record again by itself, and chat apps approved for the
+  record would reach it.
+- Refuse that hello with code 4003. Rejected because the computer would then say
+  that the record was linked again on another connection, which is not so after an
+  account deletion or a restored backup. `ath mcp unlink` after a 4003 would also
+  skip telling the host.
+- Make the ID a required field. Rejected because a link client other than `ath`,
+  such as a test client, would then be refused outright. With an optional field it
+  keeps the earlier rule, and it can never take a link from a computer that sends
+  an ID.
+- Give each computer its own row. Rejected because a chat call names a record by its
+  database ID (D389), so one computer must answer for each record. With two rows the
+  host would have to choose between them on each call.
+- Answer the goodbye with a text message before the close. Rejected because the
+  close reason already carries a short sentence, and one close is simpler for every
+  client.
+- Have `ath mcp unlink` say goodbye before it stops the link process, so the host
+  answers "forgot". Rejected because the answer would still depend on timing: a link
+  process that is reconnecting, or a stop that the system starts, can close the link
+  first. A reason that is true in both orders is simpler.
+- Save the new ID in the earlier link's settings whenever the check sent its hello.
+  Rejected because a host that refused the check before saving the ID would then
+  refuse the earlier link.
+- Save the new ID in the earlier link's settings after a new browser sign-in too.
+  Rejected because the person may differ, and their row kept the old ID, so the
+  earlier link would be refused.
+- Keep the old goodbye message for a host that predates the ID. Rejected because no
+  host with the link protocol has been released. The link first ships in 3.3.0 with
+  this rule.
+
+## D408. A deleted record's computer stays unlinked, and a computer cannot bring back a deleted account
+
+When the athlete deletes one record on the account page, the host keeps the
+record's computer link row and marks it unlinked. A computer cannot make a deleted
+account again by itself.
+
+- The deletion sets `unlinked_at` on the record's `computer_links` row, and sets a
+  new column, `unlinked_by`, to `deletion`. An unlink on the account page sets it to
+  `page`. The column is in directory step 3, which is new in 3.3.0. The deletion
+  still deletes the record's chat app approvals and consents.
+- The host marks the row before it ends the record's live link, and again in the
+  deletion's last transaction. So a computer that links again in between is refused
+  too.
+- A computer that was asleep is refused with code 4001 when it wakes. Its reason says
+  that the record was deleted on the account page. It stays refused until the
+  athlete chooses "Allow again" there. The account page lists the row as unlinked,
+  with "Allow again", which clears both columns.
+- The kept row holds no health data: the database ID, the `ath` version, the
+  computer's link identity, and times. Deleting the whole account removes every row,
+  unlinked ones too, as before. The same person can sign up again later, by choice.
+- After a whole account is deleted, a computer cannot make the person and its link
+  again by itself. The link route reads the person without making them. A person
+  with an account deletion record and no principal row is refused on each hello with
+  code 4002, and a reason that says to sign in on the account page, then run `ath
+  mcp link`. A goodbye from them gets code 4006 and "no link to forget". The route
+  writes nothing to the directory for them.
+- The principal row comes back when the person signs in to the host again: on the
+  account page, or through a chat app or an app of the host API. Each of those is
+  the person acting. Only the computer's link never makes it.
+- The account deletion removed the computer's row, so after the person signs in
+  again, `ath mcp link --run` on the computer finds no row. The host refuses it with
+  code 4002 until `ath mcp link` runs on it (D407). The guides
+  and the host API descriptions say that the computer is refused until the person
+  signs in to the host again, such as on its account page, and then runs `ath mcp
+  link`.
+- On a host that takes people by invitation only, a computer link counts as knowing
+  the person only while it is not unlinked. A person whose only links are unlinked
+  is refused on `/mcp` and on the approval page. Their computer still reaches
+  `/v1/links`. Its goodbye is answered, and its hello for an unlinked record hears
+  code 4001 and why. A hello for any other record is refused with code 4002 and the
+  host's invitation message. "Allow again" admits the person again.
+- The account page, the host API descriptions, and the guides say that the computer
+  is unlinked, not that its link was deleted.
+
+The reason: deleting a record deleted its `computer_links` row. A computer that was
+asleep missed the 4001 close. When it woke on a host with open enrollment, it
+registered the record again. The deleted record was back on the account page, and a
+chat app approved for it later would reach it. D389 says that an unlink lasts, and
+rejects letting an unlinked computer link again on its next start. A whole account
+deletion had the same fault: the computer's sign-in made the principal row again,
+and then a new link. And `knows()` counted unlinked rows, so on an invitation-only
+host an unlink kept the person admitted.
+
+This extends D389, so that a deletion lasts as an unlink does. It changes D401's
+third step: the record's computer link is marked unlinked, not deleted. D402's rule
+that the approvals, consents, and computer link stay while another copy of the
+record stays is unchanged. It changes spec section 15.4, where deleting a record
+removed its computer links, and where a person with any linked computer counted as
+known.
+
+Rejected alternatives:
+
+- Delete the row, as before. Rejected because a sleeping computer links the deleted
+  record again when it wakes.
+- Delete the row once the computer has been refused once. Rejected because the
+  computer would then link the record again on its next try.
+- Keep the computer links after an account deletion, to refuse the computers.
+  Rejected because deleting the account removes everything the host holds about the
+  person. The deletion record already keeps the principal ID, which is enough to
+  refuse a computer.
+- Accept that a sleeping computer makes a deleted account again, because no chat app
+  can reach the record without a new approval. Rejected because the person and the
+  record would show on the host again with no action of theirs.
+- Refuse every sign-in of a deleted account, also on the account page. Rejected
+  because the person must be able to come back by choice.
+- Keep counting unlinked rows in `knows()`, and say so. Rejected because an unlink
+  on an invitation-only host would then admit the person for good.
+- Refuse a person whose only links are unlinked before the WebSocket opens, as for a
+  stranger. Rejected because their `ath mcp unlink` would then say that the host
+  could not be told, and their computer would show a sign-in refusal in place of
+  "Allow again".
+- Find the reason for an unlink from the deletion records. Rejected because after
+  "Allow again" and a later unlink on the page, the reason would still say that the
+  record was deleted. A column on the row says it exactly.
+
+## D409. A save matches its preview in any input order, and an app's write stays in what it can see
+
+This extends D404 (a save and its preview) and D405 (what an app may write). Coaches,
+services, and full access are unchanged. Free text stays allowed when an app adds a
+record, as D405 says.
+
+**A save and its preview (extends D404).**
+
+- A preview is found by its inputs in any order. The connector sorts the names in
+  each object of the inputs before it looks for the preview. This holds for
+  `ath mcp serve`, a linked computer, and the copy on a host, which all find a preview
+  the same way. A chat app can send the same inputs in another order on the next call.
+- `grade` is compared with its preview, as `log` is. A save of `grade` plans the grade
+  again from the record, and saves only when that plan is the one shown. The plan
+  leaves out the new grade's ID, the ID of a link it makes, and the time the plan
+  takes from the clock. The prediction and the result are named with their
+  revisions, so a result corrected after the preview gives another plan. This holds
+  on the computer, on a linked computer, and on the copy on a host, with the host's
+  memory for each person as D404 describes.
+- After a save on the copy succeeds, the copy forgets its preview, as the host's
+  memory and `ath mcp serve` already do.
+
+**What an app may write (extends D405).**
+
+- **Level.** An app's add or deletion needs the operation on each part's category at
+  that part's level, and on the record's own category at the record's level. A
+  route is `location` at the detail level, so `add` on `location` at the summary
+  level does not let an app add one. A time zone name is `location` at the summary
+  level. A change already needs the app to read each part it changes, at that part's
+  level.
+- **Links in an add.** Each record ID in a link field, and each `{record_id,
+  revision}` reference in the data, must name a record the app can see. A hidden
+  record and a missing one get the same refusal. A record the same write adds, such
+  as a photo a log entry names, counts as one the app can see when the app may read
+  it.
+- **A change or a deletion names a record the app can see.** On a host, any other
+  record gets the answer a missing record gets, `404 not_found`, as the connector on
+  the computer already answers "record not found". This covers a record outside the
+  app's data window. The host checks this before it checks the data a change sends,
+  so data with a misspelled name gets the same answer for a hidden record and a
+  missing one.
+- **A deletion takes every part.** The app must read each part that has its own
+  category and hold `delete` on it at that part's level: a field such as a workout's
+  `heart_rate_samples` (`workout_streams`), each supplied field by its key, each
+  summary by its name, a named time zone, and each extension. A part the table does
+  not classify, or account identity, stops the deletion. Free text and links go with
+  the record. No app can read free text, so requiring it would stop every app from
+  deleting a meal it logged. A deletion leaves a linked record in place.
+- **Laps.** A lap with a hidden summary that cannot be matched to exactly one sent lap
+  is refused with the reason. It is never placed by its position. A stored lap is
+  known, in order, by its start and end times, by a label no other stored lap has,
+  or by its start time or end time alone when no other stored lap has the same one.
+  The first of these that a sent lap has decides. A lap known by none of them must
+  come back as it was shown, where it was. A lap whose times and label all changed
+  is the one sent lap left over, only when no other lap changed in the same way and
+  that sent lap is where it was. So an app can rename or re-time one such lap at a
+  time, and can still move the boundary between two laps called "Lap".
+
+The reason: a chat app writes the same inputs in any order, so the check of D404
+missed a save whose preview it had shown. A save of `grade` planned again from the
+record, so a result corrected between the preview and the save gave a grade the
+athlete never saw. An app with `add` on `location` at the summary level could add a
+route. An app could link what it added to a record it could not see, and learn from
+the answer that the record exists. An app with `delete` on `completed_workouts` could
+delete a workout and its heart-rate samples without `workout_streams`, and an app
+could change or delete a record outside its data window. Laps with repeated or
+missing labels that were changed in time and reordered in one edit kept their hidden
+readings by position, so a reading could land on another lap.
+
+This extends D404, whose memory of previews now finds a call by its inputs in any
+order and covers `grade`. It extends D405, which checked each part's category but
+not its level, checked an add's links only for a change, left a deletion to the
+record's own category, and placed a lap by position when its times and label both
+changed. It keeps D374: a change still keeps the parts the app cannot read. It keeps
+D350: a write still moves a route into a position recording of its own. It changes
+spec sections 12.4, 13.1, and 15.3, and the summary of what 3.3.0 adds.
+
+Rejected alternatives:
+
+- Keep the inputs in the order the app sent them. Rejected because the same call in
+  another order then looks like a save with no preview, so it is not checked.
+- Compare only `log`, as before. Rejected because `grade` also plans again from the
+  record and takes no revision. A corrected result would give a grade the athlete
+  never saw.
+- Check only the category of each part, not its level. Rejected because a permission
+  names a level, and the read filter already needs that level to show the part.
+- Let an add link to any record ID. Rejected because the app could tie its data to a
+  record it may not read, and the answer could tell it that a hidden record exists.
+- Let an app delete any record in a category it may delete. Rejected because the
+  deletion also takes parts in other categories, which the athlete did not give the
+  app.
+- Require `delete` on each part's category but not reading it. Rejected because the
+  app would then take parts it cannot see, which a change does not allow either.
+- Require `personal_notes` for free text in a deletion. Rejected because
+  `personal_notes` is never offered to an app (D345), so no app could delete a meal,
+  whose description is required free text.
+- Answer a hidden record's change or deletion with `403 permission_denied`. Rejected
+  because that tells the app the record exists, while a read of the same record says
+  it is missing.
+- Keep placing a lap by position when its times and label both changed. Rejected
+  because a lap that also moved then gets another lap's hidden readings.
+- Refuse every lap whose times changed unless a unique label matches. Rejected
+  because an app could then not move the boundary between two laps with the same
+  label, a normal correction.
