@@ -106,3 +106,32 @@ prediction saved from chat names the app; its tool does not offer `agent` as an
 input.
 
 Tests: `tests/prediction.rs` and `src/mcp/run.rs`.
+
+## 9. Removed apps, Claude Code's entry, and what changes allow (D399, D400)
+
+- `ath mcp remove` marks every app whose settings it clears or whose entry it takes
+  out, not only apps set up by hand. `ath mcp serve --app <name>` then refuses that
+  name, also in a chat that still runs the connector. For an app `ath mcp install`
+  knows, the refusal names `ath mcp install <app>`. `ath mcp install` takes the mark
+  off once it has written the app's entry.
+- `ath mcp remove` with no names covers apps set up by hand too: with `--yes`, in
+  the question at a terminal, and in the refusal with no terminal.
+- `ath mcp remove <name>`, for an app set up by hand whose settings were cleared
+  before, prints `<name>: its saved settings were cleared before, so nothing was
+  changed` and exits 0. Before, it refused with "is not an app ath can set up".
+- An entry named `ath` that starts another program is shown by its program alone,
+  without its arguments: at the terminal, on the install page, and in the `left`
+  outcome and its JSON. `ath mcp status --json` gives such an entry as `{ "command":
+  "<program>" }`, with no `args`, and an entry that is not a program as `{
+  "command": null }`.
+- A failed `claude` command is shown as `claude mcp add-json -s user ath <entry>`,
+  and each value from the entry is shown as `<hidden>` in what `claude` printed.
+- When Claude Code's new entry cannot be added, the old entry is put back, and the
+  message says "the new entry could not be added, so the old one was put back".
+  Before, it said the old entry was taken out. When the old entry cannot be put back
+  either, the message says so and names `ath mcp install claude-code`.
+- The `--changes` help of `ath mcp install` and `ath mcp access`, the question at a
+  terminal, and the install page say that the apps may add, change, and delete
+  records of the chosen kinds.
+
+Tests: `tests/mcp_install.rs` and `src/mcp/apps.rs`.

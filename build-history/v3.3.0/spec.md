@@ -200,15 +200,20 @@ implementation, and it works wherever `ath` runs.
 | `ath mcp unlink [--json]` | End the link and remove its sign-in and its login item. |
 
 `--access` is `full`, `read-only`, or `choose`. `--share` names a data category, and
-is used with `choose`. `--changes` lets the apps also add and change records of the
-shared kinds. An app set up by hand, with no settings, has full access, as the
-terminal does. `ath mcp access <name> --access <level> [--file <path>]` gives such an
-app settings of its own: a name of up to 40 lower-case letters, digits, hyphens, or
-underscores that is not one of the apps in 14.1, and the record in this folder or the
-one `--file` names. `--file` with the name of such an app that has settings changes
-its record. `ath mcp remove <name>` clears them, and the athlete takes the entry out of
-that app; until then the connector refuses to start for that name, because with no
-settings it would have full access (D392). `ath mcp status` lists such apps with
+is used with `choose`. `--changes` lets the apps also add, change, and delete records
+of the shared kinds. A deleted record keeps every version of it; erasing a record for
+good stays an owner action (13.1). An app set up by hand, with no settings, has full
+access, as the terminal does. `ath mcp access <name> --access <level> [--file <path>]`
+gives such an app settings of its own: a name of up to 40 lower-case letters, digits,
+hyphens, or underscores that is not one of the apps in 14.1, and the record in this
+folder or the one `--file` names. `--file` with the name of such an app that has
+settings changes its record. `ath mcp remove <name>` clears them, and the athlete
+takes the entry out of that app. `ath mcp remove` marks every app whose settings it
+clears or whose entry it takes out, both such apps and the apps in 14.1. The
+connector then refuses that name when it starts and on each request of a connector
+that still runs, because with no settings it would have full access (D392, D399).
+`ath mcp install` takes the mark off once it has written the app's entry, and
+`ath mcp access` once it saves the settings. `ath mcp status` lists such apps with
 their record and access. Every `ath mcp` command that changes `mcp.json` does it
 under a lock on the file as it is then, so two commands that each wait on a
 question or a sign-in never undo each other's change.
@@ -508,15 +513,25 @@ reported as not set up.
 
 Each app's record and access are saved before any entry is written, because an app
 with an entry and no settings has full access (section 11). An app whose entry cannot
-be written keeps the settings it had.
+be written keeps the settings it had. Claude Code's old entry is taken out before the
+new one is added, because `claude mcp add` refuses a name it already has. When the add
+fails, `ath` adds the old entry back with `claude mcp add-json`, whatever program it
+starts, and says so (D400).
 
-An entry named `ath` that starts another program is shown, and replaced only when the
-athlete agrees: at the terminal, or by ticking it on the page. With `--yes` it is
-left alone and reported. An entry that starts any `ath` program's connector, or this
+An entry named `ath` that starts another program is shown by its program alone,
+because its arguments can hold a key, and replaced only when the athlete agrees: at
+the terminal, or by ticking it on the page. With `--yes` it is left alone and
+reported. An entry that starts any `ath` program's connector, or this
 program's, is Athletic Standard's. An install updates it in place: it sets the command
 and the arguments, and keeps every other key the athlete gave it, such as `env`, a
-longer `tool_timeout_sec`, or a shorter `tools` list. When no chosen app can be set
-up, the command changes nothing, installs nothing, and exits 1.
+longer `tool_timeout_sec`, or a shorter `tools` list. For Claude Code, an entry with
+such keys goes through `claude mcp add-json`, with the entry as one argument. Its
+values are on that command line while `claude` runs, where other users of the
+computer can read them, because Claude Code offers no other official way to add
+them. No message, page, or report shows them: a failure shows the entry as
+`<entry>`, and each value of 4 or more characters from it as `<hidden>` in what
+`claude` printed. When no chosen app can be set up, the command changes nothing,
+installs nothing, and exits 1.
 
 Then it asks what the apps may see (13.1), and which record they use: the record in
 this folder, a path, or a new record that it creates with `ath init`. A record that
@@ -530,7 +545,10 @@ the `ath` version its program reports), set up with a missing program, holding
 another program's entry, removed by hand, found but not set up, or not found. A
 command named without a folder, such as `ath`, is looked up on `PATH`, as the app does.
 `ath mcp remove` takes out only Athletic Standard's entries, and the apps' settings.
-Without app names it asks first, or needs `--yes` when there is no terminal.
+Without app names it covers every app that has the connector or settings, apps set up
+by hand included, and asks first, or needs `--yes` when there is no terminal.
+`ath mcp status --json` gives another program's entry as its `command` alone, with no
+`args`.
 
 ### 14.2 When an agent runs it
 

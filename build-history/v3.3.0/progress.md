@@ -405,6 +405,56 @@ an invented folder. Not checked: a real nvm-windows install.
 - Each fix was built, reviewed, and the review's findings checked a second time:
   6 confirmed for WorkOS and 8 for approving ahead, all fixed.
 
+## Review fixes, batch 1: access and app setup
+
+- **A removed app got full access: fixed (D399).** `ath mcp remove` now marks every
+  app whose settings it clears or whose entry it takes out, not only apps set up by
+  hand. A connector that still runs refuses the app on its next request, and a failed
+  reinstall keeps the mark. Tests:
+  `a_removed_app_ath_knows_is_refused_by_a_connector_that_keeps_running`,
+  `a_failed_reinstall_of_a_removed_app_leaves_it_refused`,
+  `remove_with_no_names_covers_apps_ath_knows_and_apps_set_up_by_hand`.
+- **A failed Claude Code reinstall printed saved values: fixed (D400).** The failed
+  command is shown as `claude mcp add-json -s user ath <entry>`, and each value of 4
+  or more characters from the entry is shown as `<hidden>` in what `claude` printed.
+  Tests: `a_failed_claude_code_reinstall_never_prints_the_entrys_values`,
+  `mcp::apps::tests::a_message_never_holds_an_entrys_values`.
+- **A failed reinstall took out a working Claude Code entry: fixed (D400).** `ath`
+  reads the whole old entry first, and adds it back when the new one cannot be added.
+  This replaces what the step 6 review below records: "a failed Claude Code re-add
+  says the old entry was taken out". When the old entry cannot be put back either,
+  the message names only its keys that held something. Tests:
+  `a_failed_claude_code_reinstall_puts_the_old_entry_back`,
+  `a_lost_claude_code_entry_names_only_keys_that_held_something`.
+- **Two setup screens left out deleting: fixed.** The terminal question, the install
+  page, the `--changes` help, and four docs pages now say "add, change, and delete".
+  The docs also say that a deleted record keeps every version of it. Test:
+  `both_local_setup_screens_say_that_changes_include_deleting`.
+- **Another program's entry was shown with its arguments: fixed (D400).** It is now
+  shown by its program alone, at the terminal, on the install page, in the `left`
+  outcome, and in `ath mcp status --json`. Test:
+  `another_programs_entry_is_shown_without_its_arguments`.
+- **Values on Claude Code's command line: kept (D400).** An entry with the athlete's
+  own keys still goes to `claude mcp add-json` as one argument, because Claude Code
+  offers no other official way. The spec now says so. No test, because the values are
+  on the command line only while `claude` runs.
+- **The developer guide said the connector reads its settings when it starts: fixed.**
+  `docs/developers/ai/add-ath-to-an-mcp-client.mdx` now says it reads them again
+  before each request.
+- **A second `ath mcp remove <name>` was refused: fixed (D399).** For a name on the
+  removed list with no settings, it now says the settings were cleared before, and
+  exits 0. Test: the last part of
+  `remove_with_no_names_covers_apps_ath_knows_and_apps_set_up_by_hand`.
+- **Review of these fixes: 4 findings, all fixed.** The two new test helpers that only
+  Unix tests call are marked Unix-only, so clippy passes on Windows. The lost-entry
+  message leaves out empty keys, such as the empty `env` that `claude mcp add` writes.
+  Two sentences in the developer guide name the record file and the command to run.
+- Checks on macOS: `cargo fmt --check` and
+  `cargo clippy --workspace --all-targets -- -D warnings` clean;
+  `cargo test --workspace`: 1,396 passed, 0 failed, 18 ignored; the npm typecheck
+  and tests: 110 passed, 2 skipped; Vale and Mintlify found nothing on the 5 changed
+  docs pages. The Windows change to the test helpers is checked by CI only.
+
 ## Part B, step 6 review
 
 A review of step 6 by area (page security, app settings files, Windows and Linux,

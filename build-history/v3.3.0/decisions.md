@@ -856,3 +856,123 @@ Rejected alternatives:
   under the limit. Rejected because a disconnected app must get
   `403 app_disconnected` (D270). Without its row, the app would join as a limited
   app on its first request instead.
+
+## D399. Removing any app stops the connector for it
+
+When `ath mcp remove` clears an app's settings, or takes Athletic Standard's entry
+out of the app, `mcp.json` keeps the app's name in its list of removed apps. This
+now holds for every app: the apps `ath mcp install` knows, and the apps set up by
+hand. `ath mcp serve --app <name>` then refuses that name when it starts, and on
+every request of a connector that is still running. The refusal names the way back:
+`ath mcp install <app>` for an app `ath` knows, and `ath mcp access <name> --access
+<level>` for an app set up by hand. An app that had neither Athletic Standard's
+entry nor settings is not marked, because the remove changed nothing for it.
+
+`ath mcp install` takes the name off the list only after it has written the app's
+entry. A failed install puts the app's earlier settings back, as D388 says, and the
+name stays on the list, so the app is still refused. `ath mcp access` takes the name
+off when it saves settings for an app set up by hand, as before.
+
+`ath mcp remove --yes` with no app names, and the question it asks at a terminal,
+now cover the apps set up by hand too, as its help says ("without it, every app that
+has it"). The refusal with no terminal names them as well. Running `ath mcp remove
+<name>` again for an app set up by hand, after its settings were cleared, says that
+there was nothing to remove and exits 0. Before, it refused with "is not an app ath
+can set up".
+
+An app with no settings that was never removed keeps full access, as section 11
+says. A client set up by hand therefore still works before it has settings.
+
+The reason: a chat that is open keeps its connector running after the app's entry is
+gone. The connector reads `mcp.json` again before each request (section 14.3). With
+no settings and no mark, it fell back to full access, on the record in the folder it
+started in. A read-only Codex chat could save entries after the athlete removed
+Codex. D392 already gives the rule: a remove must never widen what an app may do.
+
+This extends D392 (v3.3.0), which marked only apps set up by hand. It changes spec
+section 11, which describes the mark for those apps only, and the comment on
+`Settings.removed`. It keeps D388: an app whose entry cannot be written keeps the
+settings it had, and now also keeps the mark.
+
+Rejected alternatives:
+
+- Mark only the apps set up by hand, as D392 did, because `ath` takes the entry out
+  of the apps it knows. Rejected because a chat that is still open keeps running the
+  connector whatever the entry holds, so the entry's removal does not stop it.
+- Treat every app with no settings as refused. Rejected because section 11 gives a
+  client set up by hand full access before it has settings, and that is documented
+  behavior that a remove does not touch.
+- Take the mark off in the first settings save of `ath mcp install`, and put it back
+  if the entry cannot be written. Rejected because a failed put-back would leave the
+  app with neither settings nor mark, which is full access. Taking it off after the
+  write needs no put-back.
+- Let a running connector end when its settings disappear. Rejected because the app
+  would start it again for a new chat from an entry `ath` may not see, and an ended
+  process gives the chat no message. A refusal names the way back.
+
+## D400. ath never shows the values in an app's entry
+
+`ath` never prints what an app's entry named `ath` holds beyond what it needs to
+name, and Claude Code keeps its entry when a new one cannot be added:
+
+- Another program's entry is shown by its program alone, such as `npx`, never with
+  its arguments. This holds at the terminal, on the install page, in the `left`
+  outcome and its JSON, and in `ath mcp status --json`. There, such an entry is
+  `{ "command": "<program>" }`, with no `args`, and an entry that is not a program,
+  such as a web address, is `{ "command": null }`. Athletic Standard's own entry is
+  still shown with its arguments, which hold only `mcp serve --app <name>`.
+- When Claude Code's own `claude` command fails, the message shows the command as
+  `claude mcp add-json -s user ath <entry>`, never the entry's JSON. In what `claude`
+  printed, each text value from the entry is shown as `<hidden>`, in its plain form
+  and in its JSON form, where quotes and backslashes are escaped. For Athletic
+  Standard's entry these are the values under the keys the athlete added, such as
+  `env`. For another program's entry they are every value except its `type`. A value
+  shorter than 4 characters, such as `1`, stays, because it is no key and taking it
+  out would scramble the message. The cleaning is done where `claude` is run, so the
+  terminal, the `--json` report, the install page, and the warning from `ath
+  --update` all get it.
+- `ath` takes Claude Code's old entry out before it adds the new one, because
+  `claude mcp add` refuses a name it already has. It first reads the whole old entry,
+  whatever program it starts, including another program's entry that the athlete
+  agreed to replace. When the add fails, `ath` adds the old entry back with `claude
+  mcp add-json`, and says "the new entry could not be added, so the old one was put
+  back". When that fails too, the message says the old entry was taken out and could
+  not be put back, names `ath mcp install claude-code`, and names the keys the old
+  entry had beyond `type`, `command`, and `args`, such as `env`, but not their
+  values.
+- An update of an entry with keys of the athlete's own, and putting an entry back,
+  pass the entry to `claude mcp add-json` as one argument. Its values are on that
+  command line while `claude` runs, where other users of the computer can read them.
+  Claude Code offers no other official way to add such an entry, and `ath` must not
+  write `~/.claude.json` itself, because Claude Code rewrites that file while it runs
+  (section 14.1). So this stays, and the spec says so.
+
+The reason: another MCP server's arguments, environment, or headers can hold a key,
+such as `--api-key`. An AI agent that runs `ath mcp install` or `ath mcp status`
+reads the output, and the report goes back to the chat app. A failed `claude`
+command repeated the whole entry in its error, so a key in `env` reached the
+terminal and the report. A failed re-add also left Claude Code with no entry, though
+D388 and section 14.1 say that an app whose entry cannot be written keeps what it
+had.
+
+This extends D388 (v3.3.0): Claude Code's entry, not only the app's settings, is
+kept when the new entry cannot be written. It changes spec section 14.1, which says
+another program's entry "is shown" and does not say where an entry's values go. It
+changes what the step 5 notes in `progress.md` record: "a failed Claude Code re-add
+says the old entry was taken out".
+
+Rejected alternatives:
+
+- Put the old entry back only when it holds no keys beyond `type`, `command`, and
+  `args`, and otherwise tell the athlete how to add it again. Rejected because it
+  leaves Claude Code without a working entry after a failure the athlete did not
+  cause, and the add that failed had already put the same values on the command line.
+- Clean the text in `install.rs`, where the report is made. Rejected because the
+  install page and `ath --update` use the same text and would have been missed.
+- Show another program's arguments, with the ones that look like keys masked.
+  Rejected because no rule can tell a key from another argument.
+- Hide every value, short ones too. Rejected because a value such as `1` also
+  appears in the ordinary words of a message, which would become unreadable.
+- Write `~/.claude.json` directly, so no value is on a command line. Rejected
+  because Claude Code rewrites that file while it runs and could undo the change or
+  lose other settings.
