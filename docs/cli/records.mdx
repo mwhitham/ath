@@ -21,7 +21,7 @@ ath records [options] [command]
 
 | Subcommand | What it does |
 | --- | --- |
-| [`ath records list`](#ath-records-list) | List the current records with their IDs, always in the same order. |
+| [`ath records list`](#ath-records-list) | List the current records with their IDs, in the order they were saved. |
 | [`ath records show`](#ath-records-show) | Show one record, an earlier version of it, its history, or the records it links to. |
 
 ## Examples
@@ -60,7 +60,7 @@ For an overview of your whole record, use `ath stats`. For frequent readings suc
 
 ## ath records list
 
-List the current records with their IDs, always in the same order.
+List the current records with their IDs, in the order they were saved.
 
 ### Usage
 
@@ -75,6 +75,7 @@ ath records list [options]
 | `--type <record-type>` | Show only one record type, such as `workout_session`. |
 | `--include-deleted` | Also show records hidden with `ath delete`. |
 | `--limit <count>` | The most records to show. Default: `100`. |
+| `--newest` | List the most recently saved records first, by when each was added, not when it happened. |
 | `--file <path>` | Use a record file other than the one in this folder. |
 | `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |

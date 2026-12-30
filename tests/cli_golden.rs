@@ -23,6 +23,8 @@
 //! - A keyed import (Garmin, Strava, mapped, pull) advances the database
 //!   revision once and matches an unchanged repeat (deliberate-changes.md 42
 //!   and 44), so later revision numbers in those scenarios read `<n>`.
+//! - `records list --json` ends with `more` (cli-changes.md 14), which is
+//!   taken out before the comparison.
 //!
 //! Model calls go to a local 127.0.0.1 server through ATH_GATEWAY_BASE_URL.
 //! A fake `security` and `secret-tool` first on the path stand in for the
@@ -191,6 +193,22 @@ fn normalize(text: &str, work: &str, window: &mut Window) -> String {
         index += character.len_utf8();
     }
     result
+}
+
+/// `ath records list --json` ends with `more`, which says whether more records
+/// match past `--limit` (`build-history/v3.3.0/appendix/cli-changes.md`,
+/// change 14). 2.1.0 printed no such field, so it is taken out before the
+/// comparison. `tests/lists_records.rs` checks its value.
+fn without_more(text: &str) -> String {
+    for more in ["true", "false"] {
+        let field = format!(",\n  \"more\": {more}\n}}");
+        if let Some(position) = text.rfind(&field) {
+            if text[position + field.len()..].trim().is_empty() {
+                return format!("{}\n}}{}", &text[..position], &text[position + field.len()..]);
+            }
+        }
+    }
+    text.to_string()
 }
 
 /// Package file hashes in an export manifest: a `"sha256"` line right after a
@@ -781,6 +799,9 @@ fn compare_group(group: &str) -> Vec<String> {
                     "\"calculation_version\": \"ath-runtime-v2\"",
                     "\"calculation_version\": \"ath-runtime-v1\"",
                 );
+            }
+            if argv.starts_with(&["records".to_string(), "list".to_string()]) {
+                stdout = without_more(&stdout);
             }
             let stderr = step_five_as_four(&normalize(&actual.stderr, &work_text, &mut window));
             let expected_status = step["status"].as_i64().unwrap() as i32;

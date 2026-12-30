@@ -66,7 +66,7 @@ It takes no inputs.
 
 ## `records_list`
 
-**List records.** List the current records with their IDs, always in the same order. Returns the command's full result as JSON. This can return many items; use `limit` to ask for fewer at a time.
+**List records.** List the current records with their IDs in the order they were saved: the first saved first, or the most recently saved first when `newest` is true. The order is when each record was added, not when it happened, so after an import of older data the most recently saved workout may not be the latest one. When the athlete asks about workouts, give `type` as `workout_session`, because a list of every type can fill its limit with other records. Returns the command's full result as JSON. The list stops after `limit` records. `more` in the result is true when more records exist past them. Before naming the latest workout, ask again with a larger `limit` while `more` is true, and compare the workouts' `start_at` times.
 
 - Runs: [`ath records list`](/cli/records#ath-records-list)
 - Kind: read
@@ -81,6 +81,7 @@ It takes no inputs.
 | `type` | A name from [the record types](/reference/format/record-types/index). Show only one record type, such as `workout_session`. |
 | `include_deleted` | True or false. Also show records hidden with the `delete` tool. |
 | `limit` | A whole number, 1 or more. The most records to show. Default: `100`. |
+| `newest` | True or false. List the most recently saved records first, by when each was added, not when it happened. |
 
 ## `records_show`
 

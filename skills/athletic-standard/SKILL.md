@@ -72,9 +72,12 @@ program under this skill.
 1. Run `ath stats --json`. It reports current counts, sources, coverage, and
    baselines.
 2. Use `ath records list --type <record-type> --limit 10000 --json` when stable
-   record IDs are needed. It lists records in creation order, oldest first, and
-   returns 100 by default, so without `--limit` the most recent records can be
-   missing.
+   record IDs are needed. It lists records in the order they were saved, the first
+   saved first, and returns 100 by default. `more` in the result is true when more
+   records exist past `--limit`. `--newest` lists the most recently saved records
+   first. The order is by when each record was added, not when it happened, so to
+   find the latest workout, compare `start_at`, and raise `--limit` while `more` is
+   true.
 3. Choose a command below. Full options and examples are in
    [references/cli.md](references/cli.md).
 4. Pass `--json` for structured output. On commands that require confirmation,
@@ -240,7 +243,7 @@ Read and calculate:
 |---|---|
 | `ath check [file]` | Check SQLite integrity, schema versions, foreign keys, revisions, relationships, domain rules, sessions, and attachments |
 | `ath stats [file]` | Show the fixed overview |
-| `ath records list` | Find current stable IDs, oldest first; pass `--limit`, because the default is 100 |
+| `ath records list` | Find current stable IDs, the first saved first, or the most recently saved first with `--newest`; pass `--limit`, because the default is 100, and `more` says when more exist |
 | `ath records show <record-id>` | Read a current record, revision, history, and links |
 | `ath series <quantity>` | Read dense samples from SQLite |
 | `ath lookup <reference>` | Look up `athleticstandard:<database_id>/<record_id>@<revision>`, or get the reference to a record here: available, changed since, deleted, erased, not found, or another database |

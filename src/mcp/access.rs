@@ -12,8 +12,10 @@ use std::path::Path;
 
 use crate::access::{self, AccessDescription, AccessOperation, Class, Filter, RecordLookup};
 use crate::calculate::RecordKind;
+use crate::cli::parse::parse_positive_integer;
 use crate::json::{Map, Value};
 use crate::model::{PointMeasurementType, RecordType, RecordingQuantity, SeriesQuantity};
+use crate::store::read::{ListOptions, ListOrder};
 use crate::store::{OpenOptions, Store};
 
 use super::catalog::{Kind, ToolSpec};
@@ -469,6 +471,7 @@ pub fn after(
     let filter = Filter::new(&description, &at, &lookup);
     match tool.path {
         ["stats"] => return visible_counts(&store, &filter, &description),
+        ["records", "list"] => return visible_list(&store, &filter, inputs),
         ["series"] | ["recordings"] | ["calculate"] => {
             // A total, a series, a recording, or a calculation is shared only
             // when every record it read is: a hidden reading could change a
@@ -629,6 +632,43 @@ fn references(value: &Value, out: &mut Vec<String>) {
         }
         _ => {}
     }
+}
+
+/// A records list as the app may see it. The command's own page counts records
+/// the app cannot see: they take room up to the limit and make `more` true. So
+/// the list is read again here, with the command's inputs, which it has
+/// already checked. Only records the app may see are listed, as the filter
+/// shows them, and `more` is true only when the app may see another record past
+/// the limit (D417). Each number is written as the
+/// command prints it, so a whole number such as 168 has no `.0`, as with full
+/// access.
+fn visible_list(store: &Store, filter: &Filter<'_>, inputs: &Map<String, Value>) -> Result<Value, String> {
+    let flag = |name: &str| inputs.get(name).and_then(Value::as_bool).unwrap_or(false);
+    let record_type = match inputs.get("type").and_then(Value::as_str) {
+        Some(name) => Some(RecordType::parse(name).ok_or_else(|| format!("unknown record type '{name}'"))?),
+        None => None,
+    };
+    // The connector passes the limit to the command as text, the way
+    // `run::words` writes it.
+    let limit = match inputs.get("limit") {
+        Some(Value::String(text)) => parse_positive_integer(text)?.get(),
+        Some(value) => parse_positive_integer(&crate::json::to_string(value))?.get(),
+        None => u64::from(ListOptions::default().limit),
+    };
+    let options = ListOptions {
+        record_type,
+        include_deleted: flag("include_deleted"),
+        limit: u32::try_from(limit).unwrap_or(u32::MAX),
+    };
+    let order = if flag("newest") { ListOrder::Newest } else { ListOrder::Oldest };
+    let page = store
+        .list_shown_page(&options, order, |record| {
+            let mut shown = filter.record(&record.to_value())?;
+            crate::model::schema::normalize_numbers(&mut shown);
+            Some(shown)
+        })
+        .map_err(|error| error.to_string())?;
+    Ok(serde_json::json!({ "records": page.records, "more": page.more }))
 }
 
 /// Counts of the current records the app may see, by type.

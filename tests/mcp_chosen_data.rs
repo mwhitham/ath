@@ -671,3 +671,138 @@ fn a_grade_saves_only_what_its_preview_showed() {
     assert!(!failed(&saved), "{saved}");
     assert_eq!(grades(&record), before + 1);
 }
+
+/// Add records after everything the record holds: `hidden` heart rate
+/// variability readings, which an app given only `completed_workouts` cannot
+/// see, then a copy of the demo workout, `workouts` times over, and then
+/// `hidden` readings more. Returns the new workouts' IDs and the readings' IDs.
+fn readings_around_workouts(record: &Path, workouts: usize, hidden: usize) -> (Vec<String>, Vec<String>) {
+    use athleticstandard::model::{RecordData, RecordType};
+    use athleticstandard::store::{Changes, NewRecord, OpenOptions, Store};
+    let reading = current(record, "01890f3e-e7d3-7cc0-88c8-000000000007")["data"].clone();
+    let workout = current(record, WORKOUT)["data"].clone();
+    let athlete: athleticstandard::model::RecordActor = serde_json::from_str(r#"{"author_type":"athlete"}"#).unwrap();
+    let mut second = 0i64;
+    let mut made = |record_type: RecordType, data: &Value| {
+        second += 1;
+        NewRecord {
+            created_at: Some(athleticstandard::model::time::format_utc_millis(1_796_000_000_000 + second * 1000)),
+            ..NewRecord::new(RecordData::decode(record_type, data).unwrap(), athlete.clone())
+        }
+    };
+    let mut creates = Vec::new();
+    for round in 0..=workouts {
+        for index in 0..hidden {
+            let mut data = reading.clone();
+            data["provider_record_id"] = json!(format!("invented-hidden-{round}-{index}"));
+            creates.push(made(RecordType::PointMeasurement, &data));
+        }
+        if round < workouts {
+            creates.push(made(RecordType::WorkoutSession, &workout));
+        }
+    }
+    let mut store = Store::open(record, OpenOptions { read_only: false, allow_outdated_schema: false }).unwrap();
+    let applied = store.apply(Changes { creates, ..Changes::default() }).unwrap();
+    store.close().unwrap();
+    let of = |record_type: RecordType| -> Vec<String> {
+        applied
+            .records
+            .iter()
+            .filter(|record| record.record_type() == record_type)
+            .map(|record| record.record_id.clone())
+            .collect()
+    };
+    (of(RecordType::WorkoutSession), of(RecordType::PointMeasurement))
+}
+
+fn listed_ids(result: &Value) -> Vec<String> {
+    let records = result["structuredContent"]["records"].as_array().unwrap_or_else(|| panic!("{result}"));
+    records.iter().map(|record| record["record_id"].as_str().unwrap().to_string()).collect()
+}
+
+/// With chosen data, records the app cannot see take no room in a list. The
+/// list holds as many visible records as the limit allows, and `more` counts
+/// only records the app may see, so it never shows that hidden ones exist.
+#[test]
+fn with_chosen_data_hidden_records_take_no_room_in_a_list() {
+    let (_folder, record) = demo();
+    let access = chosen(&["completed_workouts"], false);
+    let before = listed_ids(&read(&record, &access, "records_list", json!({ "limit": 10000 })));
+    let (workouts, hidden) = readings_around_workouts(&record, 2, 5);
+    let visible: Vec<String> = before.iter().cloned().chain(workouts.iter().cloned()).collect();
+
+    let all = read(&record, &access, "records_list", json!({ "limit": visible.len() }));
+    assert_eq!(listed_ids(&all), visible, "every record the app may see fits the limit: {all}");
+    assert_eq!(all["structuredContent"]["more"], false, "hidden readings after the last workout are not more: {all}");
+    let short = read(&record, &access, "records_list", json!({ "limit": visible.len() - 1 }));
+    assert_eq!(listed_ids(&short), visible[..visible.len() - 1]);
+    assert_eq!(short["structuredContent"]["more"], true, "{short}");
+    let typed = read(&record, &access, "records_list", json!({ "type": "workout_session", "limit": "2" }));
+    assert_eq!(listed_ids(&typed)[1..], workouts[..1]);
+    assert_eq!(typed["structuredContent"]["more"], true, "{typed}");
+    // The readings the app may not see are not counted or named anywhere, and
+    // a list of their type is empty and complete.
+    let readings = read(&record, &access, "records_list", json!({ "type": "point_measurement", "limit": 1 }));
+    assert_eq!(readings["structuredContent"], json!({ "records": [], "more": false }), "{readings}");
+    for result in [&all, &short, &typed, &readings] {
+        for id in &hidden {
+            assert!(!result.to_string().contains(id.as_str()), "the app reads a hidden record: {result}");
+        }
+        assert!(!result.to_string().contains("athlete.ath.sqlite"), "the app reads the record's path: {result}");
+    }
+}
+
+/// With chosen data, `newest` starts from the newest record the app may see.
+#[test]
+fn with_chosen_data_the_newest_records_are_the_newest_the_app_may_see() {
+    let (_folder, record) = demo();
+    let access = chosen(&["completed_workouts"], false);
+    let (workouts, _hidden) = readings_around_workouts(&record, 2, 5);
+    let newest = read(&record, &access, "records_list", json!({ "newest": true, "limit": 1 }));
+    assert_eq!(listed_ids(&newest), workouts[1..], "{newest}");
+    assert_eq!(newest["structuredContent"]["more"], true, "{newest}");
+    let both = read(&record, &access, "records_list", json!({ "newest": true, "type": "workout_session", "limit": 2 }));
+    assert_eq!(listed_ids(&both), [workouts[1].clone(), workouts[0].clone()], "{both}");
+}
+
+/// Every number inside a record's `data`, as it is written, with its path.
+fn data_numbers(value: &Value, path: String, inside: bool, out: &mut Vec<(String, serde_json::Number)>) {
+    match value {
+        Value::Number(number) if inside => out.push((path, number.clone())),
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                data_numbers(item, format!("{path}/{index}"), inside, out);
+            }
+        }
+        Value::Object(map) => {
+            for (key, item) in map {
+                data_numbers(item, format!("{path}/{key}"), inside || key == "data", out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// With chosen data, a list writes each number as full access writes it: a
+/// whole number such as an average heart rate of 168 has no `.0`, so a typed
+/// client reads the same kind of number whatever the app may see.
+#[test]
+fn with_chosen_data_a_list_writes_numbers_as_full_access_does() {
+    let (_folder, record) = demo();
+    let inputs = json!({ "type": "workout_session" });
+    let numbers = |access: &Access| {
+        let result = read(&record, access, "records_list", inputs.clone());
+        assert!(!failed(&result), "{result}");
+        let mut out = Vec::new();
+        data_numbers(&result["structuredContent"], String::new(), false, &mut out);
+        out
+    };
+    let full = numbers(&Access::Full);
+    let shown =
+        numbers(&chosen(&["completed_workouts", "training_performance", "daily_heart", "continuous_heart"], false));
+    assert!(shown.iter().any(|(_, number)| number.as_u64() == Some(168)), "the app sees the heart rate: {shown:?}");
+    for (path, number) in &shown {
+        let same = full.iter().find(|(other, _)| other == path).map(|(_, number)| number.to_string());
+        assert_eq!(Some(number.to_string()), same, "{path} is written differently with chosen data");
+    }
+}

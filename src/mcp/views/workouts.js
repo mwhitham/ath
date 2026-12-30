@@ -75,7 +75,7 @@ function draw(result) {
   var workouts = records.filter(function (record) {
     return record && record.record_type === "workout_session";
   });
-  add(main, "h1", workouts.length === 0 ? "No workouts" : plural(workouts.length, "workout", "workouts"));
+  add(main, "h1", heading(workouts.length, records.length, data && data.more));
   var list = add(main, "ul");
   workouts.forEach(function (record) {
     workout(list, record);
@@ -84,4 +84,17 @@ function draw(result) {
   if (others > 0) {
     add(main, "p", "The answer also holds " + plural(others, "other record", "other records") + ", which this view does not draw.", "note");
   }
+  if (data && data.more === true) {
+    add(main, "p", "The record holds more records than this answer shows.", "note");
+  }
+}
+
+/* The heading. "No workouts" is said only for an answer that holds no
+   records and says nothing more exists past its limit. An answer of other
+   records may be of another type, and an answer cut off at its limit may
+   have left a workout out. */
+function heading(workouts, records, more) {
+  if (workouts > 0) return plural(workouts, "workout", "workouts");
+  if (records === 0 && more === false) return "No workouts";
+  return "No workouts in this answer";
 }

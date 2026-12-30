@@ -8,15 +8,16 @@ use crate::cli::parse::Args;
 use crate::cli::runtime::{refuse, CommandResult, Context, Failure};
 use crate::json;
 use crate::model::recording::RecordingQuantity;
-use crate::model::{ProviderReportingPeriodType, RecordType, SeriesQuantity, ATHLETIC_STANDARD_VERSION};
+use crate::model::{CurrentRecord, ProviderReportingPeriodType, RecordType, SeriesQuantity, ATHLETIC_STANDARD_VERSION};
 use crate::package::{export_package, ExportOptions};
 use crate::store::check::{self, Severity};
-use crate::store::read::ListOptions;
+use crate::store::read::{ListOptions, ListOrder};
 use crate::store::stats;
 use crate::store::{OpenOptions, Store};
 use crate::view::recordings::{self, RecordingsOptions};
 use crate::view::records::{self, ShowOptions};
 use crate::view::series::{self, SeriesViewOptions};
+use serde::Serialize;
 
 /// A positive-integer option as a `u32` limit. Larger values saturate; the
 /// library refuses any limit above its maximum.
@@ -105,15 +106,29 @@ pub fn records_list(context: &mut Context<'_>, args: &Args) -> CommandResult {
         })?),
     };
     let options = ListOptions { record_type, include_deleted: args.flag("include_deleted"), limit: limit(args) };
+    let order = if args.flag("newest") { ListOrder::Newest } else { ListOrder::Oldest };
     let json = args.flag("json");
     with_store(context, args, Open::ReadOnly, |context, store, _| {
-        let list = records::list_records(store, &options)?;
+        let page = store.list_record_page(&options, order)?;
         if json {
-            context.say_json(&json::to_value(&list))
+            let listed =
+                ListedRecords { file: store.path().display().to_string(), records: page.records, more: page.more };
+            context.say_json(&json::to_value(&listed))
         } else {
-            context.say(&records::render_record_list(&list.records))
+            context.say(&records::render_record_list(&page.records))
         }
     })
+}
+
+/// The `ath records list --json` object. `more` is true when more records
+/// match past `--limit` (D417). It follows the records,
+/// so the two fields 2.1.0 printed keep their places.
+#[derive(Serialize)]
+struct ListedRecords {
+    file: String,
+    #[serde(serialize_with = "crate::view::serialize_records")]
+    records: Vec<CurrentRecord>,
+    more: bool,
 }
 
 /// `ath records show`.
