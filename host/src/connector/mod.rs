@@ -27,6 +27,7 @@ use std::time::{Duration, Instant};
 
 use athleticstandard::mcp::confirm;
 use athleticstandard::mcp::handler::{tool_list, Backend, Executed, Handler, ToolCall};
+use athleticstandard::mcp::run::Mode;
 use athleticstandard::mcp::settings::Access;
 use athleticstandard::mcp::views;
 use axum::extract::{Request, State};
@@ -75,6 +76,8 @@ pub struct Connector {
     calls: Arc<InFlight>,
     /// Set when the host stops, which ends every chat app event stream.
     streams_end: tokio::sync::watch::Sender<bool>,
+    /// Which record answered each preview a chat app showed.
+    previews: Previews,
 }
 
 /// A count of work that runs now, and a way to wait until none does.
@@ -137,6 +140,7 @@ impl Connector {
             provider: RwLock::new(None),
             calls: Arc::default(),
             streams_end: tokio::sync::watch::channel(false).0,
+            previews: Previews::new(),
         }
     }
 
@@ -478,6 +482,197 @@ pub async fn known_records(state: &AppState, principal_id: &str) -> ApiResult<Ve
     Ok(known)
 }
 
+// ---- Previews ------------------------------------------------------------------------------
+
+/// How long a preview is remembered, as `ath mcp serve` remembers one (spec
+/// section 12.4).
+const PREVIEW_KEPT: Duration = Duration::from_secs(60 * 60);
+
+/// The most previews remembered for one person. An older one is forgotten
+/// first.
+const PREVIEWS_PER_PERSON: usize = 100;
+
+/// Which record answered each preview a chat app showed, so that the save of
+/// the same call reaches the same record (D404). Each call
+/// picks its record again, and with two records approved for one app, a
+/// preview and its save could reach different ones.
+///
+/// The host keeps no inputs and no plan here. An entry holds a digest of the
+/// call, the record's database ID, the home that answered, and for `log` a
+/// digest of the plan. The digests use a key made when the host starts, so
+/// they match nothing outside this run of the host.
+pub struct Previews {
+    key: String,
+    shown: std::sync::Mutex<Vec<Shown>>,
+}
+
+/// One preview a chat app showed.
+#[derive(Debug, Clone)]
+struct Shown {
+    principal_id: String,
+    call: String,
+    database_id: String,
+    home: Answered,
+    /// For `log`, the plan the athlete saw, as a digest.
+    plan: Option<String>,
+    at: Instant,
+}
+
+/// The home that answered a call: the copy on this host, or one link of a
+/// computer. Each link keeps its own previews, so a computer that links again,
+/// or another computer with the same record, is another home
+/// (D404).
+#[derive(Debug, Clone)]
+enum Answered {
+    Copy,
+    /// The link stays allocated while this is kept, so no later link can be
+    /// taken for it.
+    Computer(std::sync::Weak<links::Link>),
+}
+
+impl Answered {
+    fn of(home: &Home) -> Answered {
+        match home {
+            Home::Computer(home) => Answered::Computer(Arc::downgrade(&home.link)),
+            Home::Copy(_) => Answered::Copy,
+        }
+    }
+
+    fn on_copy(&self) -> bool {
+        matches!(self, Answered::Copy)
+    }
+
+    /// True when both calls reached the same home, so it holds the preview.
+    fn same(&self, other: &Answered) -> bool {
+        match (self, other) {
+            (Answered::Copy, Answered::Copy) => true,
+            (Answered::Computer(one), Answered::Computer(other)) => std::sync::Weak::ptr_eq(one, other),
+            _ => false,
+        }
+    }
+}
+
+impl Previews {
+    fn new() -> Previews {
+        Previews { key: crate::directory::new_code(), shown: std::sync::Mutex::new(Vec::new()) }
+    }
+
+    fn digest(key: &str, parts: &[&[u8]]) -> String {
+        use sha2::{Digest, Sha256};
+        let mut digest = Sha256::new();
+        digest.update(key.as_bytes());
+        for part in parts {
+            digest.update([0]);
+            digest.update(part);
+        }
+        crate::directory::hex(&digest.finalize())
+    }
+
+    /// The call a preview stands for: the person, the app, the tool, its
+    /// inputs in any order, and the files the chat sent, by their names and
+    /// bytes. The record is left out.
+    fn call_key(&self, principal_id: &str, client_id: &str, call: &ToolCall) -> String {
+        use sha2::{Digest, Sha256};
+        let inputs = crate::api::canonical_body(
+            athleticstandard::json::to_string(&Value::Object(call.inputs.clone())).as_bytes(),
+        );
+        let files: Vec<String> = call
+            .files
+            .iter()
+            .map(|file| format!("{}:{}", file.name, crate::directory::hex(&Sha256::digest(file.data.as_bytes()))))
+            .collect();
+        let files = files.join("\n");
+        let parts: [&[u8]; 5] =
+            [principal_id.as_bytes(), client_id.as_bytes(), call.tool.as_bytes(), &inputs, files.as_bytes()];
+        Previews::digest(&self.key, &parts)
+    }
+
+    fn kept<T>(&self, work: impl FnOnce(&mut Vec<Shown>) -> T) -> T {
+        let mut shown = self.shown.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        shown.retain(|entry| entry.at.elapsed() < PREVIEW_KEPT);
+        work(&mut shown)
+    }
+
+    fn shown(&self, principal_id: &str, call: &str) -> Option<Shown> {
+        self.kept(|shown| shown.iter().find(|entry| entry.principal_id == principal_id && entry.call == call).cloned())
+    }
+
+    fn remember(&self, entry: Shown) {
+        self.kept(|shown| {
+            shown.retain(|kept| !(kept.principal_id == entry.principal_id && kept.call == entry.call));
+            let theirs = shown.iter().filter(|kept| kept.principal_id == entry.principal_id).count();
+            if theirs >= PREVIEWS_PER_PERSON {
+                if let Some(oldest) = shown.iter().position(|kept| kept.principal_id == entry.principal_id) {
+                    shown.remove(oldest);
+                }
+            }
+            shown.push(entry);
+        });
+    }
+
+    fn forget(&self, principal_id: &str, call: &str) {
+        self.kept(|shown| shown.retain(|entry| !(entry.principal_id == principal_id && entry.call == call)));
+    }
+
+    /// The plan a `log` preview showed, as the digest an entry keeps.
+    fn plan(&self, preview: &Value) -> String {
+        Previews::digest(&self.key, &[athleticstandard::mcp::local::plan_of(preview).as_bytes()])
+    }
+}
+
+/// The plan a `log` preview of the same record showed. A save of `log` plans
+/// the entry again, and saves only when that plan is the one the athlete saw
+/// (spec section 12.4, D404). The host checks this when
+/// the save reaches another home than its preview, and on the copy always,
+/// because the copy's own memory of previews is shared by every person on
+/// this host.
+#[derive(Debug, Clone)]
+pub struct ShownPlan {
+    key: String,
+    digest: String,
+    /// The preview ran on the copy on this host, not on a computer.
+    shown_on_copy: bool,
+    /// The save reaches the copy on this host, not a computer.
+    here_on_copy: bool,
+}
+
+impl ShownPlan {
+    /// True when `preview`, a plan as the app may see it, is the plan shown.
+    pub fn matches(&self, preview: &Value) -> bool {
+        Previews::digest(&self.key, &[athleticstandard::mcp::local::plan_of(preview).as_bytes()]) == self.digest
+    }
+
+    /// The refusal when the plan here differs from the one shown.
+    pub fn refusal(&self, tool: &str) -> String {
+        let again = "Nothing was saved. Call preview again and show the athlete the new result before saving.";
+        match (self.shown_on_copy, self.here_on_copy) {
+            (true, true) => {
+                format!("The record changed after the preview, so {tool} would now save something else. {again}")
+            }
+            (false, false) => format!(
+                "The preview of {tool} ran on an earlier link of a computer with this record, and the computer linked now would save something else. {again}"
+            ),
+            (shown_on_copy, _) => {
+                let (shown_on, here) = if shown_on_copy {
+                    ("the copy on this host", "the athlete's computer")
+                } else {
+                    ("the athlete's computer", "the copy on this host")
+                };
+                format!(
+                    "The preview of {tool} ran on {shown_on}, and {here}, which answers now, would save something else. The two can differ until the next `ath host sync`. {again}"
+                )
+            }
+        }
+    }
+}
+
+/// The refusal when a save would reach another record than its preview did.
+fn previewed_elsewhere(tool: &str, previewed: &str, here: &str) -> String {
+    format!(
+        "The preview of {tool} ran on the record with database ID {previewed}, and this save would reach the record with database ID {here}, so nothing was saved. Call preview again and show the athlete the new result before saving."
+    )
+}
+
 /// Where one call runs.
 pub enum Home {
     Computer(ComputerHome),
@@ -521,6 +716,21 @@ impl Home {
             Home::Copy(_) => "The copy on this host answered.",
         }
     }
+
+    fn state(&self) -> &Shared {
+        match self {
+            Home::Computer(home) => &home.state,
+            Home::Copy(copy) => &copy.state,
+        }
+    }
+
+    /// The database ID of the record this home holds, which the approval names.
+    fn database_id(&self) -> &str {
+        match self {
+            Home::Computer(home) => &home.database_id,
+            Home::Copy(copy) => &copy.database_id,
+        }
+    }
 }
 
 /// A home, whether it ran a call, and what it adds to the summary. A call the
@@ -534,6 +744,12 @@ struct Answering {
     /// it changed the record, and the data categories of the records in its
     /// result.
     touched: std::sync::Mutex<Vec<(String, bool, Vec<String>)>>,
+    /// The person and the app, for the previews the host remembers.
+    principal_id: String,
+    client_id: String,
+    /// The app called the `preview` tool, so the preview this call runs is the
+    /// one the app shows. A form's own preview, as before an erase, is not.
+    previewing: bool,
 }
 
 impl Answering {
@@ -541,11 +757,36 @@ impl Answering {
         self.ran.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
+    /// Run one call on the linked computer, in its turn.
+    async fn on_computer(&self, home: &ComputerHome, call: ToolCall, access: Access) -> Result<Executed, String> {
+        let turn = home.link.take_turn().await?;
+        // The athlete may have withdrawn or changed the approval while the
+        // call waited its turn behind a slow one.
+        let approved = still_approved(&home.state, &home.principal_id, &home.client_id, &home.database_id, &access);
+        if !approved.await? {
+            return Err(APPROVAL_CHANGED.to_string());
+        }
+        let asked = call.clone();
+        match turn.send(call, access).await {
+            Ok(executed) => {
+                self.answered();
+                self.touched(&asked, Some(&executed), false);
+                Ok(executed)
+            }
+            Err(links::Failure::Refused(message)) => {
+                self.answered();
+                self.touched(&asked, None, false);
+                Err(message)
+            }
+            Err(links::Failure::NoAnswer(message)) => Err(message),
+        }
+    }
+
     /// `executed` is what the home answered; `repeat` is true for a save that
     /// repeats an earlier one. Only a save that ran and saved is a change.
     fn touched(&self, call: &ToolCall, executed: Option<&Executed>, repeat: bool) {
         let saved = executed.is_some_and(|executed| executed.ran.status == 0);
-        let changed = call.mode == athleticstandard::mcp::run::Mode::Save && saved && !repeat;
+        let changed = call.mode == Mode::Save && saved && !repeat;
         let categories =
             executed.and_then(|executed| executed.value.as_ref()).map(result_categories).unwrap_or_default();
         self.touched.lock().expect("the audit").push((call.tool.clone(), changed, categories));
@@ -585,15 +826,13 @@ pub fn result_categories(value: &Value) -> Vec<String> {
 
 impl Backend for Answering {
     async fn execute(&self, mut call: ToolCall, access: Access) -> Result<Executed, String> {
+        let tool = call.spec()?;
+        let state = self.home.state();
         // Photos sent in the chat: the host downloads them, and the home gets
         // their bytes (spec section 12.7).
-        if athleticstandard::mcp::files::attaches(call.spec()?) {
+        if athleticstandard::mcp::files::attaches(tool) {
             let offered = athleticstandard::mcp::files::take_photos(&mut call.inputs)?;
             if !offered.is_empty() {
-                let state = match &self.home {
-                    Home::Computer(home) => &home.state,
-                    Home::Copy(copy) => &copy.state,
-                };
                 let test_server =
                     state.config.connector.as_ref().and_then(|connector| connector.test_photo_server.clone());
                 call.files = tokio::task::spawn_blocking(move || photos::download(&offered, test_server.as_deref()))
@@ -601,40 +840,82 @@ impl Backend for Answering {
                     .map_err(|_| "the host could not download a photo, so nothing was saved".to_string())??;
             }
         }
-        match &self.home {
+        // A save reaches only the record its preview ran on. It may land on
+        // another home of that record: the copy on this host, or a computer on
+        // another link. Then a `log` save is compared with the plan shown
+        // (D404). A save with no preview remembered takes
+        // the record that answers now.
+        let previews = &state.connector.previews;
+        let saving = tool.kind == athleticstandard::mcp::catalog::Kind::Save;
+        let key = saving.then(|| previews.call_key(&self.principal_id, &self.client_id, &call));
+        let here = Answered::of(&self.home);
+        // The preview a form makes before an erase is part of the save, so it
+        // is refused too, before the athlete is asked to type an ID.
+        let part_of_save = call.mode == Mode::Save || (call.mode == Mode::Preview && !self.previewing);
+        let mut compare = None;
+        if part_of_save {
+            if let Some(shown) = key.as_deref().and_then(|key| previews.shown(&self.principal_id, key)) {
+                if shown.database_id != self.home.database_id() {
+                    return Err(previewed_elsewhere(&call.tool, &shown.database_id, self.home.database_id()));
+                }
+                // The link a preview ran on checks its own save. The copy's
+                // memory holds every person's previews on this host, and only
+                // so many, so a save on the copy is compared here too.
+                if call.mode == Mode::Save && (!shown.home.same(&here) || here.on_copy()) {
+                    compare = shown.plan.map(|digest| ShownPlan {
+                        key: previews.key.clone(),
+                        digest,
+                        shown_on_copy: shown.home.on_copy(),
+                        here_on_copy: here.on_copy(),
+                    });
+                }
+            }
+        }
+        let mode = call.mode;
+        let executed = match &self.home {
             Home::Computer(home) => {
-                let turn = home.link.take_turn().await?;
-                // The athlete may have withdrawn or changed the approval while
-                // the call waited its turn behind a slow one.
-                let approved =
-                    still_approved(&home.state, &home.principal_id, &home.client_id, &home.database_id, &access);
-                if !approved.await? {
-                    return Err(APPROVAL_CHANGED.to_string());
-                }
-                let asked = call.clone();
-                match turn.send(call, access).await {
-                    Ok(executed) => {
-                        self.answered();
-                        self.touched(&asked, Some(&executed), false);
-                        Ok(executed)
+                if let Some(shown) = &compare {
+                    // The computer plans the entry first, and the save is sent
+                    // only when that plan is the one shown on the other home.
+                    // The computer then checks its own save against that plan.
+                    let planned =
+                        self.on_computer(home, ToolCall { mode: Mode::Preview, ..call.clone() }, access.clone());
+                    let planned = planned.await?;
+                    let same =
+                        planned.ran.status == 0 && planned.value.as_ref().is_some_and(|plan| shown.matches(plan));
+                    if !same {
+                        return Err(shown.refusal(&call.tool));
                     }
-                    Err(links::Failure::Refused(message)) => {
-                        self.answered();
-                        self.touched(&asked, None, false);
-                        Err(message)
-                    }
-                    Err(links::Failure::NoAnswer(message)) => Err(message),
                 }
+                self.on_computer(home, call, access).await?
             }
             Home::Copy(copy) => {
                 let asked = call.clone();
-                let (executed, note) = copy.execute(call, access).await?;
+                let (executed, note) = copy.execute(call, access, compare).await?;
                 self.answered();
                 self.touched(&asked, Some(&executed), note.is_some());
                 *self.note.lock().expect("the note") = note;
-                Ok(executed)
+                executed
+            }
+        };
+        if let (Some(key), 0) = (key, executed.ran.status) {
+            match mode {
+                Mode::Preview if self.previewing => previews.remember(Shown {
+                    principal_id: self.principal_id.clone(),
+                    call: key,
+                    database_id: self.home.database_id().to_string(),
+                    home: here,
+                    plan: athleticstandard::mcp::local::remembers_preview(tool)
+                        .then_some(executed.value.as_ref())
+                        .flatten()
+                        .map(|plan| previews.plan(plan)),
+                    at: Instant::now(),
+                }),
+                Mode::Save => previews.forget(&self.principal_id, &key),
+                _ => {}
             }
         }
+        Ok(executed)
     }
 }
 
@@ -746,6 +1027,9 @@ async fn answer(
                 ran: Default::default(),
                 note: Default::default(),
                 touched: Default::default(),
+                principal_id: caller.principal.principal_id.clone(),
+                client_id: caller.client_id.clone(),
+                previewing: request.name == athleticstandard::mcp::handler::PREVIEW,
             });
             let database_id = approval.database_id.clone();
             let handler = Handler {
@@ -921,4 +1205,118 @@ pub fn check_config(config: &crate::config::Config) -> Result<(), String> {
         return Err(format!("sign_in.audience is the connector's address, {connector_resource}, so a chat app's token would also work on the host API. Set it to public_url, or with WorkOS to the environment's client ID"));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A call as a backend gets it, read from JSON so that a field added to
+    /// `ToolCall` later takes its default.
+    fn call(tool: &str, inputs: Value) -> ToolCall {
+        serde_json::from_value(serde_json::json!({
+            "tool": tool, "inputs": inputs, "mode": "save",
+            "confirmation": null, "agent": "probe-chat", "agent_version": null,
+        }))
+        .unwrap()
+    }
+
+    /// Remember a preview of `call` on the first record, and return it.
+    fn shown(previews: &Previews, principal_id: &str, call: &str) -> Shown {
+        let entry = Shown {
+            principal_id: principal_id.into(),
+            call: call.into(),
+            database_id: "database-1".into(),
+            home: Answered::Copy,
+            plan: None,
+            at: Instant::now(),
+        };
+        previews.remember(entry.clone());
+        entry
+    }
+
+    #[test]
+    fn a_preview_is_found_by_the_person_the_app_the_tool_and_the_inputs_in_any_order() {
+        let previews = Previews::new();
+        let one = call("log", serde_json::json!({ "entry": "sore quads 4/5", "at": "2026-12-26T08:00:00.000Z" }));
+        let reordered = call("log", serde_json::json!({ "at": "2026-12-26T08:00:00.000Z", "entry": "sore quads 4/5" }));
+        let key = previews.call_key("person-1", "chat-app", &one);
+        assert_eq!(key, previews.call_key("person-1", "chat-app", &reordered));
+        let other_entry = call("log", serde_json::json!({ "entry": "sore quads 3/5" }));
+        assert_ne!(key, previews.call_key("person-1", "chat-app", &other_entry));
+        assert_ne!(key, previews.call_key("person-2", "chat-app", &one));
+        assert_ne!(key, previews.call_key("person-1", "other-app", &one));
+        assert_ne!(key, previews.call_key("person-1", "chat-app", &call("correct", Value::Object(one.inputs.clone()))));
+        let mut with_photo = one.clone();
+        with_photo
+            .files
+            .push(athleticstandard::mcp::handler::CallFile { name: "knee.png".into(), data: "AAAA".into() });
+        assert_ne!(key, previews.call_key("person-1", "chat-app", &with_photo));
+        // The key names no input, so the host keeps no health data in it.
+        assert!(!key.contains("quads") && key.len() == 64, "{key}");
+        // Another run of the host makes other keys.
+        assert_ne!(key, Previews::new().call_key("person-1", "chat-app", &one));
+    }
+
+    #[test]
+    fn each_person_keeps_their_newest_previews_and_a_save_forgets_its_own() {
+        let previews = Previews::new();
+        let other = shown(&previews, "person-2", "theirs");
+        for index in 0..=PREVIEWS_PER_PERSON {
+            shown(&previews, "person-1", &format!("call-{index}"));
+        }
+        assert!(previews.shown("person-1", "call-0").is_none(), "the oldest is forgotten first");
+        assert!(previews.shown("person-1", "call-1").is_some());
+        assert!(previews.shown("person-1", &format!("call-{PREVIEWS_PER_PERSON}")).is_some());
+        assert_eq!(previews.shown("person-2", "theirs").map(|kept| kept.database_id), Some(other.database_id));
+        assert!(previews.shown("person-2", "call-1").is_none(), "one person never finds another's preview");
+        previews.forget("person-1", "call-1");
+        assert!(previews.shown("person-1", "call-1").is_none());
+        assert!(previews.shown("person-1", "call-2").is_some());
+        // A new preview of the same call replaces the old one.
+        let mut moved = shown(&previews, "person-1", "call-2");
+        moved.database_id = "database-2".into();
+        previews.remember(moved);
+        assert_eq!(previews.shown("person-1", "call-2").map(|kept| kept.database_id).as_deref(), Some("database-2"));
+    }
+
+    #[test]
+    fn a_shown_plan_matches_the_same_plan_with_new_ids_and_entry_time() {
+        let previews = Previews::new();
+        let plan = |id: &str, at: &str, rating: u64| {
+            serde_json::json!({
+                "file": "/somewhere/athlete.ath.sqlite", "interpretation": "athlete report",
+                "records": [{ "record_id": id, "record_type": "athlete_report", "created_at": at,
+                    "data": { "report_type": "soreness", "reported_at": at, "rating": rating } }],
+                "write_confirmed": false,
+            })
+        };
+        let first = plan("01a2c523-3c2e-7363-9430-6de5c4c4a940", "2026-12-26T08:00:00.000Z", 4);
+        let shown = |shown_on_copy: bool, here_on_copy: bool| ShownPlan {
+            key: previews.key.clone(),
+            digest: previews.plan(&first),
+            shown_on_copy,
+            here_on_copy,
+        };
+        let moved = shown(false, true);
+        assert!(moved.matches(&plan("01a2c523-3d3c-7199-b92b-053f1e73d0af", "2026-12-26T08:01:00.000Z", 4)));
+        assert!(!moved.matches(&plan("01a2c523-3d3c-7199-b92b-053f1e73d0af", "2026-12-26T08:01:00.000Z", 3)));
+        // Each refusal says where the preview ran and what answers now.
+        assert!(moved.refusal("log").contains("ran on the athlete's computer, and the copy on this host"));
+        assert!(shown(true, false).refusal("log").contains("ran on the copy on this host, and the athlete's computer"));
+        assert!(shown(false, false).refusal("log").contains("an earlier link of a computer with this record"));
+        assert!(shown(true, true).refusal("log").starts_with("The record changed after the preview"));
+        for (shown_on_copy, here_on_copy) in [(false, true), (true, false), (false, false), (true, true)] {
+            let said = shown(shown_on_copy, here_on_copy).refusal("log");
+            assert!(said.contains("Nothing was saved. Call preview again"), "{said}");
+        }
+    }
+
+    #[test]
+    fn the_copy_is_one_home_and_a_computer_is_not_the_copy() {
+        assert!(Answered::Copy.same(&Answered::Copy));
+        let gone = Answered::Computer(std::sync::Weak::new());
+        assert!(!gone.same(&Answered::Copy) && !Answered::Copy.same(&gone));
+        assert!(Answered::Copy.on_copy() && !gone.on_copy());
+    }
 }
