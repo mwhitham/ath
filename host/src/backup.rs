@@ -933,4 +933,23 @@ mod tests {
             std::fs::remove_dir_all(&folder).unwrap();
         }
     }
+
+    /// On Windows, a good copy on a network share is good. The share here is
+    /// this computer's own drive share, `\\localhost\C$\…`, which reaches the
+    /// same file as a network path, as `\\server\share\…` does.
+    #[cfg(windows)]
+    #[test]
+    fn a_good_copy_on_a_windows_network_share_is_good() {
+        let folder = folder();
+        let file = folder.join("host-20261213T031000Z.sqlite");
+        database(&file, &DIRECTORY_TABLES, true);
+        // The real path, `\\?\C:\…`, without its `\\?\` start.
+        let local = std::fs::canonicalize(&file).unwrap().to_string_lossy().into_owned();
+        let local = local.strip_prefix(r"\\?\").unwrap_or(&local).to_string();
+        let (drive, rest) = local.split_once(':').expect("a path on a drive");
+        let share = PathBuf::from(format!(r"\\localhost\{drive}${rest}"));
+        assert!(share.exists(), "{} cannot be reached as a network path", share.display());
+        assert_eq!(check_directory_copy(&share), DirectoryCopy::Good, "{}", share.display());
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
 }
