@@ -91,6 +91,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
+      # The phone libraries build the library without its command line (D327).
+      - run: cargo clippy --locked -p athleticstandard --no-default-features --lib -- -D warnings
       # Report every failing test program, not only the first.
       - run: cargo test --locked --no-fail-fast
       # The npm tests run the executable at target/debug/ath.

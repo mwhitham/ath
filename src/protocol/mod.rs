@@ -71,6 +71,8 @@
 pub mod definition;
 mod ops;
 
+// The MCP connector reads attached files with it. Phone builds have no connector.
+#[cfg(feature = "cli")]
 pub(crate) use ops::base64_decode;
 pub mod typescript;
 pub mod worker;
