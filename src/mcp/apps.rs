@@ -115,9 +115,11 @@ impl Entry {
         self.args.len() >= 2 && self.args[0] == "mcp" && self.args[1] == "serve"
     }
 
-    /// The command line, for a message.
+    /// The program the entry starts, for a message. Its arguments are left
+    /// out, because another server's arguments can hold a key
+    /// (D400).
     pub fn shown(&self) -> String {
-        std::iter::once(self.command.as_str()).chain(self.args.iter().map(String::as_str)).collect::<Vec<_>>().join(" ")
+        self.command.clone()
     }
 }
 
@@ -304,6 +306,10 @@ fn missing_home(app: &App) -> String {
 /// An entry that is already Athletic Standard's is changed in place: its command
 /// and arguments are set, and every other key the athlete gave it stays. An entry
 /// for another program, which the athlete agreed to replace, is written new.
+///
+/// Claude Code's entry is taken out and added again with `claude`. When the add
+/// fails, the old entry is added back, so Claude Code keeps what it had. No
+/// message holds the entry's values.
 pub fn write(app: &App, env: &BTreeMap<String, String>, program: &Path) -> Result<String, String> {
     let path = settings_file(app, env).ok_or_else(|| missing_home(app))?;
     let command = program.display().to_string();
@@ -311,41 +317,64 @@ pub fn write(app: &App, env: &BTreeMap<String, String>, program: &Path) -> Resul
     let keep = matches!(read(app, env)?, Found::Entry(entry) if entry.is_ours_for(Some(program), env));
     match app.format {
         Format::Command(_) => {
-            let had = read(app, env)? != Found::Missing;
+            // The whole entry as it is now, whatever program it starts, to put
+            // back if the new one cannot be added.
+            let old = command_entry(&path)?;
             // Keys the athlete gave Athletic Standard's entry, such as `env`,
             // which `claude mcp add` cannot carry.
-            let own = if keep { own_keys(&path)? } else { None };
-            if had {
-                run_own_command(app, env, &["mcp", "remove", "-s", "user", SERVER_NAME])?;
+            let own: Vec<String> = match &old {
+                Some(Value::Object(entry)) if keep => {
+                    entry.keys().filter(|key| !matches!(key.as_str(), "type" | "command" | "args")).cloned().collect()
+                }
+                _ => Vec::new(),
+            };
+            if let Some(old) = &old {
+                run_own_command(app, env, &OwnCommand::remove().hiding(old, !keep))?;
             }
-            let words: Vec<String> = match own {
-                Some(mut entry) => {
+            let add = match &old {
+                Some(Value::Object(entry)) if !own.is_empty() => {
+                    let mut entry = entry.clone();
                     entry.insert("type".into(), Value::from("stdio"));
                     entry.insert("command".into(), Value::from(command));
                     entry.insert("args".into(), Value::from(args));
-                    ["mcp", "add-json", "-s", "user", SERVER_NAME]
-                        .iter()
-                        .map(|word| word.to_string())
-                        .chain(std::iter::once(crate::json::to_string(&Value::Object(entry))))
-                        .collect()
+                    OwnCommand::add_json(&Value::Object(entry), false)
                 }
-                None => {
-                    let mut words: Vec<String> =
-                        ["mcp", "add", "-s", "user", SERVER_NAME, "--"].iter().map(|word| word.to_string()).collect();
-                    words.push(command);
-                    words.extend(args);
-                    words
+                _ => {
+                    let mut words = vec!["mcp", "add", "-s", "user", SERVER_NAME, "--", command.as_str()];
+                    words.extend(args.iter().map(String::as_str));
+                    OwnCommand::plain(&words)
                 }
             };
-            let words: Vec<&str> = words.iter().map(String::as_str).collect();
-            run_own_command(app, env, &words).map_err(|error| {
-                if had {
-                    format!("its old entry named ath was taken out, but the new one could not be added: {error}")
-                } else {
-                    error
+            let Err(error) = run_own_command(app, env, &add) else { return Ok(path.display().to_string()) };
+            let Some(old) = old else { return Err(error) };
+            // The old entry goes back, so Claude Code keeps what it had. Its
+            // values are on that command line while it runs, as they are for
+            // an update (D400).
+            match run_own_command(app, env, &OwnCommand::add_json(&old, !keep)) {
+                Ok(_) => Err(format!("the new entry could not be added, so the old one was put back: {error}")),
+                Err(again) => {
+                    // Only keys that held something are named. `claude mcp add`
+                    // writes an empty `env` into every entry it makes, and there
+                    // is nothing in it to add back.
+                    let filled: Vec<&str> = match &old {
+                        Value::Object(entry) => own
+                            .iter()
+                            .filter(|key| entry.get(key.as_str()).is_some_and(holds_something))
+                            .map(String::as_str)
+                            .collect(),
+                        _ => Vec::new(),
+                    };
+                    let keys = if filled.is_empty() {
+                        String::new()
+                    } else {
+                        format!(", then add back the keys the old entry had: {}", filled.join(", "))
+                    };
+                    Err(format!(
+                        "the new entry could not be added: {error}. The old entry named ath was taken out and could not be put back: {again}. Run ath mcp install {} again to add the connector{keys}",
+                        app.id
+                    ))
                 }
-            })?;
-            Ok(path.display().to_string())
+            }
         }
         Format::Json(shape) => {
             let mut map = parse_json(&path, &read_text(&path)?.unwrap_or_default())?;
@@ -416,16 +445,22 @@ pub fn write(app: &App, env: &BTreeMap<String, String>, program: &Path) -> Resul
     }
 }
 
-/// The entry named `ath` in a JSON settings file, when it holds keys beyond
-/// `type`, `command`, and `args`.
-fn own_keys(path: &Path) -> Result<Option<Map<String, Value>>, String> {
+/// Whether a key's value holds anything. `null`, `""`, `[]`, and `{}` do not.
+fn holds_something(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::String(text) => !text.is_empty(),
+        Value::Array(items) => !items.is_empty(),
+        Value::Object(map) => !map.is_empty(),
+        _ => true,
+    }
+}
+
+/// The whole entry named `ath` in Claude Code's file, whatever it holds.
+fn command_entry(path: &Path) -> Result<Option<Value>, String> {
     let Some(text) = read_text(path)? else { return Ok(None) };
     let map = parse_json(path, &text)?;
-    let Some(Value::Object(entry)) = map.get("mcpServers").and_then(|servers| servers.get(SERVER_NAME)) else {
-        return Ok(None);
-    };
-    let extra = entry.keys().any(|key| !matches!(key.as_str(), "type" | "command" | "args"));
-    Ok(extra.then(|| entry.clone()))
+    Ok(map.get("mcpServers").and_then(|servers| servers.get(SERVER_NAME)).cloned())
 }
 
 /// Take the app's entry named `ath` out. Returns the file that held it.
@@ -433,7 +468,11 @@ pub fn remove(app: &App, env: &BTreeMap<String, String>) -> Result<String, Strin
     let path = settings_file(app, env).ok_or_else(|| missing_home(app))?;
     match app.format {
         Format::Command(_) => {
-            run_own_command(app, env, &["mcp", "remove", "-s", "user", SERVER_NAME])?;
+            let remove = match command_entry(&path)? {
+                Some(old) => OwnCommand::remove().hiding(&old, false),
+                None => OwnCommand::remove(),
+            };
+            run_own_command(app, env, &remove)?;
             Ok(path.display().to_string())
         }
         Format::Json(_) => {
@@ -457,21 +496,107 @@ pub fn remove(app: &App, env: &BTreeMap<String, String>) -> Result<String, Strin
     }
 }
 
-/// Run the app's own command with `words`, with this command's environment.
-fn run_own_command(app: &App, env: &BTreeMap<String, String>, words: &[&str]) -> Result<String, String> {
+/// A command for the app's own program, and what a message may show of it.
+struct OwnCommand {
+    words: Vec<String>,
+    /// The command line for a message, with an entry's JSON shown as `<entry>`.
+    shown: String,
+    /// Values no message may hold, longest first.
+    hidden: Vec<String>,
+}
+
+/// What a hidden value is shown as.
+const HIDDEN: &str = "<hidden>";
+
+/// The shortest value that is hidden. A shorter one, such as `1`, is no key,
+/// and taking it out would scramble the message.
+const HIDDEN_FROM: usize = 4;
+
+impl OwnCommand {
+    fn plain(words: &[&str]) -> OwnCommand {
+        let words: Vec<String> = words.iter().map(|word| word.to_string()).collect();
+        OwnCommand { shown: words.join(" "), words, hidden: Vec::new() }
+    }
+
+    /// `mcp remove -s user ath`.
+    fn remove() -> OwnCommand {
+        OwnCommand::plain(&["mcp", "remove", "-s", "user", SERVER_NAME])
+    }
+
+    /// `mcp add-json -s user ath <entry>`, hiding the entry's values.
+    fn add_json(entry: &Value, every: bool) -> OwnCommand {
+        let mut words: Vec<String> =
+            ["mcp", "add-json", "-s", "user", SERVER_NAME].iter().map(|word| word.to_string()).collect();
+        let shown = format!("{} <entry>", words.join(" "));
+        words.push(crate::json::to_string(entry));
+        OwnCommand { words, shown, hidden: Vec::new() }.hiding(entry, every)
+    }
+
+    /// The same command, with every text value in `entry` hidden, except its
+    /// `type` and, when `every` is false, the `command` and `args` of Athletic
+    /// Standard's own entry. Another program's arguments can hold a key, so
+    /// `every` hides them too.
+    fn hiding(mut self, entry: &Value, every: bool) -> OwnCommand {
+        let mut found = Vec::new();
+        match entry {
+            Value::Object(map) => {
+                for (key, value) in map {
+                    if key == "type" || (!every && matches!(key.as_str(), "command" | "args")) {
+                        continue;
+                    }
+                    texts(value, &mut found);
+                }
+            }
+            other => texts(other, &mut found),
+        }
+        for value in found {
+            // A program that echoes its arguments shows the value as JSON, with
+            // quotes and backslashes escaped.
+            let quoted = crate::json::to_string(&Value::String(value.clone()));
+            let escaped = quoted[1..quoted.len() - 1].to_string();
+            for form in [value, escaped] {
+                if form.chars().count() >= HIDDEN_FROM && !self.hidden.contains(&form) {
+                    self.hidden.push(form);
+                }
+            }
+        }
+        self.hidden.sort_by_key(|value| std::cmp::Reverse(value.len()));
+        self
+    }
+
+    /// `text` with every hidden value taken out.
+    fn clean(&self, text: &str) -> String {
+        self.hidden.iter().fold(text.to_string(), |text, value| text.replace(value.as_str(), HIDDEN))
+    }
+}
+
+/// Every text value under `value`.
+fn texts(value: &Value, found: &mut Vec<String>) {
+    match value {
+        Value::String(text) => found.push(text.clone()),
+        Value::Array(items) => items.iter().for_each(|item| texts(item, found)),
+        Value::Object(map) => map.values().for_each(|item| texts(item, found)),
+        _ => {}
+    }
+}
+
+/// Run the app's own command, with this command's environment. A failure
+/// shows the command as `command.shown`, and what the program said with every
+/// hidden value taken out, because the program can repeat its arguments.
+fn run_own_command(app: &App, env: &BTreeMap<String, String>, command: &OwnCommand) -> Result<String, String> {
     let Format::Command(name) = app.format else { unreachable!("only a command app runs its command") };
     let program = own_command(app, env)
         .ok_or_else(|| format!("{}'s {name} command is not on PATH, so ath cannot change its settings", app.name))?;
-    let mut command = Command::new(&program);
-    command.args(words).env_clear().envs(env).stdin(std::process::Stdio::null());
-    no_window(&mut command);
-    let output = command.output().map_err(|error| format!("cannot run {}: {error}", program.display()))?;
-    let shown = format!("{name} {}", words.join(" "));
+    let mut process = Command::new(&program);
+    process.args(&command.words).env_clear().envs(env).stdin(std::process::Stdio::null());
+    no_window(&mut process);
+    let output = process.output().map_err(|error| format!("cannot run {}: {error}", program.display()))?;
+    let shown = format!("{name} {}", command.shown);
     if output.status.success() {
         return Ok(shown);
     }
-    let said = String::from_utf8_lossy(&output.stderr).trim().to_string();
-    let said = if said.is_empty() { String::from_utf8_lossy(&output.stdout).trim().to_string() } else { said };
+    let said = command.clean(String::from_utf8_lossy(&output.stderr).trim());
+    let said = if said.is_empty() { command.clean(String::from_utf8_lossy(&output.stdout).trim()) } else { said };
     Err(format!("{shown} failed: {}", if said.is_empty() { "it gave no reason".to_string() } else { said }))
 }
 
@@ -614,6 +739,30 @@ mod tests {
         for app in APPS {
             assert!(settings_file(app, &env(home.path())).is_some(), "{}", app.id);
         }
+    }
+
+    #[test]
+    fn a_message_never_holds_an_entrys_values() {
+        let ours = serde_json::json!({
+            "type": "stdio", "command": "/opt/ath", "args": ["mcp", "serve"],
+            "env": { "TOKEN": "invented-token-0042", "NOTE": "a \"quoted\\path\" here", "ON": "1" },
+            "headers": [{ "Authorization": "Bearer invented-bearer-77" }]
+        });
+        let add = OwnCommand::add_json(&ours, false);
+        assert_eq!(add.shown, "mcp add-json -s user ath <entry>");
+        let echoed = format!("error: {}; raw a \"quoted\\path\" here", add.words.join(" "));
+        let clean = add.clean(&echoed);
+        for value in ["invented-token-0042", "quoted", "invented-bearer-77"] {
+            assert!(!clean.contains(value), "{value}: {clean}");
+        }
+        assert!(clean.contains("\"ON\":\"1\""), "a short value stays, so the message reads: {clean}");
+        assert!(clean.contains("/opt/ath") && clean.contains("serve"), "ath's own command stays: {clean}");
+        // Another program's arguments are hidden too, in the remove that goes first.
+        let theirs =
+            serde_json::json!({ "type": "stdio", "command": "other-server", "args": ["--api-key", "invented-key-9"] });
+        let remove = OwnCommand::remove().hiding(&theirs, true);
+        assert_eq!(remove.shown, "mcp remove -s user ath");
+        assert_eq!(remove.clean("other-server --api-key invented-key-9"), "<hidden> <hidden> <hidden>");
     }
 
     #[cfg(windows)]

@@ -201,9 +201,12 @@ pub struct Settings {
     pub apps: BTreeMap<String, AppSettings>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<LinkSettings>,
-    /// Apps set up by hand whose settings `ath mcp remove` took out. Their
-    /// entry may still start `ath mcp serve --app <name>`, and with no settings
-    /// it would have full access, so the connector refuses to start for them.
+    /// Apps whose settings `ath mcp remove` took out, both the apps ath knows
+    /// and those set up by hand. A chat may still run `ath mcp serve --app
+    /// <name>`, or an entry ath cannot see may still start it, and with no
+    /// settings it would have full access. So the connector refuses them until
+    /// `ath mcp install` or `ath mcp access` sets them up again
+    /// (D399).
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub removed: std::collections::BTreeSet<String>,
 }

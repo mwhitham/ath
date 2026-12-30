@@ -423,11 +423,12 @@ fn execute(
     }
     let record = choices.record.path().to_path_buf();
     // Saved on the file as it is now, so another command's change stays. Each
-    // app's earlier settings are kept, to put back if its entry cannot be written.
-    let before: BTreeMap<String, Option<AppSettings>> = settings::update(&env, |fresh| {
+    // app's earlier settings are kept, to put back if its entry cannot be written,
+    // and whether ath mcp remove had marked it removed.
+    let before: BTreeMap<String, (Option<AppSettings>, bool)> = settings::update(&env, |fresh| {
         let mut before = BTreeMap::new();
         for (app, _) in &writes {
-            before.insert(app.id.to_string(), fresh.apps.get(app.id).cloned());
+            before.insert(app.id.to_string(), (fresh.apps.get(app.id).cloned(), fresh.removed.contains(app.id)));
             fresh
                 .apps
                 .insert(app.id.to_string(), AppSettings { record: record.clone(), access: choices.access.clone() });
@@ -436,6 +437,7 @@ fn execute(
     })
     .map_err(refuse)?;
     let mut put_back: Vec<&'static str> = Vec::new();
+    let mut set_up_again: Vec<&'static str> = Vec::new();
     let me = this_program();
     let mut failed = false;
     for (app, found) in writes {
@@ -450,23 +452,34 @@ fn execute(
                     }
                     _ => "replaced",
                 };
+                if before.get(app.id).is_some_and(|(_, removed)| *removed) {
+                    set_up_again.push(app.id);
+                }
                 outcomes.push(Outcome { app, result, detail: changed });
             }
             Err(error) => {
-                // The app keeps what it had: its old entry, with its old access.
+                // The app keeps its old access, and stays marked removed if it
+                // was. Its entry stays as it was, or for Claude Code is put back;
+                // the message says when it could not be.
                 put_back.push(app.id);
                 failed = true;
                 outcomes.push(Outcome { app, result: "failed", detail: error });
             }
         }
     }
-    if failed {
+    // An app whose entry was written is set up again, so the mark that ath mcp
+    // remove left comes off now, and not before: with no settings and no mark,
+    // an app has full access.
+    if failed || !set_up_again.is_empty() {
         settings::update(&env, |fresh| {
             for id in &put_back {
-                match before.get(*id).cloned().flatten() {
+                match before.get(*id).and_then(|(old, _)| old.clone()) {
                     Some(old) => fresh.apps.insert(id.to_string(), old),
                     None => fresh.apps.remove(*id),
                 };
+            }
+            for id in &set_up_again {
+                fresh.removed.remove(*id);
             }
             Ok(())
         })
@@ -975,7 +988,7 @@ impl FormView {
             ));
         }
         body.push_str(&format!(
-            "<label><input type=\"checkbox\" name=\"changes\" value=\"yes\"{}> With Choose what to share: the apps may also add and change records of these kinds</label>",
+            "<label><input type=\"checkbox\" name=\"changes\" value=\"yes\"{}> With Choose what to share: the apps may also add, change, and delete records of these kinds</label>",
             if changes { " checked" } else { "" }
         ));
         body.push_str("</fieldset><fieldset><legend>Which record?</legend>");
@@ -1093,15 +1106,16 @@ fn status_value(seen: &Seen, current: Option<&Path>, env: &BTreeMap<String, Stri
                 Some(path) if seen.ours => version_of(path),
                 _ => None,
             };
-            (
-                serde_json::json!({ "command": entry.command, "args": entry.args }),
-                seen.ours,
-                program.is_some(),
-                version,
-                None,
-            )
+            // Another program's arguments can hold a key, so only its program is
+            // given (D400).
+            let shown = if seen.ours {
+                serde_json::json!({ "command": entry.command, "args": entry.args })
+            } else {
+                serde_json::json!({ "command": entry.command })
+            };
+            (shown, seen.ours, program.is_some(), version, None)
         }
-        Ok(Found::Other) => (serde_json::json!({ "command": null, "args": [] }), false, false, None, None),
+        Ok(Found::Other) => (serde_json::json!({ "command": null }), false, false, None, None),
         Ok(Found::Missing) => (Value::Null, false, false, None, None),
         Err(error) => (Value::Null, false, false, None, Some(error.clone())),
     };
@@ -1229,28 +1243,38 @@ pub fn remove(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let saved = settings::load(&env).map_err(refuse)?;
     // A client set up by hand has settings but no app ath knows (spec section
     // 11). Its settings are cleared; its own entry is the athlete's to remove.
-    let (mut known, mut by_hand) = (Vec::new(), Vec::new());
-    for id in args.arguments("app") {
-        if apps::find(&id).is_none() && saved.apps.contains_key(&id) {
-            if !by_hand.contains(&id) {
-                by_hand.push(id);
-            }
+    // A name whose settings an earlier remove cleared has nothing left to remove.
+    let names = args.arguments("app");
+    let every = names.is_empty();
+    let (mut known, mut by_hand, mut gone) = (Vec::new(), Vec::new(), Vec::new());
+    for id in names {
+        let list = if apps::find(&id).is_some() {
+            &mut known
+        } else if saved.apps.contains_key(&id) {
+            &mut by_hand
+        } else if saved.removed.contains(&id) {
+            &mut gone
         } else {
-            known.push(id);
+            &mut known
+        };
+        if !list.contains(&id) {
+            list.push(id);
         }
     }
     let named = named_apps_in(&known)?;
     let seen = look(&env).map_err(refuse)?;
-    let chosen: Vec<&Seen> = if named.is_empty() && by_hand.is_empty() {
+    let chosen: Vec<&Seen> = if every {
+        by_hand = saved.apps.keys().filter(|name| apps::find(name).is_none()).cloned().collect();
         seen.iter().filter(|seen| seen.ours || seen.settings.is_some()).collect()
     } else {
         seen.iter().filter(|seen| named.contains(&seen.app)).collect()
     };
-    if chosen.is_empty() && by_hand.is_empty() {
+    if chosen.is_empty() && by_hand.is_empty() && gone.is_empty() {
         return Err(refuse("no AI app has the connector, so nothing was changed"));
     }
-    if named.is_empty() && by_hand.is_empty() && !args.flag("yes") {
-        let names: Vec<&str> = chosen.iter().map(|seen| seen.app.name).collect();
+    if every && !args.flag("yes") {
+        let names: Vec<&str> =
+            chosen.iter().map(|seen| seen.app.name).chain(by_hand.iter().map(String::as_str)).collect();
         if !context.is_interactive() || json {
             return Err(refuse(format!(
                 "name the apps to take the connector out of, or add --yes for every app that has it: {}",
@@ -1262,12 +1286,8 @@ pub fn remove(context: &mut Context<'_>, args: &Args) -> CommandResult {
         }
     }
     let mut outcomes = Vec::new();
+    // The apps whose settings are cleared or whose entry is taken out.
     let mut cleared: Vec<String> = Vec::new();
-    for name in &by_hand {
-        cleared.push(name.clone());
-        let detail = "its saved settings were cleared, and the connector no longer starts for it; take its entry named ath out of that app yourself";
-        outcomes.push(serde_json::json!({ "app": name, "name": name, "result": "cleared", "detail": detail }));
-    }
     for seen in chosen {
         let had_settings = saved.apps.contains_key(seen.app.id);
         let (result, detail) = match &seen.entry {
@@ -1282,18 +1302,31 @@ pub fn remove(context: &mut Context<'_>, args: &Args) -> CommandResult {
             Ok(Found::Missing) => ("none", "it had no entry named ath, so nothing was changed".to_string()),
             Ok(_) => ("left", "its entry named ath starts another program".to_string()),
         };
-        if result != "failed" {
+        if result != "failed" && (had_settings || result == "removed") {
             cleared.push(seen.app.id.to_string());
         }
         outcomes
             .push(serde_json::json!({ "app": seen.app.id, "name": seen.app.name, "result": result, "detail": detail }));
     }
+    for name in &by_hand {
+        cleared.push(name.clone());
+        let detail = "its saved settings were cleared, and the connector no longer starts for it; take its entry named ath out of that app yourself";
+        outcomes.push(serde_json::json!({ "app": name, "name": name, "result": "cleared", "detail": detail }));
+    }
+    for name in &gone {
+        let detail = "its saved settings were cleared before, so nothing was changed";
+        outcomes.push(serde_json::json!({ "app": name, "name": name, "result": "none", "detail": detail }));
+    }
     settings::update(&env, |fresh| {
         for name in &cleared {
             fresh.apps.remove(name);
+            // With no settings, an app would have full access: a chat that
+            // still runs the connector would get it from its next request, and
+            // so would an entry ath cannot see. A remove must never widen what
+            // an app may do, so the connector refuses it until it is set up
+            // again (D392, D399).
+            fresh.removed.insert(name.clone());
         }
-        // With no settings, an app set up by hand would have full access.
-        fresh.removed.extend(by_hand.iter().cloned());
         Ok(())
     })
     .map_err(refuse)?;

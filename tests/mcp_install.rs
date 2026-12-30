@@ -197,9 +197,7 @@ fn an_entry_named_ath_for_another_program_is_left_alone_unless_the_athlete_agree
     let out = computer.session().run(&["mcp", "install", "gemini", "--access", "full", "--yes"]);
     assert_eq!(out.status, 1, "nothing could be set up: {}", out.stdout);
     assert!(
-        out.stderr.contains(
-            "no app can be set up, so nothing was changed: Gemini CLI's entry named ath starts npx other-ath"
-        ),
+        out.stderr.contains("no app can be set up, so nothing was changed: Gemini CLI's entry named ath starts npx"),
         "{}",
         out.stderr
     );
@@ -216,11 +214,7 @@ fn an_entry_named_ath_for_another_program_is_left_alone_unless_the_athlete_agree
     // At a terminal the athlete is asked, and can agree.
     let out = computer.terminal("y\n1\n").run(&["mcp", "install", "gemini", "--access", "full"]);
     assert_eq!(out.status, 0, "{}{}", out.stdout, out.stderr);
-    assert!(
-        out.stdout.contains("Gemini CLI already has an entry named ath, which starts npx other-ath."),
-        "{}",
-        out.stdout
-    );
+    assert!(out.stdout.contains("Gemini CLI already has an entry named ath, which starts npx."), "{}", out.stdout);
     assert!(out.stdout.contains("Gemini CLI: replaced the old entry named ath"), "{}", out.stdout);
     let value = json(&std::fs::read_to_string(&gemini).unwrap());
     assert_eq!(value["mcpServers"]["ath"]["command"], this_program());
@@ -756,4 +750,435 @@ fn an_update_of_claude_codes_entry_keeps_its_env() {
     let json: serde_json::Value = serde_json::from_str(added.trim_start_matches("mcp add-json -s user ath ")).unwrap();
     assert_eq!(json["env"]["ATH_NO_BROWSER"], "1", "the athlete's env stays");
     assert_eq!(json["command"], this_program());
+}
+
+// ---- Removing an app never widens its access ----------------------------------------------
+
+/// An AI app running `ath mcp serve --app <id>` as its entry starts it: no
+/// `--file`, in the training folder, with this computer's settings.
+struct Chat {
+    child: std::process::Child,
+    input: std::process::ChildStdin,
+    output: std::io::BufReader<std::process::ChildStdout>,
+    next: u64,
+}
+
+impl Chat {
+    fn start(computer: &Computer, app: &str) -> Chat {
+        let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_ath"))
+            .args(["mcp", "serve", "--app", app])
+            .current_dir(&computer.training)
+            .env_clear()
+            .envs(computer.env())
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let input = child.stdin.take().unwrap();
+        let output = std::io::BufReader::new(child.stdout.take().unwrap());
+        let mut chat = Chat { child, input, output, next: 1 };
+        let greeting = chat.request(
+            "initialize",
+            serde_json::json!({ "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": { "name": "probe", "version": "1.2.3" } }),
+        );
+        assert_eq!(greeting["result"]["serverInfo"]["name"], "ath", "{greeting}");
+        chat.send(serde_json::json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
+        chat
+    }
+
+    fn send(&mut self, message: Value) {
+        writeln!(self.input, "{message}").unwrap();
+        self.input.flush().unwrap();
+    }
+
+    /// The whole reply: a tool's result, or the error the connector gave.
+    fn request(&mut self, method: &str, params: Value) -> Value {
+        use std::io::BufRead;
+        let id = self.next;
+        self.next += 1;
+        self.send(serde_json::json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }));
+        loop {
+            let mut line = String::new();
+            assert!(self.output.read_line(&mut line).unwrap() > 0, "the connector closed its output");
+            let message = json(&line);
+            if message["method"] == "elicitation/create" {
+                let reply = serde_json::json!({ "jsonrpc": "2.0", "id": message["id"].clone(), "result": { "action": "decline" } });
+                self.send(reply);
+                continue;
+            }
+            if message["id"] == id {
+                return message;
+            }
+        }
+    }
+
+    fn call(&mut self, name: &str, arguments: Value) -> Value {
+        self.request("tools/call", serde_json::json!({ "name": name, "arguments": arguments }))
+    }
+}
+
+impl Drop for Chat {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// A connector started for `app` as a new chat starts it, with no input.
+fn serve_once(computer: &Computer, app: &str) -> std::process::Output {
+    std::process::Command::new(env!("CARGO_BIN_EXE_ath"))
+        .args(["mcp", "serve", "--app", app])
+        .current_dir(&computer.training)
+        .env_clear()
+        .envs(computer.env())
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap()
+}
+
+fn reports(computer: &Computer) -> usize {
+    let out = computer.session().run(&["records", "list", "--type", "athlete_report", "--limit", "1000", "--json"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    json(&out.stdout)["records"].as_array().unwrap().len()
+}
+
+fn removed(computer: &Computer) -> Vec<String> {
+    computer.settings()["removed"]
+        .as_array()
+        .map(|names| names.iter().map(|name| name.as_str().unwrap().to_string()).collect())
+        .unwrap_or_default()
+}
+
+#[test]
+fn a_removed_app_ath_knows_is_refused_by_a_connector_that_keeps_running() {
+    let computer = Computer::new();
+    computer.has(".codex");
+    let out = computer.session().run(&["mcp", "install", "codex", "--access", "read-only", "--yes"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    let before = reports(&computer);
+    let mut chat = Chat::start(&computer, "codex");
+    let refused = chat.call("log", serde_json::json!({ "entry": "sore quads 4/5" }));
+    assert_eq!(refused["result"]["isError"], true, "read only refuses log: {refused}");
+
+    // The athlete removes Codex while its chat keeps the connector running.
+    let out = computer.session().run(&["mcp", "remove", "codex"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    assert_eq!(removed(&computer), vec!["codex".to_string()]);
+    let after = chat.call("log", serde_json::json!({ "entry": "sore quads 4/5" }));
+    assert!(after["result"]["isError"] != false, "a removed app is never given full access: {after}");
+    assert!(after.to_string().contains("ath mcp install codex"), "{after}");
+    assert_eq!(reports(&computer), before, "nothing was saved");
+
+    // A new chat does not start the connector either.
+    let fresh = serve_once(&computer, "codex");
+    assert!(!fresh.status.success(), "the connector does not start for a removed app");
+    assert!(String::from_utf8_lossy(&fresh.stderr).contains("run ath mcp install codex"), "{fresh:?}");
+
+    // Setting it up again gives it only the access chosen then.
+    drop(chat);
+    let out = computer.session().run(&["mcp", "install", "codex", "--access", "read-only", "--yes"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    assert!(removed(&computer).is_empty(), "{}", computer.settings());
+    let mut chat = Chat::start(&computer, "codex");
+    let refused = chat.call("log", serde_json::json!({ "entry": "sore quads 4/5" }));
+    assert_eq!(refused["result"]["isError"], true, "still read only: {refused}");
+    assert_eq!(reports(&computer), before);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_failed_reinstall_of_a_removed_app_leaves_it_refused() {
+    use std::os::unix::fs::PermissionsExt;
+    let computer = Computer::new();
+    let codex = computer.has(".codex");
+    let out = computer.session().run(&["mcp", "install", "codex", "--access", "read-only", "--yes"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    let out = computer.session().run(&["mcp", "remove", "codex"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let out = computer.session().run(&["mcp", "install", "codex", "--access", "full", "--yes"]);
+    std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(out.status, 1, "{}", out.stdout);
+    assert!(computer.settings()["apps"].get("codex").is_none(), "{}", computer.settings());
+    assert_eq!(removed(&computer), vec!["codex".to_string()], "the app is still marked removed");
+    let fresh = serve_once(&computer, "codex");
+    assert!(!fresh.status.success(), "the connector still does not start for it");
+}
+
+#[test]
+fn remove_with_no_names_covers_apps_ath_knows_and_apps_set_up_by_hand() {
+    let computer = Computer::new();
+    computer.has(".codex");
+    let out = computer.session().run(&["mcp", "install", "codex", "--access", "read-only", "--yes"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    let out = computer.session().run(&["mcp", "access", "my-client", "--access", "read-only"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+
+    let refused = computer.session().run(&["mcp", "remove"]);
+    assert_eq!(refused.status, 1);
+    assert!(refused.stderr.contains("Codex and my-client"), "{}", refused.stderr);
+    let asked = computer.terminal("n\n").run(&["mcp", "remove"]);
+    assert!(asked.stdout.contains("Take the connector out of Codex and my-client?"), "{}", asked.stdout);
+    assert!(computer.settings()["apps"].get("my-client").is_some(), "no was the answer");
+
+    let out = computer.session().run(&["mcp", "remove", "--yes", "--json"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    let report = json(&out.stdout);
+    assert_eq!(results(&report), pairs(&[("codex", "removed"), ("my-client", "cleared")]));
+    assert_eq!(computer.settings()["apps"], serde_json::json!({}));
+    assert_eq!(removed(&computer), vec!["codex".to_string(), "my-client".to_string()]);
+    for app in ["codex", "my-client"] {
+        assert!(!serve_once(&computer, app).status.success(), "{app} is refused");
+    }
+
+    // A second remove says there was nothing to remove.
+    let again = computer.session().run(&["mcp", "remove", "my-client"]);
+    assert_eq!(again.status, 0, "{}", again.stderr);
+    assert_eq!(again.stdout, "my-client: its saved settings were cleared before, so nothing was changed\n");
+}
+
+// ---- What ath shows of an entry -----------------------------------------------------------
+
+const SECRET: &str = "ath-test-secret-7f3a";
+
+/// Claude Code's file with Athletic Standard's entry, holding a key of the
+/// athlete's own.
+#[cfg(unix)]
+fn claude_entry_with_env() -> Value {
+    serde_json::json!({
+        "type": "stdio", "command": "/old/ath", "args": ["mcp", "serve", "--app", "claude-code"],
+        "env": { "TEST_TOKEN": SECRET, "QUOTED": "say \"ath-quoted-secret\" here", "ATH_NO_BROWSER": "1" }
+    })
+}
+
+#[cfg(unix)]
+fn claude_file(computer: &Computer) -> Value {
+    json(&std::fs::read_to_string(computer.home.join(".claude.json")).unwrap())
+}
+
+/// A stand-in `claude` that keeps `~/.claude.json` as the real one does. An
+/// add fails, and echoes its arguments, while `$HOME/fail-adds` holds a number
+/// above zero; each failure counts it down.
+#[cfg(unix)]
+fn stateful_claude(computer: &Computer, failures: u32) {
+    std::fs::write(computer.home.join("fail-adds"), failures.to_string()).unwrap();
+    computer.program(
+        "claude",
+        r#"read left < "$HOME/fail-adds"
+case "$2" in
+  remove) printf '{}' > "$HOME/.claude.json";;
+  add|add-json)
+    if [ "$left" -gt 0 ]; then
+      echo $((left - 1)) > "$HOME/fail-adds"
+      echo "claude was given: $*"
+      echo "error: could not add: $*" >&2
+      exit 2
+    fi
+    if [ "$2" = add-json ]; then printf '{"mcpServers":{"ath":%s}}' "$6" > "$HOME/.claude.json"; else
+      printf '{"mcpServers":{"ath":{"type":"stdio","command":"%s","args":["mcp","serve","--app","claude-code"]}}}' "$7" > "$HOME/.claude.json"; fi;;
+esac"#,
+    );
+}
+
+fn assert_hidden(text: &str) {
+    for secret in [SECRET, "ath-quoted-secret", "invented-key-5150"] {
+        assert!(!text.contains(secret), "{secret} was shown: {text}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_failed_claude_code_reinstall_never_prints_the_entrys_values() {
+    let computer = Computer::new();
+    // One stand-in fails with a reason of its own, and one echoes what it was given.
+    for script in [
+        "case \"$2\" in add-json) echo 'error: invalid entry' >&2; exit 2;; esac",
+        "case \"$2\" in add-json) echo \"$*\"; echo \"$*\" >&2; exit 2;; esac",
+    ] {
+        computer.program("claude", script);
+        let entry = serde_json::json!({ "mcpServers": { "ath": claude_entry_with_env() } });
+        std::fs::write(computer.home.join(".claude.json"), entry.to_string()).unwrap();
+        let out = computer.session().run(&["mcp", "install", "claude-code", "--access", "full", "--yes"]);
+        assert_eq!(out.status, 1, "{}", out.stdout);
+        assert!(out.stdout.contains("claude mcp add-json -s user ath <entry> failed"), "{}", out.stdout);
+        assert_hidden(&out.stdout);
+        assert_hidden(&out.stderr);
+        let out = computer.session().run(&["mcp", "install", "claude-code", "--access", "full", "--yes", "--json"]);
+        assert_eq!(out.status, 1, "{}", out.stdout);
+        let report = json(&out.stdout);
+        let detail = report["apps"][0]["detail"].as_str().unwrap();
+        assert!(detail.contains("claude mcp add-json -s user ath <entry> failed"), "{detail}");
+        assert_hidden(&out.stdout);
+        assert_hidden(&out.stderr);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_failed_claude_code_reinstall_puts_the_old_entry_back() {
+    let computer = Computer::new();
+    let entry = claude_entry_with_env();
+    std::fs::write(
+        computer.home.join(".claude.json"),
+        serde_json::json!({ "mcpServers": { "ath": entry } }).to_string(),
+    )
+    .unwrap();
+    stateful_claude(&computer, 0);
+    let out = computer.session().run(&["mcp", "install", "claude-code", "--access", "read-only", "--yes"]);
+    assert_eq!(out.status, 0, "{}", out.stdout);
+    // The athlete's own entry, with env, was kept by the first install. Save it now.
+    let first = claude_file(&computer)["mcpServers"]["ath"].clone();
+    assert_eq!(first["env"]["TEST_TOKEN"], SECRET, "{first}");
+
+    // The first add fails; the old entry is put back as it was.
+    stateful_claude(&computer, 1);
+    let out = computer.session().run(&["mcp", "install", "claude-code", "--access", "full", "--yes"]);
+    assert_eq!(out.status, 1, "{}", out.stdout);
+    assert!(out.stdout.contains("so the old one was put back"), "{}", out.stdout);
+    assert_hidden(&out.stdout);
+    assert_eq!(claude_file(&computer)["mcpServers"]["ath"], first, "the entry is the same, env included");
+    assert_eq!(computer.settings()["apps"]["claude-code"]["access"]["level"], "read-only", "the old access stays");
+
+    // Another program's entry, which the athlete agreed to replace, comes back too.
+    let theirs = serde_json::json!({ "type": "stdio", "command": "npx", "args": ["-y", "other-server", "--api-key", "invented-key-5150"] });
+    std::fs::write(
+        computer.home.join(".claude.json"),
+        serde_json::json!({ "mcpServers": { "ath": theirs } }).to_string(),
+    )
+    .unwrap();
+    stateful_claude(&computer, 1);
+    let out = computer.terminal("y\n1\n").run(&["mcp", "install", "claude-code", "--access", "full"]);
+    assert_eq!(out.status, 1, "{}{}", out.stdout, out.stderr);
+    assert!(out.stdout.contains("so the old one was put back"), "{}", out.stdout);
+    assert_hidden(&out.stdout);
+    assert_hidden(&out.stderr);
+    assert_eq!(claude_file(&computer)["mcpServers"]["ath"], theirs);
+
+    // When every add fails, the message says the entry is gone and what to do.
+    let entry = claude_entry_with_env();
+    std::fs::write(
+        computer.home.join(".claude.json"),
+        serde_json::json!({ "mcpServers": { "ath": entry } }).to_string(),
+    )
+    .unwrap();
+    stateful_claude(&computer, 9);
+    let out = computer.session().run(&["mcp", "install", "claude-code", "--access", "full", "--yes", "--json"]);
+    assert_eq!(out.status, 1, "{}", out.stdout);
+    let detail = json(&out.stdout)["apps"][0]["detail"].as_str().unwrap().to_string();
+    assert!(detail.contains("could not be put back"), "{detail}");
+    assert!(detail.contains("Run ath mcp install claude-code again"), "{detail}");
+    assert!(detail.contains("then add back the keys the old entry had: env"), "{detail}");
+    assert_hidden(&out.stdout);
+    assert_hidden(&out.stderr);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_lost_claude_code_entry_names_only_keys_that_held_something() {
+    let computer = Computer::new();
+    // `claude mcp add` writes an empty env into every entry it makes. There is
+    // nothing in it to add back.
+    let entry = serde_json::json!({
+        "type": "stdio", "command": "/old/ath", "args": ["mcp", "serve", "--app", "claude-code"],
+        "env": {}, "note": "", "extra": []
+    });
+    std::fs::write(
+        computer.home.join(".claude.json"),
+        serde_json::json!({ "mcpServers": { "ath": entry } }).to_string(),
+    )
+    .unwrap();
+    stateful_claude(&computer, 9);
+    let out = computer.session().run(&["mcp", "install", "claude-code", "--access", "full", "--yes", "--json"]);
+    assert_eq!(out.status, 1, "{}", out.stdout);
+    let detail = json(&out.stdout)["apps"][0]["detail"].as_str().unwrap().to_string();
+    assert!(detail.contains("could not be put back"), "{detail}");
+    assert!(detail.ends_with("Run ath mcp install claude-code again to add the connector"), "{detail}");
+}
+
+#[test]
+fn another_programs_entry_is_shown_without_its_arguments() {
+    let computer = Computer::new();
+    let gemini = computer.has(".gemini").join("settings.json");
+    let theirs = serde_json::json!({ "mcpServers": { "ath": { "command": "npx", "args": ["-y", "other-ath", "--api-key", "invented-key-5150"] } } });
+    std::fs::write(&gemini, theirs.to_string()).unwrap();
+    computer.has(".codex");
+
+    // The 'left' outcome, as text and as JSON.
+    let out = computer.session().run(&["mcp", "install", "gemini", "codex", "--access", "full", "--yes"]);
+    assert_eq!(out.status, 0, "{}{}", out.stdout, out.stderr);
+    assert!(out.stdout.contains("Gemini CLI: left alone, because its entry named ath starts npx."), "{}", out.stdout);
+    assert_hidden(&out.stdout);
+    let out = computer.session().run(&["mcp", "install", "gemini", "codex", "--access", "full", "--yes", "--json"]);
+    assert_hidden(&out.stdout);
+    let out = computer.session().run(&["mcp", "install", "gemini", "--access", "full", "--yes"]);
+    assert_eq!(out.status, 1);
+    assert_hidden(&out.stderr);
+
+    // The terminal question.
+    let out = computer.terminal("n\n").run(&["mcp", "install", "gemini", "--access", "full"]);
+    assert!(out.stdout.contains("Gemini CLI already has an entry named ath, which starts npx."), "{}", out.stdout);
+    assert_hidden(&out.stdout);
+
+    // ath mcp status, as text and as JSON.
+    let status = computer.session().run(&["mcp", "status", "--json"]);
+    assert_hidden(&status.stdout);
+    let gemini_status =
+        json(&status.stdout)["apps"].as_array().unwrap().iter().find(|app| app["app"] == "gemini").unwrap().clone();
+    assert_eq!(gemini_status["entry"]["command"], "npx", "{gemini_status}");
+    assert_hidden(&computer.session().run(&["mcp", "status"]).stdout);
+
+    // The install page.
+    let handoff = computer.home.join("page-address");
+    let mut session = computer.session();
+    session.env.insert(PAGE_VARIABLE.to_string(), handoff.display().to_string());
+    let browser = {
+        let handoff = handoff.clone();
+        std::thread::spawn(move || {
+            let address = wait_for_address(&handoff);
+            let page = send(&address, "GET", "");
+            let nonce = nonce(&page);
+            send(&address, "POST", &format!("nonce={nonce}&app=codex&access=read-only&record=here"));
+            page
+        })
+    };
+    let out = session.run(&["mcp", "install"]);
+    let page = browser.join().unwrap();
+    assert_eq!(out.status, 0, "{}{}", out.stdout, out.stderr);
+    assert!(
+        page.contains("Replace Gemini CLI&#39;s entry named ath, which starts npx")
+            || page.contains("Replace Gemini CLI's entry named ath, which starts npx"),
+        "{page}"
+    );
+    assert_hidden(&page);
+}
+
+// ---- The setup screens name deletion ------------------------------------------------------
+
+#[test]
+fn both_local_setup_screens_say_that_changes_include_deleting() {
+    let computer = Computer::new();
+    computer.has(".codex");
+    // Choose what to share (3), the first kind of data, changes, and the record here.
+    let out = computer.terminal("3\n1\ny\n1\n").run(&["mcp", "install", "codex"]);
+    assert_eq!(out.status, 0, "{}{}", out.stdout, out.stderr);
+    assert!(out.stdout.contains("add, change, and delete records of these kinds"), "{}", out.stdout);
+
+    let handoff = computer.home.join("page-address");
+    let mut session = computer.session();
+    session.env.insert(PAGE_VARIABLE.to_string(), handoff.display().to_string());
+    let browser = {
+        let handoff = handoff.clone();
+        std::thread::spawn(move || {
+            let address = wait_for_address(&handoff);
+            let page = send(&address, "GET", "");
+            let nonce = nonce(&page);
+            send(&address, "POST", &format!("nonce={nonce}&app=codex&access=read-only&record=here"));
+            page
+        })
+    };
+    let out = session.run(&["mcp", "install"]);
+    let page = browser.join().unwrap();
+    assert_eq!(out.status, 0, "{}{}", out.stdout, out.stderr);
+    assert!(page.contains("add, change, and delete records of these kinds"), "{page}");
 }

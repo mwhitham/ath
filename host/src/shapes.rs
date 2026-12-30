@@ -544,7 +544,7 @@ model_object! {
         level: String = one_of(LEVELS),
         /// A data category, repeated for each one, with `level` `choose`.
         share?: Vec<Category>,
-        /// `yes` lets the app also add and change records in the chosen categories.
+        /// `yes` lets the app also add, change, and delete records in the chosen categories.
         changes?: String,
         /// `yes`: the athlete agrees to what the page says.
         consent: String,

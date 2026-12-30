@@ -372,7 +372,11 @@ pub const MCP_INSTALL: CommandSpec = CommandSpec {
             "a kind of data the apps may read, such as completed_workouts, with --access choose",
         )
         .repeatable(),
-        flag("changes", "--changes", "with --access choose, let the apps also add and change records of those kinds"),
+        flag(
+            "changes",
+            "--changes",
+            "with --access choose, let the apps also add, change, and delete records of those kinds",
+        ),
         flag(
             "yes",
             "-y, --yes",
@@ -433,7 +437,11 @@ pub const MCP_ACCESS: CommandSpec = CommandSpec {
             "a kind of data the apps may read, such as completed_workouts, with --access choose",
         )
         .repeatable(),
-        flag("changes", "--changes", "with --access choose, let the apps also add and change records of those kinds"),
+        flag(
+            "changes",
+            "--changes",
+            "with --access choose, let the apps also add, change, and delete records of those kinds",
+        ),
         flag("json", "--json", "print every app's settings as JSON, for an agent or a script"),
     ],
     subcommands: &[],

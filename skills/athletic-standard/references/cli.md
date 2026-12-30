@@ -460,8 +460,8 @@ Options:
   --access <level>    full, read-only, or choose; without it, you are asked
   --share <category>  a kind of data the apps may read, such as
                       completed_workouts, with --access choose (default: [])
-  --changes           with --access choose, let the apps also add and change
-                      records of those kinds
+  --changes           with --access choose, let the apps also add, change, and
+                      delete records of those kinds
   -y, --yes           ask nothing: set up the apps you name, or every app found
                       here, with --access and the record
   --json              print the result as JSON, for an agent or a script
@@ -500,8 +500,8 @@ Options:
                       it, the record in this folder
   --share <category>  a kind of data the apps may read, such as
                       completed_workouts, with --access choose (default: [])
-  --changes           with --access choose, let the apps also add and change
-                      records of those kinds
+  --changes           with --access choose, let the apps also add, change, and
+                      delete records of those kinds
   --json              print every app's settings as JSON, for an agent or a
                       script
   -h, --help          show this help

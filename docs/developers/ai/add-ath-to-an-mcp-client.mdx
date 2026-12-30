@@ -36,7 +36,7 @@ This guide adds the Athletic Standard connector to an MCP client by hand. MCP, t
     The name after `--app` picks the client's settings. Use a short name of your own, such as `my-client`.
   </Step>
   <Step title="Choose the record and the access">
-    Save the client's record and access with [`ath mcp access`](/cli/mcp#ath-mcp-access) and the same name. For example, to let `my-client` read and change only workouts and sleep:
+    Save the client's record and access with [`ath mcp access`](/cli/mcp#ath-mcp-access) and the same name. For example, to let `my-client` read, add, change, and delete only workouts and sleep:
 
     ```bash
     cd ~/my-training
@@ -49,7 +49,7 @@ This guide adds the Athletic Standard connector to an MCP client by hand. MCP, t
     Saved the settings for my-client: chosen data, with changes: completed_workouts, daily_sleep. It uses /Users/you/my-training/athlete.ath.sqlite. Start it with ath mcp serve --app my-client; a running app uses it from its next request.
     ```
 
-    A client with no settings has full access, as the terminal has. It uses the record named by `--file` in its arguments, or `athlete.ath.sqlite` in the folder the client starts it in.
+    A client with no settings has full access, as the terminal has. It uses the record named by `--file` in its arguments, or `athlete.ath.sqlite` in the folder the client starts it in. This is not true after `ath mcp remove` takes the client's settings out: from then on, the connector refuses that name.
   </Step>
   <Step title="Give long commands enough time">
     Some commands, such as `ath pull` and `ath backtest`, can run for minutes. Set your client's time limit for one tool call to 600 seconds or more. Codex, for example, allows 60 seconds unless its entry sets `tool_timeout_sec`.
@@ -93,9 +93,9 @@ After the command in step 2, it holds:
 }
 ```
 
-The `level` is `full`, `read-only`, or `choose`. With `choose`, `categories` lists the [data categories](/reference/format/data-categories/index) the client may read, and `changes` lets it add and change records of those kinds. Change the file with `ath mcp access`, not by hand. The connector reads it when it starts.
+The `level` is `full`, `read-only`, or `choose`. With `choose`, `categories` lists the [data categories](/reference/format/data-categories/index) the client may read, and `changes` lets it add, change, and delete records of those kinds. A deleted record stays in the record file, such as `athlete.ath.sqlite`, with every version of it. Erasing a record for good is never allowed with `choose`. Change the file with `ath mcp access`, not by hand. The connector reads it again before each request, so a client that is running uses a change from its next request.
 
-To take a client's settings out, run `ath mcp remove my-client`. Then take the entry named `ath` out of the client's own settings.
+To take a client's settings out, run `ath mcp remove my-client`. Then take the entry named `ath` out of the client's own settings. Until you set the client up again with `ath mcp access`, the connector refuses `my-client`, even in a session that is still open. This way, a removed client never falls back to full access. The same is true for an app that `ath mcp install` set up. To use that app again, run `ath mcp install <app>`.
 
 ## What a tool returns
 

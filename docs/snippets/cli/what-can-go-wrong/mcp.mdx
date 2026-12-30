@@ -6,6 +6,12 @@
 
 **`Codex: set up, but the program it starts is missing`.** The `ath` program the app starts has moved, for example after a change of Node.js version. Run `ath mcp install` again, or `ath --update`, which fixes it.
 
+**`ath mcp remove took codex's settings out, so the connector does not start for it`.** You ran `ath mcp remove` for this app, so it gets no access, even in a chat that was already open. To use it again, run `ath mcp install codex`. For an app you set up by hand, run `ath mcp access` with its name and `--access`.
+
+**`Claude Code: not set up: the new entry could not be added, so the old one was put back`.** Claude Code's own `claude` command refused the new entry. Its old entry is back as it was, and the app keeps its old access. The message shows `<entry>` and `<hidden>` in place of the entry's values. Fix the cause the message names, then run `ath mcp install claude-code` again.
+
+**`… The old entry named ath was taken out and could not be put back`.** Claude Code has no entry named `ath` now. Run `ath mcp install claude-code` again. If the message names keys, such as `env`, add them back to the entry.
+
 **`ath: no AI app is set up; run ath mcp install first`.** `ath mcp access` changes apps you already set up. Set one up first.
 
 **`ath: medications is never shared with an app`.** Private kinds of data, such as medications, are shared only with one named coach, never with an app.

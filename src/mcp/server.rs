@@ -43,16 +43,22 @@ struct Source {
 }
 
 /// The record and access the app's settings give now. An app with no settings
-/// was set up by hand, and has full access, as the terminal does. `Err` for an
-/// app whose settings `ath mcp remove` took out.
+/// was set up by hand, and has full access, as the terminal does. `Err` for any
+/// app whose settings `ath mcp remove` took out, whether ath knows the app or it
+/// was set up by hand (D392, D399).
 fn current(source: &Source) -> Result<(PathBuf, Access), String> {
     let settings = settings::load(&source.env)?;
     if let Some(app) =
         source.app.as_deref().filter(|app| settings.removed.contains(*app) && !settings.apps.contains_key(*app))
     {
         // With no settings it would have full access, which the athlete never chose.
+        let again = if super::apps::find(app).is_some() {
+            format!("To use it again, run ath mcp install {app}")
+        } else {
+            format!("Take its entry named ath out of the app, or run ath mcp access {app} --access <level> to set it up again")
+        };
         return Err(format!(
-            "ath mcp remove took {app}'s settings out, so the connector does not start for it. Take its entry named ath out of the app, or run ath mcp access {app} --access <level> to set it up again"
+            "ath mcp remove took {app}'s settings out, so the connector does not start for it. {again}"
         ));
     }
     let found = source.app.as_deref().and_then(|app| settings.apps.get(app)).cloned();

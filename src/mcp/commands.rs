@@ -38,7 +38,7 @@ pub fn ask_access(context: &mut Context<'_>) -> Result<Access, Failure> {
                 names.push(category.as_str().to_string());
             }
             let changes = context
-                .ask("May the apps also add and change records of these kinds? [y] yes  [n] no ")
+                .ask("May the apps also add, change, and delete records of these kinds? [y] yes  [n] no ")
                 .unwrap_or_default();
             let changes = changes.eq_ignore_ascii_case("y") || changes.eq_ignore_ascii_case("yes");
             Access::parse("choose", &names, changes).map_err(refuse)

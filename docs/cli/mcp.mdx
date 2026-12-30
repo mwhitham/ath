@@ -98,7 +98,7 @@ ath mcp install [options] [app...]
 | `--file <path>` | The record the apps use; without it, you choose, or with `--yes` the one in this folder. |
 | `--access <level>` | `full`, `read-only`, or `choose`; without it, you are asked. |
 | `--share <category>` | A kind of data the apps may read, such as `completed_workouts`, with `--access choose`. Can be given more than once. |
-| `--changes` | With `--access choose`, let the apps also add and change records of those kinds. |
+| `--changes` | With `--access choose`, let the apps also add, change, and delete records of those kinds. |
 | `-y, --yes` | Ask nothing: set up the apps you name, or every app found here, with `--access` and the record. |
 | `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
@@ -143,7 +143,7 @@ ath mcp access [options] [app]
 | `--access <level>` | `full`, `read-only`, or `choose`; without it, you are asked at a terminal. |
 | `--file <path>` | For an app you added by hand, the record it uses; without it, the record in this folder. |
 | `--share <category>` | A kind of data the apps may read, such as `completed_workouts`, with `--access choose`. Can be given more than once. |
-| `--changes` | With `--access choose`, let the apps also add and change records of those kinds. |
+| `--changes` | With `--access choose`, let the apps also add, change, and delete records of those kinds. |
 | `--json` | Print every app's settings as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
 
