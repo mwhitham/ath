@@ -988,6 +988,89 @@ fn an_apps_change_keeps_the_profile_parts_it_cannot_read() {
     assert_eq!(refused.status, 403, "{}", refused.json);
 }
 
+/// An app's correction with a misspelled field, or a value of the wrong kind
+/// where an object or a list belongs, is invalid data, not a permission problem.
+/// The host says so and changes nothing.
+#[test]
+fn an_apps_correction_with_a_misspelled_field_is_invalid() {
+    const PROFILE: &str = "01890f3e-e7d3-7cc0-88c8-00000000a0f4";
+    const MEAL: &str = "01890f3e-e7d3-7cc0-88c8-00000000a0f5";
+    let host = directory_host();
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = create_athlete(&host, &owner);
+    let at = days_ago(1);
+    let profile = json!({
+        "display_units": "metric",
+        "training_schedule": { "days_per_week": 4 },
+        "nutrition": { "foods_avoided": ["mushrooms"] }
+    });
+    let meal = json!({
+        "reported_at": at, "input_reported_at": receipt(&at), "reported_via": "text",
+        "athlete_description": "two eggs", "reported_items": [{ "food_description": "eggs", "amount": 2, "amount_unit": "count" }] });
+    let creates =
+        vec![create(PROFILE, RecordType::AthleteProfile, profile), create(MEAL, RecordType::NutritionEntry, meal)];
+    runtime()
+        .block_on(
+            host.state.storage.write(&id, None, move |store, _| {
+                store.apply(Changes { creates: creates.clone(), ..Changes::default() })
+            }),
+        )
+        .unwrap();
+
+    let app = token("athlete-1", TRAINING_APP);
+    let change =
+        |category: &str| json!({ "category": category, "detail": "summary", "operations": ["read", "change"] });
+    let access = json!({ "access": [change("profile_basics"), change("nutrition")] });
+    assert_eq!(call("PUT", &url(&host, &id, "/app-request"), &app, Some(access.clone()), None).status, 200);
+    let approved = call("PUT", &url(&host, &id, &format!("/apps/{TRAINING_APP}/access")), &owner, Some(access), None);
+    assert_eq!(approved.status, 200, "{}", approved.json);
+
+    let shown = |record: &str| {
+        let seen = call("GET", &url(&host, &id, &format!("/shared/records/{record}")), &app, None, None);
+        assert_eq!(seen.status, 200, "{}", seen.json);
+        seen.json["record"]["data"].clone()
+    };
+    let (profile, meal) = (shown(PROFILE), shown(MEAL));
+    let with = |data: &Value, change: &dyn Fn(&mut Value)| {
+        let mut data = data.clone();
+        change(&mut data);
+        data
+    };
+    let cases = [
+        (
+            PROFILE,
+            with(&profile, &|data| data["nutrtion"] = json!({ "foods_avoided": [] })),
+            "record: Unrecognized key: \"nutrtion\"",
+        ),
+        (
+            PROFILE,
+            with(&profile, &|data| data["nutrition"]["alergies"] = json!(["peanuts"])),
+            "nutrition: Unrecognized key: \"alergies\"",
+        ),
+        (
+            PROFILE,
+            with(&profile, &|data| data["training_schedule"] = json!("four days")),
+            "training_schedule: Invalid input: expected object, received string",
+        ),
+        (
+            MEAL,
+            with(&meal, &|data| data["attachment_ids"] = json!("photo")),
+            "attachment_ids: Invalid input: expected array, received string",
+        ),
+    ];
+    for (record, data, message) in cases {
+        let corrections = url(&host, &id, &format!("/shared/records/{record}/corrections"));
+        let refused = call("POST", &corrections, &app, Some(json!({ "expected_revision": 1, "data": data })), None);
+        assert_eq!(refused.status, 400, "{}", refused.json);
+        assert_eq!(refused.json["error"]["code"], "invalid", "{}", refused.json);
+        assert_eq!(refused.json["error"]["message"], message, "{}", refused.json);
+    }
+    for record in [PROFILE, MEAL] {
+        let after = call("GET", &url(&host, &id, &format!("/records/{record}")), &owner, None, None);
+        assert_eq!(after.json["record"]["current_revision"], 1, "nothing changed: {}", after.json);
+    }
+}
+
 /// An app that cannot see a linked workout keeps the link when it changes a
 /// report, and cannot point the report at another record (D374).
 #[test]
@@ -1043,6 +1126,116 @@ fn an_apps_change_keeps_a_link_it_cannot_see() {
         Some("l-2"),
     );
     assert_eq!(refused.status, 403, "{}", refused.json);
+}
+
+/// An app that cannot read a meal's description corrects one item's amount. The
+/// description is required free text, so the host puts it back before it reads
+/// the app's data (D374).
+#[test]
+fn an_apps_correction_keeps_a_required_part_it_cannot_read() {
+    const MEAL: &str = "01890f3e-e7d3-7cc0-88c8-00000000a0f3";
+    let host = directory_host();
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = create_athlete(&host, &owner);
+    let at = days_ago(1);
+    let meal = json!({
+        "reported_at": at, "input_reported_at": receipt(&at), "reported_via": "text",
+        "athlete_description": "SECRET-MEAL two eggs and toast at the cafe by work",
+        "reported_items": [
+            { "food_description": "eggs", "amount": 2.0, "amount_unit": "count" },
+            { "food_description": "toast", "amount": 1.5, "amount_unit": "slice" }
+        ] });
+    let creates = vec![create(MEAL, RecordType::NutritionEntry, meal)];
+    runtime()
+        .block_on(
+            host.state.storage.write(&id, None, move |store, _| {
+                store.apply(Changes { creates: creates.clone(), ..Changes::default() })
+            }),
+        )
+        .unwrap();
+
+    let app = token("athlete-1", TRAINING_APP);
+    let nutrition = json!({ "category": "nutrition", "detail": "summary", "operations": ["read", "change"] });
+    let access = json!({ "access": [nutrition] });
+    assert_eq!(call("PUT", &url(&host, &id, "/app-request"), &app, Some(access.clone()), None).status, 200);
+    let approved = call("PUT", &url(&host, &id, &format!("/apps/{TRAINING_APP}/access")), &owner, Some(access), None);
+    assert_eq!(approved.status, 200, "{}", approved.json);
+
+    let seen = call("GET", &url(&host, &id, &format!("/shared/records/{MEAL}")), &app, None, None);
+    assert_eq!(seen.status, 200, "{}", seen.json);
+    let mut data = seen.json["record"]["data"].clone();
+    assert!(data.get("athlete_description").is_none(), "the description is personal notes: {data}");
+    data["reported_items"][0]["amount"] = json!(3);
+    let corrections = url(&host, &id, &format!("/shared/records/{MEAL}/corrections"));
+    let changed =
+        call("POST", &corrections, &app, Some(json!({ "expected_revision": 1, "data": data.clone() })), Some("m-1"));
+    assert_eq!(changed.status, 200, "{}", changed.json);
+    let full = call("GET", &url(&host, &id, &format!("/records/{MEAL}")), &owner, None, None);
+    let stored = &full.json["record"]["data"];
+    assert_eq!(stored["athlete_description"], "SECRET-MEAL two eggs and toast at the cafe by work", "{stored}");
+    assert_eq!(
+        (stored["reported_items"][0]["amount"].as_f64(), stored["reported_items"][1]["amount"].as_f64()),
+        (Some(3.0), Some(1.5))
+    );
+    assert_eq!(full.json["record"]["current_revision"], 2, "{}", full.json);
+
+    // Data that is not an object would erase every part the app can see.
+    for wrong in [json!("eggs"), json!([data.clone()]), Value::Null] {
+        let refused = call("POST", &corrections, &app, Some(json!({ "expected_revision": 2, "data": wrong })), None);
+        assert_eq!(refused.status, 400, "{}", refused.json);
+    }
+    let after = call("GET", &url(&host, &id, &format!("/records/{MEAL}")), &owner, None, None);
+    assert_eq!(after.json["record"]["current_revision"], 2, "nothing changed: {}", after.json);
+}
+
+/// An app adds a workout only with add access to the category of each part it
+/// holds: a route needs `location` too (D405).
+#[test]
+fn an_apps_add_needs_add_access_to_each_parts_category() {
+    let host = directory_host();
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = seeded(&host, &owner);
+    let app = token("athlete-1", TRAINING_APP);
+    let workouts = json!({ "category": "completed_workouts", "detail": "summary", "operations": ["read", "add"] });
+    // The app asks, and the athlete approves, confirming a restricted category.
+    let ask = |access: Value, confirm: Value| {
+        let asked = json!({ "access": access });
+        let request = call("PUT", &url(&host, &id, "/app-request"), &app, Some(asked), None);
+        assert_eq!(request.status, 200, "{}", request.json);
+        let approval = json!({ "access": access, "confirm_restricted": confirm });
+        let approved =
+            call("PUT", &url(&host, &id, &format!("/apps/{TRAINING_APP}/access")), &owner, Some(approval), None);
+        assert_eq!(approved.status, 200, "{}", approved.json);
+    };
+    ask(json!([workouts.clone()]), json!([]));
+    let start = days_ago(1);
+    let end = start.replace("T07:00", "T08:00");
+    let workout = json!({
+        "source_id": SOURCE, "received_at": end, "received_at_basis": "import_time",
+        "start_at": start, "end_at": end,
+        "input_start_timestamp": receipt(&start), "input_end_timestamp": receipt(&end),
+        "activity_type": "Running", "sport": "running", "machine": "none", "source_reported_summaries": [],
+        "route": [{ "recorded_at": start, "latitude_deg": 46.1, "longitude_deg": 7.1 }] });
+    let add = |data: &Value, key: &str| {
+        call(
+            "POST",
+            &url(&host, &id, "/shared/records"),
+            &app,
+            Some(json!({ "record_type": "workout_session", "data": data })),
+            Some(key),
+        )
+    };
+    let refused = add(&workout, "w-1");
+    assert_eq!(refused.status, 403, "{}", refused.json);
+    assert_eq!(refused.json["error"]["message"], "this app may not add location, so it cannot add route");
+    let mut plain = workout.clone();
+    plain.as_object_mut().unwrap().remove("route");
+    assert_eq!(add(&plain, "w-2").status, 201);
+
+    let location = json!({ "category": "location", "detail": "detail", "operations": ["read", "add"] });
+    ask(json!([workouts, location]), json!(["location"]));
+    let added = add(&workout, "w-3");
+    assert_eq!(added.status, 201, "{}", added.json);
 }
 
 // ---- Services -------------------------------------------------------------------------

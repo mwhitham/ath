@@ -954,24 +954,32 @@ pub(crate) async fn change_shared(
         }
         _ => request.data.clone(),
     };
-    let record = decode_data(current.record_type(), &data)?;
+    // Any other value would be merged as an empty record, and the change would
+    // erase every part the app can see.
+    if !data.is_object() {
+        return Err(ApiError::invalid("data must be a complete record data object"));
+    }
     // An app's change keeps the parts the app cannot read, including links to
-    // records it cannot see (D374). The lookup reads those records from the
+    // records it cannot see (D374). They go back before the data is read as a
+    // record, because an app cannot send a required part it cannot read, such
+    // as a meal's description. The lookup reads the linked records from the
     // same store.
     let description = writer.relation.description(&caller);
     let record_type = current.record_type();
-    let sent = record.to_value();
+    // A misspelled name, or a value of the wrong kind, is invalid data. It is
+    // refused here, in the decoder's words, so the merge does not report it as
+    // a part the app cannot read.
+    access_rules::check_sent_shape(&description, record_type, &data).map_err(ApiError::invalid)?;
     let stored = current.data.to_value();
     let at = now();
     let kept = state
         .storage
         .read(&id, move |store| {
-            Ok(access_rules::keep_unread_parts(&description, record_type, &sent, &stored, &at, &StoreLookup(store)))
+            Ok(access_rules::keep_unread_parts(&description, record_type, &data, &stored, &at, &StoreLookup(store)))
         })
         .await?
         .map_err(ApiError::permission_denied)?;
-    let record =
-        RecordData::decode(current.record_type(), &kept).map_err(|error| ApiError::invalid(error.to_string()))?;
+    let record = decode_data(record_type, &kept)?;
     check(&writer, &caller, AccessOperation::Change, &record, Some(&current.data))?;
     let receipt = receipt(&state, &caller, "change_shared_record", idempotency_key(&headers)?, &body);
     let actor = writer.actor.clone();

@@ -515,20 +515,25 @@ fn an_apps_change_keeps_the_parts_it_cannot_read() {
     let profile_type = crate::model::RecordType::AthleteProfile;
     let existing = profile()["data"].clone();
 
-    // The app sends back what it read, with new units and one more food avoided.
+    // The app sends back what it read, with new units.
     let lookup = MemoryLookup::new([profile()]);
     let mut sent = Filter::new(&access, NOW, &lookup).record(&profile()).unwrap()["data"].clone();
     assert!(sent["nutrition"].get("food_allergies").is_none(), "the app cannot read allergies");
     sent["display_units"] = json!("imperial");
-    sent["nutrition"]["foods_avoided"] = json!(["MARKER-AVOIDED mushrooms", "olives"]);
     let kept = keep_unread_parts(&access, profile_type, &sent, &existing, NOW, &lookup).unwrap();
     assert_eq!(kept["display_units"], "imperial");
-    assert_eq!(kept["nutrition"]["foods_avoided"][1], "olives");
+    assert_eq!(kept["nutrition"]["foods_avoided"], existing["nutrition"]["foods_avoided"]);
     assert_eq!(kept["nutrition"]["food_allergies"], existing["nutrition"]["food_allergies"]);
     assert_eq!(kept["nutrition"]["food_intolerances"], existing["nutrition"]["food_intolerances"]);
     assert_eq!(kept["training_schedule"]["note"], existing["training_schedule"]["note"]);
     assert_eq!(kept["preferences"]["communication"], existing["preferences"]["communication"]);
     assert_eq!(kept["default_time_zone"], existing["default_time_zone"]);
+
+    // With read-only nutrition, the app cannot change the foods avoided.
+    let mut avoided = sent.clone();
+    avoided["nutrition"]["foods_avoided"] = json!(["MARKER-AVOIDED mushrooms", "olives"]);
+    let refused = keep_unread_parts(&access, profile_type, &avoided, &existing, NOW, &lookup).unwrap_err();
+    assert_eq!(refused, "this app may not change nutrition, so it cannot change nutrition.foods_avoided");
 
     // A part the app cannot read cannot be changed, added, or emptied by it.
     let mut changed = sent.clone();
@@ -539,10 +544,21 @@ fn an_apps_change_keeps_the_parts_it_cannot_read() {
     note["training_schedule"]["note"] = json!("Evenings");
     assert!(keep_unread_parts(&access, profile_type, &note, &existing, NOW, &lookup).is_err());
 
+    // With change access to nutrition, one more food avoided is saved, and
+    // the hidden parts stay.
+    let mut basics = read(Category::ProfileBasics, DetailLevel::Summary);
+    basics.operations = vec![AccessOperation::Read, AccessOperation::Change];
+    let changer = app(vec![basics, change(Category::Nutrition, DetailLevel::Summary)]);
+    let kept = keep_unread_parts(&changer, profile_type, &avoided, &existing, NOW, &lookup).unwrap();
+    assert_eq!(kept["display_units"], "imperial");
+    assert_eq!(kept["nutrition"]["foods_avoided"][1], "olives");
+    assert_eq!(kept["nutrition"]["food_allergies"], existing["nutrition"]["food_allergies"]);
+    assert_eq!(kept["nutrition"]["food_intolerances"], existing["nutrition"]["food_intolerances"]);
+
     // Leaving out the whole object keeps the hidden parts and drops the rest.
     let mut without = sent.clone();
     without.as_object_mut().unwrap().remove("nutrition");
-    let kept = keep_unread_parts(&access, profile_type, &without, &existing, NOW, &lookup).unwrap();
+    let kept = keep_unread_parts(&changer, profile_type, &without, &existing, NOW, &lookup).unwrap();
     assert_eq!(kept["nutrition"].as_object().unwrap().len(), 2, "{}", kept["nutrition"]);
 
     // The owner and a coach are unchanged.
@@ -557,6 +573,122 @@ fn change(category: Category, detail: DetailLevel) -> CategoryPermission {
     let mut permission = read(category, detail);
     permission.operations = vec![AccessOperation::Read, AccessOperation::Change];
     permission
+}
+
+/// Data for an app's change that is not a record of its type is refused in the
+/// decoder's words, before any part is put back and before any permission is
+/// checked: a misspelled field, and a value of the wrong kind where an object, a
+/// list, or a record ID belongs.
+#[test]
+fn an_apps_change_with_data_of_the_wrong_shape_is_refused_in_the_decoders_words() {
+    use crate::model::{RecordData, RecordType};
+    let access = app(vec![change(Category::ProfileBasics, DetailLevel::Summary)]);
+    let stamp = json!({ "timestamp_text": "2026-11-20T06:00:00Z", "utc_offset_text": "Z", "utc_offset_meaning": "documented_recording_offset", "timestamp_basis": "source_instant" });
+    let soreness = report(
+        "01930000-0000-7000-8000-0000000000c9",
+        "soreness",
+        json!({ "rating": 3, "rating_scale": "zero_to_ten", "input_reported_at": stamp }),
+    );
+    let workout = record(
+        "01930000-0000-7000-8000-000000000001",
+        "workout_session",
+        json!({
+            "source_id": "01930000-0000-7000-8000-0000000000aa", "received_at": "2026-11-20T09:00:00.000Z",
+            "received_at_basis": "import_time", "start_at": "2026-11-20T06:00:00.000Z", "end_at": "2026-11-20T07:00:00.000Z",
+            "input_start_timestamp": stamp, "input_end_timestamp": stamp, "activity_type": "Running",
+            "source_reported_summaries": [], "sport": "running", "machine": "none"
+        }),
+    );
+    let lookup = MemoryLookup::new([profile(), workout.clone(), soreness.clone()]);
+    type Edit = fn(&mut Value);
+    let cases: [(RecordType, Value, Edit, &str); 10] = [
+        (
+            RecordType::AthleteProfile,
+            profile(),
+            |data| data["nutrtion"] = json!({}),
+            "record: Unrecognized key: \"nutrtion\"",
+        ),
+        (
+            RecordType::AthleteProfile,
+            profile(),
+            |data| {
+                data["nutrtion"] = json!({});
+                data["diet"] = json!([]);
+            },
+            "record: Unrecognized keys: \"nutrtion\", \"diet\"",
+        ),
+        (
+            RecordType::AthleteProfile,
+            profile(),
+            |data| data["nutrition"]["alergies"] = json!(["peanuts"]),
+            "nutrition: Unrecognized key: \"alergies\"",
+        ),
+        (
+            RecordType::AthleteProfile,
+            profile(),
+            |data| data["training_schedule"] = json!("four days"),
+            "training_schedule: Invalid input: expected object, received string",
+        ),
+        (
+            RecordType::WorkoutSession,
+            workout.clone(),
+            |data| data["supplied_fields"] = json!([]),
+            "supplied_fields: Invalid input: expected record, received array",
+        ),
+        (
+            RecordType::WorkoutSession,
+            workout.clone(),
+            |data| data["source_reported_summaries"] = json!([5]),
+            "source_reported_summaries.0: Invalid input: expected object, received number",
+        ),
+        (
+            RecordType::WorkoutSession,
+            workout.clone(),
+            |data| data["segments"] = json!("laps"),
+            "segments: Invalid input: expected array, received string",
+        ),
+        (
+            RecordType::WorkoutSession,
+            workout.clone(),
+            |data| data["segments"] = json!([{ "label": "lap 1", "source_reported_summaries": {} }]),
+            "segments.0.source_reported_summaries: Invalid input: expected array, received object",
+        ),
+        (
+            RecordType::AthleteReport,
+            soreness.clone(),
+            |data| data["attachment_ids"] = json!([5]),
+            "attachment_ids.0: Invalid input: expected string, received number",
+        ),
+        (
+            RecordType::AthleteReport,
+            soreness.clone(),
+            |data| data["workout_session_id"] = json!(5),
+            "workout_session_id: Invalid input: expected string, received number",
+        ),
+    ];
+    for (record_type, stored, edit, message) in cases {
+        let existing = stored["data"].clone();
+        RecordData::decode(record_type, &existing).unwrap_or_else(|error| panic!("{record_type}: {error}"));
+        let mut sent = existing.clone();
+        edit(&mut sent);
+        let decoded = RecordData::decode(record_type, &sent).unwrap_err().to_string();
+        assert_eq!(decoded, message, "the decoder's words");
+        assert_eq!(check_sent_shape(&access, record_type, &sent).unwrap_err(), message);
+        assert_eq!(keep_unread_parts(&access, record_type, &sent, &existing, NOW, &lookup).unwrap_err(), message);
+    }
+
+    // Data that is not an object at all.
+    let refused = check_sent_shape(&access, RecordType::AthleteProfile, &json!("metric")).unwrap_err();
+    assert_eq!(refused, "record: Invalid input: expected object, received string");
+
+    // Null is no value, as in the merge, and other recipients' data is decoded whole.
+    let mut cleared = profile()["data"].clone();
+    cleared["training_schedule"] = Value::Null;
+    assert!(check_sent_shape(&access, RecordType::AthleteProfile, &cleared).is_ok());
+    let mut misspelled = profile()["data"].clone();
+    misspelled["nutrtion"] = json!({});
+    assert!(check_sent_shape(&AccessDescription::full(), RecordType::AthleteProfile, &misspelled).is_ok());
+    assert!(check_sent_shape(&coach(vec![]), RecordType::AthleteProfile, &misspelled).is_ok());
 }
 
 fn attachment(id: &str, deleted: bool) -> Value {
@@ -644,11 +776,25 @@ fn an_apps_change_keeps_hidden_supplied_fields_and_summaries() {
         assert_eq!(kept[field], existing[field], "{field}");
     }
 
-    // A visible supplied field and a visible summary change; the hidden ones stay.
+    // A visible supplied field and a visible summary change; the hidden ones
+    // stay. The supplied setting is training_performance, so changing it needs
+    // change access to that category too.
     let mut edited = sent.clone();
     edited["supplied_fields"] = json!({ "resting_heart_rate_setting_bpm": 50 });
     edited["source_reported_summaries"] =
         json!([{ "standard_value": 10500, "standard_unit": "m", "summary_type": "distance" }]);
+    let refused = keep_unread_parts(&access, workout_type, &edited, &existing, NOW, &lookup).unwrap_err();
+    assert_eq!(
+        refused,
+        "this app may not change training_performance, so it cannot change supplied_fields.resting_heart_rate_setting_bpm"
+    );
+    let mut removed = sent.clone();
+    removed.as_object_mut().unwrap().remove("supplied_fields");
+    assert!(keep_unread_parts(&access, workout_type, &removed, &existing, NOW, &lookup).is_err(), "removed too");
+    let access = app(vec![
+        change(Category::CompletedWorkouts, DetailLevel::Summary),
+        change(Category::TrainingPerformance, DetailLevel::Summary),
+    ]);
     let kept = keep_unread_parts(&access, workout_type, &edited, &existing, NOW, &lookup).unwrap();
     assert_eq!(kept["supplied_fields"]["resting_heart_rate_setting_bpm"], 50);
     assert_eq!(kept["supplied_fields"]["home_gym_gps"], existing["supplied_fields"]["home_gym_gps"]);
@@ -708,4 +854,449 @@ fn an_apps_change_keeps_each_laps_hidden_summaries_in_place() {
     fewer["segments"].as_array_mut().unwrap().pop();
     let refused = keep_unread_parts(&access, workout_type, &fewer, &existing, NOW, &lookup).unwrap_err();
     assert_eq!(refused, "this app cannot read every summary in segments, so it cannot add or remove laps");
+}
+
+/// Adding, changing, and removing a part that has its own category each need
+/// change access to that category; sending a part back unchanged never does.
+#[test]
+fn an_apps_change_needs_change_access_to_each_part_it_adds_changes_or_removes() {
+    let profile_type = crate::model::RecordType::AthleteProfile;
+    let basics = change(Category::ProfileBasics, DetailLevel::Summary);
+    let reader = app(vec![basics.clone(), read(Category::Nutrition, DetailLevel::Summary)]);
+    let changer = app(vec![basics, change(Category::Nutrition, DetailLevel::Summary)]);
+    let mut stored = profile();
+    stored["data"]["nutrition"].as_object_mut().unwrap().remove("diets");
+    let existing = stored["data"].clone();
+    let lookup = MemoryLookup::new([stored.clone()]);
+    let shown = Filter::new(&reader, NOW, &lookup).record(&stored).unwrap()["data"].clone();
+    assert_eq!(
+        keep_unread_parts(&reader, profile_type, &shown, &existing, NOW, &lookup).unwrap(),
+        existing,
+        "sent back unchanged, every part stays"
+    );
+
+    let mut added = shown.clone();
+    added["nutrition"]["diets"] = json!(["vegan"]);
+    let mut changed = shown.clone();
+    changed["nutrition"]["foods_avoided"] = json!(["olives"]);
+    let mut removed = shown.clone();
+    removed["nutrition"].as_object_mut().unwrap().remove("foods_avoided");
+    for (sent, part) in [(&added, "diets"), (&changed, "foods_avoided"), (&removed, "foods_avoided")] {
+        let refused = keep_unread_parts(&reader, profile_type, sent, &existing, NOW, &lookup).unwrap_err();
+        assert_eq!(refused, format!("this app may not change nutrition, so it cannot change nutrition.{part}"));
+        let kept = keep_unread_parts(&changer, profile_type, sent, &existing, NOW, &lookup).unwrap();
+        assert_eq!(kept["nutrition"].get(part), sent["nutrition"].get(part), "{part}");
+        assert_eq!(kept["nutrition"]["food_allergies"], existing["nutrition"]["food_allergies"], "{part}");
+    }
+}
+
+fn sleep() -> Value {
+    record(
+        "01930000-0000-7000-8000-000000000091",
+        "sleep_session",
+        json!({
+            "source_id": "01930000-0000-7000-8000-0000000000aa",
+            "received_at": "2026-11-20T09:00:00.000Z",
+            "received_at_basis": "import_time",
+            "start_at": "2026-11-19T22:00:00.000Z",
+            "end_at": "2026-11-20T06:00:00.000Z",
+            "input_start_timestamp": timestamp(None),
+            "input_end_timestamp": timestamp(None),
+            "source_reported_summaries": [
+                { "standard_value": 25200, "standard_unit": "s", "summary_type": "asleep_seconds" },
+                { "standard_value": 48.0, "standard_unit": "bpm", "summary_type": "lowest_heart_rate" },
+                { "standard_value": 3, "standard_unit": "x", "summary_type": "MARKER-UNKNOWN-SUMMARY" }
+            ]
+        }),
+    )
+}
+
+/// A summary named into its own category, such as a night's lowest heart rate,
+/// needs change access to that category to be added, changed, or removed.
+#[test]
+fn an_apps_change_to_a_summary_needs_change_access_to_its_category() {
+    let sleep_type = crate::model::RecordType::SleepSession;
+    let reader =
+        app(vec![change(Category::DailySleep, DetailLevel::Summary), read(Category::DailyHeart, DetailLevel::Summary)]);
+    let changer = app(vec![
+        change(Category::DailySleep, DetailLevel::Summary),
+        change(Category::DailyHeart, DetailLevel::Summary),
+    ]);
+    let stored = sleep();
+    let existing = stored["data"].clone();
+    let lookup = MemoryLookup::new([stored.clone()]);
+    let shown = Filter::new(&reader, NOW, &lookup).record(&stored).unwrap()["data"].clone();
+    assert_eq!(shown["source_reported_summaries"].as_array().unwrap().len(), 2);
+    assert_eq!(keep_unread_parts(&reader, sleep_type, &shown, &existing, NOW, &lookup).unwrap(), existing);
+    // An app's JSON writes 48.0 as 48. That is the same value, so it is no change.
+    let mut written = shown.clone();
+    written["source_reported_summaries"][1]["standard_value"] = json!(48);
+    written["end_at"] = json!("2026-11-20T06:30:00.000Z");
+    let kept = keep_unread_parts(&reader, sleep_type, &written, &existing, NOW, &lookup).unwrap();
+    assert_eq!(kept["end_at"], "2026-11-20T06:30:00.000Z");
+    assert!(crate::json::semantic_eq(&kept["source_reported_summaries"], &existing["source_reported_summaries"]));
+
+    // A summary that stays with the sleep changes with daily_sleep alone.
+    let mut asleep = shown.clone();
+    asleep["source_reported_summaries"][0]["standard_value"] = json!(25500);
+    let kept = keep_unread_parts(&reader, sleep_type, &asleep, &existing, NOW, &lookup).unwrap();
+    assert_eq!(kept["source_reported_summaries"][0]["standard_value"], 25500);
+    assert_eq!(kept["source_reported_summaries"][1], existing["source_reported_summaries"][1]);
+    assert_eq!(kept["source_reported_summaries"][2], existing["source_reported_summaries"][2], "the hidden one stays");
+
+    let mut changed = shown.clone();
+    changed["source_reported_summaries"][1]["standard_value"] = json!(46);
+    let mut removed = shown.clone();
+    removed["source_reported_summaries"].as_array_mut().unwrap().remove(1);
+    let mut added = shown.clone();
+    added["source_reported_summaries"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "standard_value": 55, "standard_unit": "bpm", "summary_type": "average_heart_rate" }));
+    for (sent, name) in
+        [(&changed, "lowest_heart_rate"), (&removed, "lowest_heart_rate"), (&added, "average_heart_rate")]
+    {
+        let refused = keep_unread_parts(&reader, sleep_type, sent, &existing, NOW, &lookup).unwrap_err();
+        assert_eq!(
+            refused,
+            format!(
+                "this app may not change daily_heart, so it cannot change the {name} summary in source_reported_summaries"
+            )
+        );
+        let kept = keep_unread_parts(&changer, sleep_type, sent, &existing, NOW, &lookup).unwrap();
+        let summaries = kept["source_reported_summaries"].as_array().unwrap();
+        assert!(summaries.iter().any(|summary| summary["summary_type"] == "MARKER-UNKNOWN-SUMMARY"), "{name}");
+    }
+}
+
+/// A new value the read filter would cut is refused: here a named time zone
+/// the app may not see without `location`. Numbers sent as `2` and stored as
+/// `2.0` are the same value.
+#[test]
+fn an_apps_change_cannot_save_a_part_the_app_could_not_read_back() {
+    let meal_type = crate::model::RecordType::NutritionEntry;
+    let access = app(vec![change(Category::Nutrition, DetailLevel::Summary)]);
+    let meal = record(
+        "01930000-0000-7000-8000-000000000092",
+        "nutrition_entry",
+        json!({
+            "reported_at": "2026-11-20T12:00:00.000Z",
+            "input_reported_at": timestamp(None),
+            "reported_via": "text",
+            "athlete_description": "MARKER-MEAL two eggs at the cafe by work",
+            "reported_items": [{ "food_description": "eggs", "amount": 2.0, "amount_unit": "count" }]
+        }),
+    );
+    let existing = meal["data"].clone();
+    let lookup = MemoryLookup::new([meal.clone()]);
+    let mut shown = Filter::new(&access, NOW, &lookup).record(&meal).unwrap()["data"].clone();
+    assert!(shown.get("athlete_description").is_none(), "the description is free text");
+    shown["reported_items"][0]["amount"] = json!(2);
+    let kept = keep_unread_parts(&access, meal_type, &shown, &existing, NOW, &lookup).unwrap();
+    assert!(crate::json::semantic_eq(&kept["reported_items"], &existing["reported_items"]), "{kept}");
+    assert_eq!(kept["athlete_description"], existing["athlete_description"]);
+
+    let mut amount = shown.clone();
+    amount["reported_items"][0]["amount"] = json!(3);
+    let kept = keep_unread_parts(&access, meal_type, &amount, &existing, NOW, &lookup).unwrap();
+    assert_eq!(kept["reported_items"][0]["amount"], 3);
+    assert_eq!(kept["athlete_description"], existing["athlete_description"], "the hidden description stays");
+
+    let mut zone = amount.clone();
+    zone["input_reported_at"] = timestamp(Some("Europe/Paris"));
+    let refused = keep_unread_parts(&access, meal_type, &zone, &existing, NOW, &lookup).unwrap_err();
+    assert_eq!(refused, "this app cannot read every part of the new input_reported_at, so it cannot save it");
+    // Reading location is not enough to write a time zone name: that needs
+    // change access to location.
+    let reads_location =
+        app(vec![change(Category::Nutrition, DetailLevel::Summary), read(Category::Location, DetailLevel::Summary)]);
+    let refused = keep_unread_parts(&reads_location, meal_type, &zone, &existing, NOW, &lookup).unwrap_err();
+    assert_eq!(
+        refused,
+        "this app may not change location, so it cannot change the time zone name in input_reported_at"
+    );
+    let changes_location =
+        app(vec![change(Category::Nutrition, DetailLevel::Summary), change(Category::Location, DetailLevel::Summary)]);
+    let kept = keep_unread_parts(&changes_location, meal_type, &zone, &existing, NOW, &lookup).unwrap();
+    assert_eq!(kept["input_reported_at"]["source_time_zone"], "Europe/Paris");
+}
+
+/// A change that moves a record into another category, here a heart-rate
+/// recording taken out of its workout, needs change access to both.
+#[test]
+fn a_change_that_moves_a_record_to_another_category_needs_both() {
+    const WORKOUT: &str = "01930000-0000-7000-8000-000000000001";
+    let recording_type = crate::model::RecordType::DeviceRecording;
+    let access = app(vec![
+        read(Category::CompletedWorkouts, DetailLevel::Summary),
+        change(Category::WorkoutStreams, DetailLevel::Detail),
+        read(Category::ContinuousHeart, DetailLevel::Detail),
+    ]);
+    let stored = recording("01930000-0000-7000-8000-000000000093", "heart_rate", Some(WORKOUT));
+    let existing = stored["data"].clone();
+    let lookup = MemoryLookup::new([workout(), stored.clone()]);
+    let mut sent = Filter::new(&access, NOW, &lookup).record(&stored).unwrap()["data"].clone();
+    sent.as_object_mut().unwrap().remove("workout_session_id");
+    let kept = keep_unread_parts(&access, recording_type, &sent, &existing, NOW, &lookup).unwrap();
+    let refused =
+        check_write(&access, AccessOperation::Change, recording_type, &kept, Some(&existing), NOW).unwrap_err();
+    assert_eq!(refused, "this permission does not let you change continuous_heart records");
+}
+
+fn workout_with_laps(laps: Value) -> Value {
+    let mut stored = workout();
+    stored["data"]["segments"] = laps;
+    stored
+}
+
+fn lap(label: &str, times: Option<(u64, u64)>, distance: u64, hidden: Option<u64>) -> Value {
+    let mut summaries = vec![json!({ "standard_value": distance, "standard_unit": "m", "summary_type": "distance" })];
+    if let Some(hidden) = hidden {
+        summaries
+            .push(json!({ "standard_value": hidden, "standard_unit": "x", "summary_type": "MARKER-UNKNOWN-SUMMARY" }));
+    }
+    let mut lap = json!({ "label": label, "source_reported_summaries": summaries });
+    if let Some((start, end)) = times {
+        lap["start_offset_ms"] = json!(start);
+        lap["end_offset_ms"] = json!(end);
+    }
+    lap
+}
+
+/// The hidden summary of each lap, by the lap's label.
+fn hidden_by_label(kept: &Value) -> Vec<(String, Option<Value>)> {
+    kept["segments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|lap| {
+            let hidden = lap["source_reported_summaries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|summary| summary["summary_type"] == "MARKER-UNKNOWN-SUMMARY")
+                .map(|summary| summary["standard_value"].clone());
+            (lap["label"].as_str().unwrap().to_string(), hidden)
+        })
+        .collect()
+}
+
+/// Laps the app moves keep their own hidden summaries: each sent lap is matched
+/// to one stored lap by its start and end times, or by its label.
+#[test]
+fn an_apps_change_keeps_each_laps_hidden_summaries_with_that_lap() {
+    let access = app(vec![change(Category::CompletedWorkouts, DetailLevel::Summary)]);
+    let workout_type = crate::model::RecordType::WorkoutSession;
+    let shown_of = |stored: &Value| {
+        let lookup = MemoryLookup::new([stored.clone()]);
+        Filter::new(&access, NOW, &lookup).record(stored).unwrap()["data"].clone()
+    };
+    let merge = |stored: &Value, sent: &Value| {
+        let lookup = MemoryLookup::new([stored.clone()]);
+        keep_unread_parts(&access, workout_type, sent, &stored["data"], NOW, &lookup)
+    };
+
+    // Swapped laps with times keep their own readings.
+    let timed = workout_with_laps(json!([
+        lap("lap 1", Some((0, 600000)), 5000, Some(7)),
+        lap("lap 2", Some((600000, 1200000)), 5000, Some(9))
+    ]));
+    let mut swapped = shown_of(&timed);
+    swapped["segments"].as_array_mut().unwrap().swap(0, 1);
+    let kept = merge(&timed, &swapped).unwrap();
+    assert_eq!(
+        hidden_by_label(&kept),
+        vec![("lap 2".to_string(), Some(json!(9))), ("lap 1".to_string(), Some(json!(7)))]
+    );
+
+    // Swapped laps whose times were all removed, or all shifted, are matched by
+    // their labels, because each label is unique.
+    let mut untimed = shown_of(&timed);
+    untimed["segments"].as_array_mut().unwrap().swap(0, 1);
+    let mut shifted = untimed.clone();
+    for lap in untimed["segments"].as_array_mut().unwrap() {
+        let lap = lap.as_object_mut().unwrap();
+        lap.remove("start_offset_ms");
+        lap.remove("end_offset_ms");
+    }
+    for lap in shifted["segments"].as_array_mut().unwrap() {
+        for key in ["start_offset_ms", "end_offset_ms"] {
+            lap[key] = json!(lap[key].as_u64().unwrap() + 30000);
+        }
+    }
+    for sent in [&untimed, &shifted] {
+        let kept = merge(&timed, sent).unwrap();
+        assert_eq!(
+            hidden_by_label(&kept),
+            vec![("lap 2".to_string(), Some(json!(9))), ("lap 1".to_string(), Some(json!(7)))],
+            "{sent}"
+        );
+    }
+
+    // A lap with neither its times nor its label, now where another lap's
+    // label is, cannot be placed.
+    let mut lost = untimed.clone();
+    lost["segments"][1]["label"] = json!("cool-down");
+    let refused = merge(&timed, &lost).unwrap_err();
+    assert_eq!(
+        refused,
+        "this app cannot read every summary in segments, and segments[0] now has the times or label of another lap, so its hidden summaries cannot be placed"
+    );
+    // Two laps with the same label and no times cannot be told apart.
+    let mut twins = untimed.clone();
+    twins["segments"][0]["label"] = json!("lap 1");
+    let refused = merge(&timed, &twins).unwrap_err();
+    assert_eq!(
+        refused,
+        "this app cannot read every summary in segments, and segments[0] has the same times or label as another lap, so it cannot be moved or changed"
+    );
+
+    // Laps re-timed in place keep their readings, even when their labels repeat.
+    let repeated = workout_with_laps(json!([
+        lap("Lap", Some((0, 600000)), 5000, Some(7)),
+        lap("Lap", Some((600000, 1200000)), 5000, Some(9))
+    ]));
+    let mut retimed = shown_of(&repeated);
+    retimed["segments"][0]["end_offset_ms"] = json!(610000);
+    retimed["segments"][1]["start_offset_ms"] = json!(610000);
+    let kept = merge(&repeated, &retimed).unwrap();
+    assert_eq!(hidden_by_label(&kept), vec![("Lap".to_string(), Some(json!(7))), ("Lap".to_string(), Some(json!(9)))]);
+    assert_eq!(kept["segments"][0]["end_offset_ms"], 610000);
+
+    // Swapped laps without times are matched by their labels.
+    let labelled = workout_with_laps(json!([lap("lap 1", None, 5000, Some(7)), lap("lap 2", None, 4000, None)]));
+    let mut swapped = shown_of(&labelled);
+    swapped["segments"].as_array_mut().unwrap().swap(0, 1);
+    let kept = merge(&labelled, &swapped).unwrap();
+    assert_eq!(hidden_by_label(&kept), vec![("lap 2".to_string(), None), ("lap 1".to_string(), Some(json!(7)))]);
+
+    // Editing one visible summary in place still works.
+    let mut edited = shown_of(&timed);
+    edited["segments"][0]["source_reported_summaries"][0]["standard_value"] = json!(5100);
+    let kept = merge(&timed, &edited).unwrap();
+    assert_eq!(kept["segments"][0]["source_reported_summaries"][0]["standard_value"], 5100);
+    assert_eq!(hidden_by_label(&kept)[0], ("lap 1".to_string(), Some(json!(7))));
+
+    // A lap renamed in place, and moved onto another lap's label, cannot be placed.
+    let mut renamed = shown_of(&labelled);
+    renamed["segments"][0]["label"] = json!("lap 2");
+    renamed["segments"][1]["label"] = json!("cool-down");
+    let refused = merge(&labelled, &renamed).unwrap_err();
+    assert_eq!(
+        refused,
+        "this app cannot read every summary in segments, and segments[0] now has the times or label of another lap, so its hidden summaries cannot be placed"
+    );
+
+    // Laps with the same label and no times cannot be told apart, so a lap with
+    // a hidden summary must come back as it was shown, where it was.
+    let alike = workout_with_laps(json!([lap("interval", None, 400, Some(1)), lap("interval", None, 800, Some(2))]));
+    let mut reordered = shown_of(&alike);
+    reordered["segments"].as_array_mut().unwrap().swap(0, 1);
+    let mut relabelled = shown_of(&alike);
+    relabelled["segments"][0]["label"] = json!("interval A");
+    for sent in [&reordered, &relabelled] {
+        let refused = merge(&alike, sent).unwrap_err();
+        assert_eq!(
+            refused,
+            "this app cannot read every summary in segments, and segments[0] has the same times or label as another lap, so it cannot be moved or changed"
+        );
+    }
+    let mut other = shown_of(&alike);
+    other["activity_type"] = json!("Rowing");
+    let kept = merge(&alike, &other).unwrap();
+    assert_eq!(kept["segments"], alike["data"]["segments"], "sent back as shown, the laps stay");
+
+    // Laps with nothing hidden stay freely editable.
+    let open = workout_with_laps(json!([lap("lap 1", None, 5000, None), lap("lap 2", None, 4000, None)]));
+    let mut more = shown_of(&open);
+    more["segments"].as_array_mut().unwrap().push(lap("lap 3", None, 3000, None));
+    more["segments"].as_array_mut().unwrap().swap(0, 2);
+    let kept = merge(&open, &more).unwrap();
+    assert_eq!(kept["segments"], more["segments"]);
+}
+
+fn add(category: Category, detail: DetailLevel) -> CategoryPermission {
+    let mut permission = read(category, detail);
+    permission.operations = vec![AccessOperation::Read, AccessOperation::Add];
+    permission
+}
+
+/// An app's add needs add access to the category of every part it holds, not
+/// only the record's main category. Its own words are free text it may write.
+#[test]
+fn an_apps_add_needs_add_access_to_each_part_it_holds() {
+    let workout_type = crate::model::RecordType::WorkoutSession;
+    let workouts = app(vec![add(Category::CompletedWorkouts, DetailLevel::Summary)]);
+    let plain = json!({
+        "source_id": "01930000-0000-7000-8000-0000000000aa",
+        "received_at": "2026-11-20T09:00:00.000Z",
+        "received_at_basis": "import_time",
+        "start_at": "2026-11-20T06:00:00.000Z",
+        "end_at": "2026-11-20T07:00:00.000Z",
+        "input_start_timestamp": timestamp(None),
+        "input_end_timestamp": timestamp(None),
+        "activity_type": "Running",
+        "name": "Morning run",
+        "source_reported_summaries": [{ "standard_value": 10000, "standard_unit": "m", "summary_type": "distance" }],
+        "segments": [{ "label": "lap 1", "source_reported_summaries": [] }],
+        "sport": "running",
+        "machine": "none"
+    });
+    assert!(check_write(&workouts, AccessOperation::Add, workout_type, &plain, None, NOW).is_ok());
+    let with = |field: &str, value: Value| {
+        let mut data = plain.clone();
+        data[field] = value;
+        data
+    };
+    let route = with(
+        "route",
+        json!([{ "recorded_at": "2026-11-20T06:00:00.000Z", "latitude_deg": 51.5007, "longitude_deg": -0.1246 }]),
+    );
+    let samples = with("heart_rate_samples", json!([{ "offset_ms": 0, "bpm": 140 }]));
+    let maximum = with("maximum_heart_rate_bpm", json!(190));
+    let supplied = with("supplied_fields", json!({ "WorkoutRoute": "51.5007,-0.1246" }));
+    let zone = with("input_start_timestamp", timestamp(Some("Europe/London")));
+    let refusals = [
+        (&route, "this app may not add location, so it cannot add route"),
+        (&samples, "this app may not add workout_streams, so it cannot add heart_rate_samples"),
+        (&maximum, "this app may not add training_performance, so it cannot add maximum_heart_rate_bpm"),
+        (&supplied, "this app may not add location, so it cannot add supplied_fields.WorkoutRoute"),
+        (&zone, "this app may not add location, so it cannot add the time zone name in input_start_timestamp"),
+    ];
+    for (data, message) in refusals {
+        assert_eq!(check_write(&workouts, AccessOperation::Add, workout_type, data, None, NOW).unwrap_err(), message);
+    }
+    let unnamed = with("supplied_fields", json!({ "home_gym_gps": "51.5007,-0.1246" }));
+    assert_eq!(
+        check_write(&workouts, AccessOperation::Add, workout_type, &unnamed, None, NOW).unwrap_err(),
+        "supplied_fields.home_gym_gps is a name Athletic Standard has not classified, so an app cannot add it"
+    );
+    let mut lap_summary = plain.clone();
+    lap_summary["segments"][0]["source_reported_summaries"] =
+        json!([{ "standard_value": 1, "standard_unit": "x", "summary_type": "MARKER-UNKNOWN-SUMMARY" }]);
+    assert_eq!(
+        check_write(&workouts, AccessOperation::Add, workout_type, &lap_summary, None, NOW).unwrap_err(),
+        "the MARKER-UNKNOWN-SUMMARY summary in segments[0].source_reported_summaries is a name Athletic Standard has not classified, so an app cannot add it"
+    );
+
+    // With those categories, each is added.
+    let everything = app(vec![
+        add(Category::CompletedWorkouts, DetailLevel::Summary),
+        add(Category::Location, DetailLevel::Detail),
+        add(Category::WorkoutStreams, DetailLevel::Detail),
+        add(Category::TrainingPerformance, DetailLevel::Summary),
+    ]);
+    for data in [&route, &samples, &maximum, &supplied, &zone] {
+        assert!(check_write(&everything, AccessOperation::Add, workout_type, data, None, NOW).is_ok(), "{data}");
+    }
+
+    // A service is unchanged: it adds what its provider sent in its categories.
+    let service = AccessDescription {
+        recipient_kind: RecipientKind::Service,
+        permissions: vec![add(Category::CompletedWorkouts, DetailLevel::Summary)],
+        ends_at: None,
+        full: None,
+        author_id: None,
+    };
+    assert!(check_write(&service, AccessOperation::Add, workout_type, &route, None, NOW).is_ok());
 }

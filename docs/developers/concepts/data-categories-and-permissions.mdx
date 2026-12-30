@@ -43,6 +43,8 @@ Each category also has a default for coaches, from Allowed to Never shared. [Dat
 - **A coach**: the categories in the grant, the set of permissions the athlete offered and the coach accepted. With `add`, a coach writes coaching notes, plans, planned sessions, approvals, events, and intensity references. A coach never writes [measured data or athlete reports](/developers/concepts/measured-data-and-athlete-reports).
 - **A service**: it adds measured data in its categories, and changes or deletes only records it added. It reads nothing but when each category last arrived.
 
+Any other app needs `add` or `change` on the category of each part it writes, such as a workout's route. When it changes a record, each part it cannot read keeps its stored value. [What an approved app may write](/developers/host/share-with-coaches-and-apps#what-an-approved-app-may-write) lists the rules.
+
 ## How the filter decides
 
 The filter classifies each part of a record by its record type, its field, and, for fields that hold names, by the name. Then it applies these rules:

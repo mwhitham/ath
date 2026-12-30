@@ -116,6 +116,28 @@ The athlete can make another app a main app with [`PUT /v1/athletes/{id}/apps/{c
 
 A main app's reads are the athlete's own, so the access log does not list them. [Review access](/developers/host/review-access#read-the-access-log) shows the log.
 
+### What an approved app may write
+
+An approved app that is not a main app writes only in the categories the athlete approved, with the operations approved for each. The host checks each part of the record as well as the record's own category:
+
+- **Adding a record** needs `add` on the category of each part it holds. A workout with a route needs `add` on `location` as well as on `completed_workouts`. A named time zone, such as `Europe/London`, is `location` data too.
+- **A part the category table does not name** cannot be added. The app may add free text, such as a meal's description, but it cannot read that text back.
+- **Changing a record** means sending the whole record as the app sees it. Each part the app cannot read keeps its stored value. Each part the app adds, changes, or removes needs `change` on that part's category.
+- **A changed value must be one the app could read back.** The host refuses a named time zone from an app without `location`, and a link to a record the app cannot see.
+- **Each lap keeps its own hidden summaries.** While a lap holds a summary the app cannot read, the app can edit and reorder laps, but not add or remove them. The host matches each lap by its start and end times. When those times changed, it matches the lap by its label, if no other lap has that label. It refuses a change to laps it cannot tell apart.
+
+For example, with `change` on `profile_basics` and read-only `nutrition`, an app can change the athlete's units but not the foods they avoid. A refused write changes nothing, and the answer names the part:
+
+```text wrap
+403 permission_denied this app may not change nutrition, so it cannot change nutrition.foods_avoided
+```
+
+Data that is not a record of its type is invalid, and the host refuses it before these checks. A misspelled field name gets this answer:
+
+```text wrap
+400 invalid record: Unrecognized key: "nutrtion"
+```
+
 ### Approve an app before it opens the record
 
 The athlete can also set up a new app from a main app before the new app first opens the record. They name the new app by its client ID, the name the host's sign-in provider gave that app:

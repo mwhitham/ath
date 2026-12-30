@@ -646,6 +646,28 @@ mod tests {
         assert!(!allows_preview(&Access::ReadOnly) && !allows_preview(&chosen) && allows_preview(&with_changes));
     }
 
+    /// A planned record needs add access to the category of each part it holds,
+    /// not only its own (D405).
+    #[test]
+    fn a_planned_record_needs_the_category_of_each_part() {
+        let stamp = serde_json::json!({ "timestamp_text": "2026-11-20T07:00:00Z", "utc_offset_text": "Z", "utc_offset_meaning": "documented_recording_offset", "timestamp_basis": "source_instant" });
+        let workout = serde_json::json!({
+            "source_id": "01930000-0000-7000-8000-0000000000aa", "received_at": "2026-11-20T09:00:00.000Z",
+            "received_at_basis": "import_time", "start_at": "2026-11-20T07:00:00.000Z", "end_at": "2026-11-20T08:00:00.000Z",
+            "input_start_timestamp": stamp, "input_end_timestamp": stamp, "activity_type": "Running",
+            "name": "Morning run", "source_reported_summaries": [], "sport": "running", "machine": "none",
+            "route": [{ "recorded_at": "2026-11-20T07:00:00.000Z", "latitude_deg": 46.1, "longitude_deg": 7.1 }]
+        });
+        let preview = serde_json::json!({ "records": [{ "record_type": "workout_session", "data": workout }] });
+        let workouts = Access::Choose { categories: vec!["completed_workouts".into()], changes: true };
+        let refused = check_planned(&workouts, &preview).unwrap_err();
+        assert_eq!(refused, "this app may not add location, so it cannot add route");
+        let with_location =
+            Access::Choose { categories: vec!["completed_workouts".into(), "location".into()], changes: true };
+        assert!(check_planned(&with_location, &preview).is_ok());
+        assert!(check_planned(&Access::Full, &preview).is_ok());
+    }
+
     #[test]
     fn references_find_every_record_a_result_read() {
         let value = serde_json::json!({ "inputs": [{ "record_id": "a", "revision": 1 }, { "record_id": "b", "revision": 2 }], "nested": { "evidence": { "record_id": "a", "revision": 1 } } });

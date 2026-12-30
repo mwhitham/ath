@@ -60,6 +60,8 @@ Three kinds of reader can get access, and each can do different things:
 - **An app** you sign in to on a host sees only the categories you approved for it. An app you mark as a main app sees your whole record, as you do. The app that first put your record on the host is a main app. You can approve a new app, or mark it as a main app, from an app you already use, before you first sign in to the new app.
 - **A service**, such as one that pulls data from a provider for you, signs in as itself. It adds data in the categories you allowed, and reads nothing except when data last arrived.
 
+To add a workout with its GPS route, an app needs your permission to add to `location` as well as to `completed_workouts`. When an app changes a record, each part it cannot see stays as it was. It can change only the parts in categories you let it change.
+
 On a host, you also control when:
 
 - **A data window** limits which days are shared. A new offer to a coach covers the 90 days before it, plus everything new, unless you choose other days.
