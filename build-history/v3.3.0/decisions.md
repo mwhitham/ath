@@ -976,3 +976,212 @@ Rejected alternatives:
 - Write `~/.claude.json` directly, so no value is on a command line. Rejected
   because Claude Code rewrites that file while it runs and could undo the change or
   lose other settings.
+
+## D401. A deletion that stops partway is finished later, and the page says what is left
+
+The host saves a deletion request before it deletes anything the athlete asked to
+delete on the account page. A request names the person, the copy's athlete ID or
+the record's database ID, and whether the record's chat app approvals, consents, and
+computer link go too. An account deletion saves one request for each copy, one for
+each record on a linked computer, and one for the account, in one directory
+transaction. The requests are in a new table, `deletion_requests`, in the
+directory's step 3.
+
+A record is deleted in three steps, in this order:
+
+1. The photos in the bucket, with libSQL storage. The host lists every photo the
+   record names, with no limit, and deletes each one. The step is then marked done.
+2. The database and the record's files on this machine: the record folder or working
+   copy, the copies a restore or a move left beside it, its photo uploads, and its
+   staged writes. On a libSQL server the host deletes the database it made. The step
+   is then marked done.
+3. In one directory transaction: the record's directory rows, its deletion record,
+   and the removal of the request.
+
+The host holds the record's lock from the photo list to the end of step 2, so no
+write adds a photo in between. A step marked done is skipped on a retry. A part that
+is already gone counts as deleted. The deletion record takes the request's ID, so a
+retry never writes a second one, and the host writes it only when the record is
+deleted. If the photo list cannot be read, the host deletes nothing and stops before
+the database. Only the database lists the photos, so the photo step is always done
+before the database goes.
+
+When it is certain that the server holds no record, there is no photo list and no
+photo, and the deletion goes on. It is certain when Turso's Platform API or the
+libSQL admin address answers 404 for the database, or when the database has no
+record tables. Creating a record saves the athlete row before it makes the database
+and its tables, so a creation that fails partway leaves such a copy. A record
+without its tables never took a write, so it names no photo. An answer that is not
+certain, such as a server that does not answer, stops the deletion.
+
+While a request names a copy, the copy is gone for every reader and writer: the host
+API, coaches, chat apps, and moves answer as if it did not exist. `ath-host restore`
+refuses it with a message that says it is being deleted, and `ath-host backup` and
+`ath-host migrate` leave it out. A read or a write that waited for the record's lock
+while the deletion ran is refused too. So it cannot change a database that the
+deletion leaves, such as one the operator made on the libSQL server, and it cannot
+add a photo after the photos were deleted. Erasures that wait for that copy are left
+for the deletion, which removes the whole record.
+
+When the host starts, it finishes the unfinished erasures before it serves, as D264
+requires. Then it serves, and finishes every unfinished deletion in a task of its
+own. Serving first is safe, because nobody can read or change a copy while its
+deletion is unfinished. A deletion that fails again is written to the log. The
+account page lists each unfinished deletion under "Deletions not finished", with a
+"Finish deleting" button. Sending the delete form again does the same. Only one
+deletion of a person runs at a time. So when the host finishes one and the athlete
+sends another, neither decides what to delete from a list that the other made old.
+
+An account deletion goes on past a record that fails, so it deletes all it can. The
+account stays until every record is deleted, so the athlete can sign in and finish
+it. A copy made while an account deletion is open gets its own request when the
+deletion goes on. A copy that is being deleted keeps the database ID that its request
+names. So a linked computer with the same database ID is not counted as a second
+record: the copy's request deletes the record's approvals and link, and the record
+has one deletion record.
+
+The page after a deletion that did not finish lists what was deleted and what is not
+finished, and says how to finish. It never says "Nothing was changed". That message
+stays only where nothing was saved or deleted, such as when the host cannot save the
+request.
+
+Two more fixes come with this. With libSQL storage, a write sends its new photos to
+the bucket before it commits. When the commit fails, the host now removes each of
+those photos whose record is not on the server. When the host starts, it also clears
+the account downloads and merges that the last process left in its staging folder.
+Each holds a copy of a whole record.
+
+The reason: the host deleted a record's files before its directory rows, and wrote
+nothing down first. A fault between the two left the rows, but the record could no
+longer be read, so the account page dropped it and nothing could finish the
+deletion. `ath-host restore` could then bring the deleted record back, and
+`ath-host backup` stopped at that record for every athlete. A fault on the second of
+two records said "Nothing was changed" when the first was already gone. With libSQL
+storage, a photo list that could not be read counted as empty, so the database was
+deleted and its photos stayed in the bucket with nothing to find them. The list also
+stopped at 10,000 photos. A request to a bucket that does not answer waits about a
+minute, so deletions that ran before the host serves could keep it down for minutes.
+
+This extends spec section 15.4 (deletion) and D382. It follows D264, which finishes
+unfinished erasures when the host starts, and keeps that rule for erasures. It
+changes spec section 16: the directory's step 3 also holds deletion requests. Step 3
+is new in 3.3.0 and not released, so the table goes in it, as D398 did for its
+column. It keeps D391: the audit log stays.
+
+Rejected alternatives:
+
+- Delete the directory rows first, then the files. Rejected because a fault would
+  then leave files with no row, which nothing can find or finish.
+- Run the whole deletion in one directory transaction. Rejected because the bucket,
+  the libSQL server, and the data folder cannot take part in it.
+- Stop the host from starting when a deletion fails at start-up, as an unfinished
+  erasure does. Rejected because one athlete's bucket fault would then keep the host
+  down for everyone, and the athlete can finish the deletion on the account page.
+- Finish the deletions before the host serves, as erasures are. Rejected because a
+  bucket or a libSQL server that does not answer makes each deletion wait about a
+  minute, so the host would not serve for minutes. An erasure must finish first,
+  because until it does, the record still shows the erased entry. A copy whose
+  deletion is unfinished shows nothing to anyone.
+- Note deletions in `erasure_intents`. Rejected because an erasure names one entry
+  and is applied again after a restore, while a record deletion has its own steps
+  and must stop a restore.
+- Add a directory step 4. Rejected because step 3 is not released yet.
+- Mark a copy that is being deleted with a new athlete state. Rejected because the
+  allowed states are set in the released step 1, and moves depend on them.
+- Stop an account deletion at the first record that fails. Rejected because it then
+  leaves more undeleted than it has to, while going on deletes all it can and the
+  page names what is left.
+- Count a photo list that cannot be read as empty. Rejected because the database
+  then goes and the photos stay with nothing that names them.
+- Count every photo list that cannot be read as unknown, even when the server says
+  the database is not there. Rejected because a copy whose creation failed partway
+  could then never be deleted, and neither could the account.
+- Find a record's photos by listing the bucket. Rejected because an operator's
+  bucket key may not be allowed to list: the guide asks only for read, write, and
+  delete.
+- Check the directory for a deletion request on every read and write. Rejected
+  because it adds a directory query to every request. Only a request that passed the
+  directory's check before the deletion began can reach the record, and the host
+  refuses those once it takes the record's lock.
+- After a failed commit, remove every photo the write sent. Rejected because a commit
+  whose answer was lost may have saved the record, and removing its photo would break
+  it. The host asks the server whether each photo's record is there.
+
+## D402. The account download holds every copy, and the page deletes a copy by its athlete ID
+
+The account page and its download list every athlete row the person owns on the
+host, one entry for each athlete ID, in every state: active, moving to another host
+(`frozen`), moved away (`retired`), and arriving (`staged`). Two copies with one
+database ID are two entries. Chat calls and the approval page still see one record
+for each database ID.
+
+The download holds the package of each copy the host can read and pack, in
+`records/<athlete id>.zip`. A copy that the host cannot open, cannot pack, or is
+deleting is left out. `directory.json` then names it, with its state and one of three
+fixed reasons, and `INCOMPLETE.txt` at the top of the zip says that the download is
+not complete and lists those copies. `directory.json` has `"complete": false`. The
+account page names a copy it cannot read too, and says the download leaves it out.
+A reason never repeats the library's error text, because that text names host file
+paths.
+
+`directory.json` holds one entry for each copy and for each record only on a linked
+computer, every computer link, unlinked ones too, and the host's other rows about the
+person under `rows`. These are the apps of each copy, with their main marks, approved
+data categories, approvals made ahead, and when each first used the record (D398).
+They are also the invitations, guardians, notices, reviews, service records, moves,
+erasure notes, remembered answers, chat app requests, grants and reads the person
+holds as a coach, deletion records, and unfinished deletions. The hashes of codes,
+the page session keys, and form tokens are left out, because they say nothing about
+the person and must not be shown again.
+
+When the host cannot list the person's records, the account page says so. Before, it
+showed no records at all.
+
+The delete form sends the copy's athlete ID with its database ID. The host deletes a
+copy only when the signed-in person owns it. A form with only a database ID still
+works when one copy has that ID. When two copies share it, the host deletes neither
+and asks the athlete to use each copy's own button.
+
+The chat app approvals, consents, and computer link of a database ID go with the last
+copy of that database ID on the host. While another copy that is not being deleted
+has it, they stay, because that copy still uses them. A single copy with a linked
+computer works as before: deleting the copy also removes the approvals and the link.
+The apps of each copy are kept by its athlete ID, so they go with that copy only.
+When the host cannot read a copy, it does not know the copy's database ID. Deleting
+that copy then leaves the approvals and links of its record, and the page says so:
+the account page lists them, and the athlete can remove them there.
+
+The reason: the download used the list that chat calls use. It skipped a copy it
+could not open and kept only the first of two copies with one database ID, so the
+download could leave records out while it said it held everything. One copy that
+failed to pack made the whole download fail. Deleting the account then removed what
+the download had left out. The delete form named a record only by its database ID,
+so the athlete could not choose between two copies, and deleting one removed the
+approvals the other still used.
+
+This extends spec section 15.4 (export and deletion) and D389, which names a record by
+its database ID: the account page names a copy by its athlete ID. It follows choice G
+of the 3.3.0 fixes: the download includes a package for every copy the host can read,
+moved-away and arriving copies too, and lists every athlete row with its state and,
+for one it cannot read, a plain reason. It changes the operation text of
+`GET /account`, `GET /account/export`, `POST /account/records/delete`, and
+`POST /account/delete`, and `DeleteRecordForm` gains `athlete`, with `record` now
+optional.
+
+Rejected alternatives:
+
+- Change `known_records()` to return every copy. Rejected because chat calls and the
+  approval page rely on one record for each database ID.
+- List moved-away and arriving copies in `directory.json` without their packages.
+  Rejected because spec section 15.4 promises everything the host holds, and
+  deleting the account deletes those copies too.
+- Fail the whole download when one copy cannot be read or packed. Rejected because
+  the athlete then gets nothing, not even the copies that are fine.
+- Give the library's error as the reason. Rejected because it names the host's file
+  paths.
+- Delete the shared approvals, consents, and computer link with any copy. Rejected
+  because the other copy of the same record still uses them.
+- Keep the shared rows until the account is deleted. Rejected because deleting the
+  last copy of a record must remove its approvals and link, as it did before.
+- Put page sessions and code hashes in the download. Rejected because they are keys,
+  not data about the person, and showing them again only adds risk.

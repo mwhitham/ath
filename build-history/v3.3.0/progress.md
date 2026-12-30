@@ -1,7 +1,7 @@
 # v3.3.0 progress
 
 Status: **in progress; not released.** The plan is [spec.md](spec.md), and the
-decisions are D370–D398 in [decisions.md](decisions.md).
+decisions are D370–D402 in [decisions.md](decisions.md).
 
 ## Part A. Profile fields and food targets
 
@@ -454,6 +454,84 @@ an invented folder. Not checked: a real nvm-windows install.
   `cargo test --workspace`: 1,396 passed, 0 failed, 18 ignored; the npm typecheck
   and tests: 110 passed, 2 skipped; Vale and Mintlify found nothing on the 5 changed
   docs pages. The Windows change to the test helpers is checked by CI only.
+
+## Review fixes, batch 2: deleting and downloading hosted records
+
+- **The page said "Nothing was changed" after a deletion, and a fault between files
+  and rows left a record nobody could finish: fixed (D401).** The host saves a
+  deletion request in the new `deletion_requests` table before it deletes anything,
+  and marks each step. A deletion that stops partway is finished when the host
+  starts, or with "Finish deleting" on the account page, and its page lists what was
+  deleted and what is not finished. A withdrawal whose copy cannot be reached now
+  says the approval is withdrawn. Tests:
+  `a_fault_on_one_record_says_what_was_deleted_and_deleting_again_finishes`,
+  `a_deletion_stopped_between_files_and_rows_is_finished_on_the_page_or_by_a_restart`,
+  `directory_step_2_becomes_step_3`,
+  `a_withdrawal_that_cannot_reach_the_copy_says_the_approval_is_withdrawn`.
+- **`ath-host restore` could bring back a record whose deletion stopped partway:
+  fixed (D401).** It now refuses a copy with an unfinished deletion. Test:
+  `a_deletion_stopped_between_files_and_rows_is_finished_on_the_page_or_by_a_restart`.
+- **Deleting the account wrote no deletion record for moved-away and arriving copies:
+  fixed (D401).** Each copy, in any state, gets its own request and deletion record.
+  Test: `deleting_the_account_keeps_a_deletion_record_for_every_copy`.
+- **Photos and temporary copies could survive a deletion: fixed (D401).** The photo
+  list has no limit, a list that cannot be read stops the deletion before the
+  database, and the photos go before the database. Tests:
+  `a_photo_list_that_cannot_be_read_stops_the_deletion_before_the_database`,
+  `the_photo_list_has_no_limit`, `a_restart_clears_account_downloads_and_merges`.
+- **A libSQL deletion read the photo list without the record's lock: fixed (D401).**
+  The lock is held from the photo list to the end of the database step. No test,
+  because the timing cannot be forced.
+- **A copy's photo uploads and staged writes stayed after its deletion: fixed
+  (D401).** Test: `deleting_a_copy_removes_its_uploads_and_staged_writes`.
+- **Start-up cleanup left account downloads and merges in the staging folder: fixed
+  (D401).** Test: `a_restart_clears_account_downloads_and_merges`.
+- **A libSQL write whose commit failed left its new photos in the bucket: fixed
+  (D401).** The host removes each such photo whose record is not on the server. Test:
+  `a_failed_commit_leaves_no_photo_in_the_bucket`.
+- **"Download everything" could leave records out: fixed (D402).** The download holds
+  every copy the host can read, in any state, two copies with one database ID too. A
+  copy it cannot read is named in `directory.json` with a plain reason, and
+  `INCOMPLETE.txt` says so. The delete form names a copy by its athlete ID. Tests:
+  `two_copies_of_one_record_are_both_downloaded_and_deleted_one_at_a_time`,
+  `a_copy_that_cannot_be_read_is_named_in_the_download_beside_the_rest`,
+  `the_account_page_says_when_it_cannot_list_the_records`.
+- **`directory.json` left out many of the host's rows about the person: fixed
+  (D402).** It now holds them under `rows`, without code hashes, session keys, or form
+  tokens. Test: `a_copy_that_cannot_be_read_is_named_in_the_download_beside_the_rest`.
+- **One copy that failed to pack made the whole download fail: fixed (D402).** The
+  copy is named with a reason, and the rest is downloaded. Test:
+  `a_copy_that_cannot_be_read_is_named_in_the_download_beside_the_rest`.
+- **Review of these fixes: 7 findings, 6 fixed and 1 partly fixed.**
+  - With libSQL storage, a copy whose database was never made could not be deleted,
+    nor its account: fixed (D401). A 404 from Turso's Platform API or the libSQL
+    admin address, or a database with no record tables, means there is no photo
+    list. Tests: `a_copy_whose_creation_stopped_is_deleted_with_libsql_storage`,
+    `the_admin_address_says_whether_a_database_is_there`.
+  - `ath-host backup` and `ath-host migrate` read a copy whose deletion was
+    unfinished: partly fixed (D401). Both leave it out when they run for every
+    athlete. `ath-host migrate --athlete` still migrates such a copy, and neither
+    command says what it left out. Test:
+    `a_backup_leaves_out_a_copy_whose_deletion_is_unfinished`.
+  - A copy being deleted lost its database ID, so a record on a linked computer got a
+    second deletion record: fixed (D401). Test:
+    `a_copy_and_its_linked_computer_leave_one_deletion_record`.
+  - The host did not serve until every unfinished deletion was tried again: fixed
+    (D401). It now finishes them in a task while it serves. Test:
+    `a_deletion_that_waits_for_the_bucket_does_not_keep_the_host_from_starting`.
+  - After deleting a copy it could not read, the page said the approvals and links
+    were gone: fixed (D402). The page now says they stay. Test:
+    `a_copy_that_cannot_be_read_is_named_in_the_download_beside_the_rest`.
+  - A read or write that waited for the record's lock could reach the record after
+    its deletion: fixed (D401). Test:
+    `a_read_or_write_that_waited_for_a_deletion_is_refused`.
+  - Old deletion functions that skip the request were still public: fixed. They are
+    removed. No test, because no rule changed.
+- Checks on macOS: `cargo fmt --check` and
+  `cargo clippy --workspace --all-targets -- -D warnings` clean;
+  `cargo test --workspace`: 1,414 passed, 0 failed, 18 ignored; the npm typecheck
+  and tests: 110 passed, 2 skipped; Vale found no errors on the 3 changed docs
+  pages, and Mintlify found no build errors or broken links.
 
 ## Part B, step 6 review
 

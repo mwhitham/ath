@@ -748,17 +748,28 @@ features (D382):
 - **Consent:** before the first call, a page names the data, the purpose, who
   receives it (the chat app's company), and how to withdraw. The host keeps the
   version and time of each consent.
-- **Deletion:** the athlete deletes one record, or the whole account, from the host's
-  account page, after ticking that it cannot be undone. That removes the record's
-  storage, its directory rows, retired and replaced copies, approvals, consents, and
-  computer links, and its backups when they expire under the retention setting. On a
-  libSQL server it deletes the database the host made, and the record's files in the
-  bucket; a database the operator made by hand stays, and the page says so. A
-  deletion record with no health data is kept, and `ath-host restore` cannot bring a
-  deleted record back. The audit log stays, because it holds no values (D391).
+- **Deletion:** the athlete deletes one copy of a record, a record on a linked
+  computer, or the whole account, from the host's account page, after ticking that
+  it cannot be undone. That removes the record's storage, its photo uploads and
+  staged writes, its directory rows, retired and replaced copies, approvals,
+  consents, and computer links, and its backups when they expire under the retention
+  setting. Each copy on the host is deleted by its athlete ID. While another copy of
+  the same record stays, the approvals, consents, and computer links stay for it
+  (D402). On a libSQL server it deletes every one of the record's files in the
+  bucket, and then the database the host made; a database the operator made by hand
+  stays, and the page says so. The host saves each deletion before it starts and
+  marks each step. A deletion that stops partway is finished after the host starts,
+  while it serves, or when the athlete finishes it on the account page. Until then
+  nobody can read or change that copy, `ath-host backup` and `ath-host migrate`
+  leave it out, and the page names what was deleted and what is left (D401). A
+  deletion record with no health data is kept for each copy and for the account,
+  and `ath-host restore` cannot bring back a deleted record, or one whose deletion
+  has not finished. The audit log stays, because it holds no values (D391).
 - **Export:** the athlete downloads everything the host holds about them, from
-  `/account/export`: a zip with the record package of each of their records and
-  `directory.json`, the host's rows about them.
+  `/account/export`: a zip with the package of each copy of their records on the
+  host, in any state, and `directory.json`, the host's rows about them. A copy the
+  host cannot read or pack is named in `directory.json` with a plain reason, and
+  `INCOMPLETE.txt` says the download is not complete (D402).
 - **Backups:** of one athlete at a time (`ath-host backup --athlete`), kept for
   `backup_retention_days`, 30 by default.
 - **Encryption at rest:** an encrypted disk for SQLite files and the host's working
@@ -829,9 +840,10 @@ The new host routes and bodies are in `schema/3.3.0/host-api.json`. The released
 `schema/3.2.0/host-api.json` stays as 3.2.1 shipped it. `/v1/capabilities` names the
 connector, the computer links, and the account routes, so a client can check what a
 host supports. The host's directory database gains step 3: computer links, chat app
-approvals and consents, the audit log, and deletion records. Step 3 also records
-when each app first used its record, so an app the athlete approves before its
-first use counts as unused until then (D398).
+approvals and consents, the audit log, deletion records, and deletion requests,
+which keep each unfinished deletion from the account page (D401). Step 3 also
+records when each app first used its record, so an app the athlete approves before
+its first use counts as unused until then (D398).
 
 ## 17. Docs
 
