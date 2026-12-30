@@ -4256,7 +4256,13 @@ fn deleting_the_account_ends_every_record_s_approvals_and_link_before_any_photo(
 /// computer link of each of them before it deletes any record's photos. So an
 /// account deletion that stopped after its requests were saved does not leave
 /// its record reachable while the host waits on another person's photos.
+///
+/// It does not run on Windows. It starts a second host in this test program
+/// while the first one still holds the copy's server database open, and
+/// Windows does not delete a file that is open. A real host starts only after
+/// the last one stopped, because `ath-host` refuses a data folder in use.
 #[test]
+#[cfg_attr(windows, ignore = "the first host holds a file open that the restarted host deletes")]
 fn a_host_start_ends_every_deletion_s_approvals_and_link_before_any_photo() {
     let (connected, bucket) = held_connector_host();
     let copy = connected.host_copy("athlete-2");

@@ -1212,6 +1212,24 @@ them, in run 52742747970 on 15cd10dc.
   on Linux and macOS fails when a test run leaves a folder straight in the temporary
   folder. This commit came after the release check run on 15cd10dc.
 
+## Checks on bf03bc46
+
+CI (run 52781243080) and the release check (run 52781245402) on bf03bc46 failed in
+one test on Windows only, and passed every other job, including the Android library,
+the container image for both platforms, and the archive checks.
+
+- **`a_host_start_ends_every_deletion_s_approvals_and_link_before_any_photo`
+  (`host/tests/connector.rs`) timed out on Windows: the test no longer runs there.**
+  It starts a second host in the same test program while the first one still holds
+  the copy's server database open in its connection cache. The restarted host closes
+  only its own connection, then deletes the database file, and Windows does not delete
+  a file that is open. So the deletion stays open and the wait ends after 10 seconds.
+  A real host cannot meet this, because `ath-host` refuses a data folder that another
+  host is using. The test still runs on macOS and Linux, and passes on macOS.
+- **`a_good_copy_on_a_windows_network_share_is_good` (`host/src/backup.rs`): passed on
+  Windows.** It reaches a good directory copy as `\\localhost\C$\…`, so the four-slash
+  address in D423 works on Windows.
+
 ## Part B, step 6 review
 
 A review of step 6 by area (page security, app settings files, Windows and Linux,
