@@ -88,6 +88,27 @@ data class Capabilities(
     val categories: List<Category>?,
     /** The age at which a guardian's control passes to the athlete (D346). */
     val guardianAge: Int?,
+    /** The hosted connector, from a host of 3.3.0 or later that runs one. Null when the host runs none. */
+    val connector: ConnectorCapabilities? = null,
+)
+
+/**
+ * The hosted connector in `GET /v1/capabilities`: the address chat apps reach records
+ * through, and the one a computer keeps open after `ath mcp link`.
+ */
+data class ConnectorCapabilities(
+    /** The connector's address for chat apps, which is also the audience of their tokens. */
+    val mcp: String,
+    /** The address of the connector's protected-resource metadata (RFC 9728). */
+    val protectedResource: String,
+    /** The WebSocket address a linked computer keeps open. */
+    val links: String,
+    /** The version of the messages on a computer link. */
+    val linkProtocol: Int,
+    /** The athlete's account page: the approved chat apps, the linked computers, and the consents. */
+    val account: String,
+    /** The client ID of the app that `ath mcp link` signs in with. Null when the host links no computer. */
+    val computerClientId: String? = null,
 )
 data class Me(val principalId: String, val clientId: String, val coachId: String, val athletes: List<String>)
 data class CreatedAthlete(val athleteId: String, val databaseRevision: Long, val operatorDisclosure: String)
@@ -138,6 +159,12 @@ data class ConnectedApp(
     val requested: List<CategoryPermission>?,
     val requestedAt: String?,
     val approvedAt: String?,
+    /**
+     * False for an app the athlete approved ahead that has not used this record yet. Such
+     * an app never counts as the athlete's last way in. Null from a host older than 3.3.0,
+     * where every app on the list has used the record.
+     */
+    val used: Boolean? = null,
 )
 
 /** What the caller may see and do with one record. */
@@ -301,13 +328,8 @@ class HostClient(
     }
 
     /** The API version, the storage kind, and who runs the host. No token. */
-    fun capabilities(): Capabilities {
-        val json = JSONObject(send("GET", listOf("v1", "capabilities"), signedIn = false).text())
-        return Capabilities(json.getInt("api_version"), json.getString("athleticstandard_version"),
-            json.getString("storage"), json.getString("operator_disclosure"), json.getBoolean("open_enrollment"),
-            json.optJSONArray("categories")?.let { names -> names.strings().map { category(it) } },
-            if (json.isNull("guardian_age")) null else json.getInt("guardian_age"))
-    }
+    fun capabilities(): Capabilities =
+        capabilitiesFromJson(send("GET", listOf("v1", "capabilities"), signedIn = false).text())
 
     fun me(): Me {
         val json = JSONObject(send("GET", listOf("v1", "me")).text())
@@ -891,6 +913,7 @@ class HostClient(
         json.optJSONArray("requested")?.let { permissions(it) },
         json.optStringOrNull("requested_at"),
         json.optStringOrNull("approved_at"),
+        if (json.isNull("used")) null else json.getBoolean("used"),
     )
 
     private fun offer(json: JSONObject) = GrantOffer(
@@ -932,10 +955,6 @@ class HostClient(
         json.getString("created_at"),
         json.optStringOrNull("ended_at"),
     )
-
-    /** The generated category a stored name names. */
-    private fun category(name: String): Category =
-        categoryFromName(name) ?: throw JSONException("$name is not a data category")
 
     /** Permissions from the host's JSON, read and checked by the core. */
     private fun permissions(array: JSONArray): List<CategoryPermission> =
@@ -1012,6 +1031,24 @@ class HostClient(
 }
 
 internal fun ByteArray.text(): String = decodeToString()
+
+/** `GET /v1/capabilities` from the host's JSON text. */
+internal fun capabilitiesFromJson(text: String): Capabilities {
+    val json = JSONObject(text)
+    return Capabilities(json.getInt("api_version"), json.getString("athleticstandard_version"),
+        json.getString("storage"), json.getString("operator_disclosure"), json.getBoolean("open_enrollment"),
+        json.optJSONArray("categories")?.let { names -> names.strings().map { category(it) } },
+        if (json.isNull("guardian_age")) null else json.getInt("guardian_age"),
+        json.optJSONObject("connector")?.let { connector ->
+            ConnectorCapabilities(connector.getString("mcp"), connector.getString("protected_resource"),
+                connector.getString("links"), connector.getInt("link_protocol"), connector.getString("account"),
+                connector.optStringOrNull("computer_client_id"))
+        })
+}
+
+/** The generated category a stored name names. */
+private fun category(name: String): Category =
+    categoryFromName(name) ?: throw JSONException("$name is not a data category")
 
 internal fun JSONArray.strings(): List<String> = List(length()) { getString(it) }
 

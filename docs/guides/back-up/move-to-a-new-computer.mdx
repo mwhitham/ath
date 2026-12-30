@@ -126,10 +126,14 @@ These things belong to the computer, not the record, so the backup does not carr
 | Scheduled pulls | Run [`ath sync on`](/cli/sync) for each provider. See [Pull on a schedule](/guides/connect/pull-on-a-schedule). |
 | AI model key | Run [`ath key set`](/cli/key) again. This is the key for an AI model gateway, the service [`ath predict`](/cli/predict) uses to reach an AI model. |
 | Your usual model | Run [`ath models --default`](/cli/models) again. |
+| AI apps on your computer | In your training folder, run [`ath mcp install`](/cli/mcp#ath-mcp-install), and choose the apps and what they may see again. |
+| A link to a hosted connector | In your training folder, run [`ath mcp link`](/cli/mcp#ath-mcp-link) with the host's address. Chat then reaches the record on the new computer. See [Connect an AI app](/guides/ai/connect-an-ai-app). |
 
 Keys and sign-ins live in the computer's password store, such as Keychain on a Mac, so they never travel inside a file. [Where your data lives](/guides/privacy/where-your-data-lives) lists every place.
 
 On the old computer, run `ath sync status` and turn off each scheduled pull with `ath sync off`. Otherwise it keeps adding data to the old copy.
+
+If the old computer was linked to a hosted connector, run `ath mcp unlink` there. It removes the old computer's sign-in and its login item, and leaves the new computer's link as it is.
 
 To remove a provider sign-in from the old computer, run [`ath disconnect`](/cli/disconnect) there first. It cancels the login at the provider, so do it before you connect that provider on the new computer.
 

@@ -546,11 +546,15 @@ fn cargo_instructions(source: &CargoSource) -> String {
     )
 }
 
+/// Each release has an `ath-` and an `ath-host-` download for each system
+/// (D385), so the message names the one that holds `ath`.
 fn archive_instructions(executable: Option<&Path>) -> String {
     let place = executable.map(|path| path.display().to_string()).unwrap_or_else(|| "this ath".to_string());
+    let ending = if BUILD_TARGET.contains("windows") { "zip" } else { "tar.gz" };
     format!(
         "ath: This ath was installed from a release archive, so nothing was changed.\n\
-         To update it, download the newest archive for {BUILD_TARGET} from\n  {RELEASES_URL}\n\
+         To update it, download the newest ath-<version>-{BUILD_TARGET}.{ending}, \
+         not an ath-host- file, from\n  {RELEASES_URL}\n\
          and replace {place} with the ath inside it.\n{SKILL_INSTALL_NOTE}"
     )
 }

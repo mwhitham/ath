@@ -497,6 +497,8 @@ fn a_release_archive_gets_download_instructions_and_is_not_mistaken_for_npm() {
     let text = outcome.lines(Stream::Stderr).join("\n");
     assert!(text.starts_with("ath: This ath was installed from a release archive, so nothing was changed."));
     assert!(text.contains(BUILD_TARGET));
+    assert!(text.contains(&format!("download the newest ath-<version>-{BUILD_TARGET}.")), "{text}");
+    assert!(text.contains("not an ath-host- file"), "{text}");
     assert!(text.contains("https://github.com/mwhitham/ath/releases/latest"));
     assert!(text.contains(&executable.display().to_string()));
     assert!(!dir.path().join(ALWAYS_DIR).exists());

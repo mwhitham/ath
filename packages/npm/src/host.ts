@@ -252,6 +252,34 @@ export interface HostCapabilities {
    * version 3.2.0 send it.
    */
   guardian_age?: number;
+  /**
+   * The hosted connector's addresses, when this host runs one. A host without
+   * a connector, or one older than version 3.3.0, leaves it out.
+   */
+  connector?: HostConnectorCapabilities;
+}
+
+/**
+ * The hosted connector of a host, from the `connector` field of
+ * {@link HostCapabilities}. Chat apps reach records through it, and computers
+ * link to it with `ath mcp link`.
+ */
+export interface HostConnectorCapabilities {
+  /** The connector's address for chat apps, which is also the audience of their tokens. */
+  mcp: string;
+  /** The address of the connector's protected-resource metadata (RFC 9728). */
+  protected_resource: string;
+  /** The WebSocket address a linked computer keeps open. */
+  links: string;
+  /** The version of the messages on a computer link, such as `1`. */
+  link_protocol: number;
+  /** The athlete's account page: the approved chat apps, the linked computers, and the consents. */
+  account: string;
+  /**
+   * The client ID of the app that `ath mcp link` signs in with. A host that
+   * leaves it out links no computer.
+   */
+  computer_client_id?: string;
 }
 
 /** Who the access token belongs to, from the `me` method of {@link HostConnection}. */
@@ -872,7 +900,7 @@ export interface HostConnection {
 
   /**
    * Read what the host offers: its API version, record format version,
-   * storage, data categories, and enrollment rule.
+   * storage, data categories, enrollment rule, and hosted connector.
    *
    * Anyone may call it. The host needs no sign-in for it. Show
    * `operator_disclosure` to the person before they connect.

@@ -54,13 +54,15 @@ It takes a few minutes. Updating changes the program and the skill files. It doe
 
     ```text wrap
     ath: This ath was installed from a release archive, so nothing was changed.
-    To update it, download the newest archive for aarch64-apple-darwin from
+    To update it, download the newest ath-<version>-aarch64-apple-darwin.tar.gz, not an ath-host- file, from
       https://github.com/mwhitham/ath/releases/latest
     and replace /usr/local/bin/ath with the ath inside it.
     Then run `ath skill install` in each folder that has the agent skill.
     ```
 
     The message shows where your `ath` is, here `/usr/local/bin/ath`. Follow the download steps in [Install Athletic Standard](/guides/basics/install#install-from-a-download) again with the new file. They replace the old `ath`.
+
+    Here `<version>` stands for the newest version number, such as `3.3.0`. The files that start with `ath-host-` hold the server program for sharing a record, which you do not need here.
   </Step>
   <Step title="Update the skills in your other folders">
     If you keep records in more than one folder, move into each one and run:

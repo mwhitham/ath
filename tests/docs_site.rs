@@ -15,7 +15,10 @@
 //! - every top-level `ath` command has a page in the menu and a notes file;
 //! - every address of the earlier guides is a page or a redirect to one;
 //! - no page outside `docs/project/` links into `build-history/` or names a
-//!   decision number.
+//!   decision number;
+//! - every release download and release address names the current version and
+//!   a system the release builds, the install guide names each `ath` download
+//!   in full, and a page names a release system only inside a download name.
 //!
 //! The writing rules are in `docs/project/contribute/writing-docs.mdx`. Vale
 //! checks the words (`.vale.ini`), and Mintlify checks links and the build.
@@ -574,4 +577,245 @@ fn front_matter_values_are_read_in_each_form() {
     let front = read_front_matter(&lines);
     assert_eq!(front.title.as_deref(), Some("It's here"));
     assert_eq!(front.description, None);
+}
+
+// ---------------------------------------------------------------------------
+// Release downloads
+// ---------------------------------------------------------------------------
+
+/// The systems, such as `aarch64-apple-darwin`, that each release has an `ath`
+/// download and an `ath-host` download for. The build matrix in
+/// `.github/workflows/validate.yml` names each one as `triple:`.
+fn release_triples() -> Vec<String> {
+    let workflow = read(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".github/workflows/validate.yml"));
+    let triples: Vec<String> = workflow
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("triple: "))
+        .map(|triple| triple.trim().to_string())
+        .collect();
+    assert!(!triples.is_empty(), ".github/workflows/validate.yml names no release system as `triple:`");
+    triples
+}
+
+/// The ending of the download for one system: Windows gets a ZIP file.
+fn archive_ending(triple: &str) -> &'static str {
+    if triple.contains("windows") {
+        "zip"
+    } else {
+        "tar.gz"
+    }
+}
+
+/// A release named in a line of a page: a download, such as
+/// `ath-host-3.3.0-x86_64-unknown-linux-gnu.tar.gz`, with its version and
+/// system, or a release address, such as `releases/download/v3.3.0`, with its
+/// version alone.
+#[derive(Debug, PartialEq)]
+struct ReleaseName<'a> {
+    version: &'a str,
+    triple: Option<&'a str>,
+}
+
+/// The length of the `x.y.z` version at the start of `text`, if it has one.
+fn version_length(text: &str) -> Option<usize> {
+    let mut length = 0;
+    for part in 0..3 {
+        let digits = text[length..].chars().take_while(char::is_ascii_digit).count();
+        if digits == 0 {
+            return None;
+        }
+        length += digits;
+        if part < 2 {
+            if !text[length..].starts_with('.') {
+                return None;
+            }
+            length += 1;
+        }
+    }
+    Some(length)
+}
+
+/// Every release the line names, in order. A download name starts with `ath-`
+/// or `ath-host-` after a character that is not part of a word, and has a
+/// system after its version.
+fn release_names(line: &str) -> Vec<ReleaseName<'_>> {
+    const ADDRESS: &str = "releases/download/v";
+    let mut found = Vec::new();
+    for (start, _) in line.char_indices() {
+        let rest = &line[start..];
+        if let Some(after) = rest.strip_prefix(ADDRESS) {
+            if let Some(length) = version_length(after) {
+                found.push(ReleaseName { version: &after[..length], triple: None });
+            }
+            continue;
+        }
+        let Some(after) = rest.strip_prefix("ath-") else { continue };
+        if line[..start].chars().next_back().is_some_and(|character| is_word_character(character) || character == '-') {
+            continue;
+        }
+        let after = after.strip_prefix("host-").unwrap_or(after);
+        let Some(length) = version_length(after) else { continue };
+        let Some(system) = after[length..].strip_prefix('-') else { continue };
+        let triple_length = system
+            .chars()
+            .take_while(|character| character.is_ascii_alphanumeric() || "_-".contains(*character))
+            .count();
+        if triple_length > 0 {
+            found.push(ReleaseName { version: &after[..length], triple: Some(&system[..triple_length]) });
+        }
+    }
+    found
+}
+
+/// Every download name and release address in the docs names the current
+/// release, and every download is for a system the release builds. The version
+/// changes with each release, so a page that names an older one is out of date.
+#[test]
+fn release_names_in_the_docs_name_the_current_version() {
+    let version = athleticstandard::model::package::SOFTWARE_VERSION;
+    let triples = release_triples();
+    let root = docs_root();
+    let mut problems = Vec::new();
+    for page in markdown_files() {
+        for (index, line) in read(&root.join(&page)).lines().enumerate() {
+            let number = index + 1;
+            for name in release_names(line) {
+                if name.version != version {
+                    problems.push(format!("docs/{page}:{number}: names version {}, not {version}", name.version));
+                }
+                if let Some(triple) = name.triple {
+                    if !triples.iter().any(|known| known == triple) {
+                        problems.push(format!(
+                            "docs/{page}:{number}: names {triple}, which the release has no download for"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    report(&problems, "Release names in the docs that are not the current release");
+}
+
+/// The install guide names each `ath` download in full. Each release also has
+/// an `ath-host-` download for each system with the same ending, so a reader
+/// told to pick a file by its ending can pick the server program by mistake.
+#[test]
+fn the_install_guide_names_each_download_in_full() {
+    let version = athleticstandard::model::package::SOFTWARE_VERSION;
+    let page = "guides/basics/install.mdx";
+    let text = read(&docs_root().join(page));
+    let mut problems = Vec::new();
+    for triple in release_triples() {
+        let name = format!("`ath-{version}-{triple}.{}`", archive_ending(&triple));
+        if !text.contains(&name) {
+            problems.push(format!("docs/{page}: never names the download {name}"));
+        }
+    }
+    if !text.contains("`ath-host-`") {
+        problems.push(format!("docs/{page}: does not say what the `ath-host-` downloads are"));
+    }
+    if text.contains("name ends in") {
+        problems.push(format!("docs/{page}: picks a download by the end of its name"));
+    }
+    report(&problems, "Install guide steps that can pick the wrong download");
+}
+
+/// Whether a release system named right after `before` is part of a download
+/// name: `ath-` or `ath-host-`, then a version such as `3.3.0` or the
+/// placeholder `<version>`, then `-`.
+fn ends_in_a_download_name(before: &str) -> bool {
+    let Some(before) = before.strip_suffix('-') else { return false };
+    let rest = match before.strip_suffix("<version>") {
+        Some(rest) => rest,
+        None => {
+            let rest = before.trim_end_matches(|character: char| character.is_ascii_digit() || character == '.');
+            let version = &before[rest.len()..];
+            if version_length(version) != Some(version.len()) {
+                return false;
+            }
+            rest
+        }
+    };
+    let rest = rest.strip_suffix("host-").unwrap_or(rest);
+    let Some(rest) = rest.strip_suffix("ath-") else { return false };
+    !rest.chars().next_back().is_some_and(|character| is_word_character(character) || character == '-')
+}
+
+/// The release systems a line names outside a download name, once for each
+/// place it names one.
+fn systems_outside_a_download<'a>(line: &str, triples: &'a [String]) -> Vec<&'a str> {
+    let mut found = Vec::new();
+    for triple in triples {
+        for (start, _) in line.match_indices(triple.as_str()) {
+            if !ends_in_a_download_name(&line[..start]) {
+                found.push(triple.as_str());
+            }
+        }
+    }
+    found
+}
+
+/// A page names a release system, such as `aarch64-apple-darwin`, only inside
+/// a full download name. Each release has an `ath-` download and an
+/// `ath-host-` download for each system, so a page that says to take the
+/// download for a system can lead the reader to the server program. The docs
+/// quote the message `ath --update` prints for a copy installed from a
+/// download, so this also keeps that quote naming the download in full.
+#[test]
+fn pages_name_a_release_system_only_inside_a_download_name() {
+    let triples = release_triples();
+    let root = docs_root();
+    let mut problems = Vec::new();
+    for page in markdown_files() {
+        for (index, line) in read(&root.join(&page)).lines().enumerate() {
+            for triple in systems_outside_a_download(line, &triples) {
+                problems.push(format!(
+                    "docs/{page}:{}: names {triple} without the program and version before it",
+                    index + 1
+                ));
+            }
+        }
+    }
+    report(&problems, "Release systems named outside a download name");
+}
+
+#[test]
+fn a_release_system_counts_only_inside_a_download_name() {
+    let triples = vec!["aarch64-apple-darwin".to_string(), "x86_64-pc-windows-msvc".to_string()];
+    for line in [
+        "download `ath-3.3.0-aarch64-apple-darwin.tar.gz`",
+        "tar -xzf ath-host-3.3.0-aarch64-apple-darwin.tar.gz",
+        "download the newest ath-<version>-aarch64-apple-darwin.tar.gz, not an ath-host- file, from",
+        "Move-Item ath-3.3.0-x86_64-pc-windows-msvc\\ath.exe",
+    ] {
+        assert!(systems_outside_a_download(line, &triples).is_empty(), "{line}");
+    }
+    for line in [
+        "download the newest archive for aarch64-apple-darwin from",
+        "download the file whose name ends in `x86_64-pc-windows-msvc.zip`",
+        "math-3.3.0-aarch64-apple-darwin",
+        "ath-3.3-aarch64-apple-darwin",
+        "ath-aarch64-apple-darwin",
+    ] {
+        assert_eq!(systems_outside_a_download(line, &triples).len(), 1, "{line}");
+    }
+}
+
+#[test]
+fn release_names_are_found_with_their_version_and_system() {
+    let line =
+        "curl -LO https://example.org/ath/releases/download/v3.2.1/ath-host-3.2.1-x86_64-unknown-linux-gnu.tar.gz; \
+                tar -xzf ath-3.2.1-aarch64-apple-darwin.tar.gz; Move-Item ath-3.2.1-x86_64-pc-windows-msvc\\ath.exe";
+    let found = release_names(line);
+    assert_eq!(
+        found,
+        vec![
+            ReleaseName { version: "3.2.1", triple: None },
+            ReleaseName { version: "3.2.1", triple: Some("x86_64-unknown-linux-gnu") },
+            ReleaseName { version: "3.2.1", triple: Some("aarch64-apple-darwin") },
+            ReleaseName { version: "3.2.1", triple: Some("x86_64-pc-windows-msvc") },
+        ]
+    );
+    assert!(release_names("math-3.3.0-x86_64, bath-3.3.0-x86_64, my-ath-3.3.0-x86_64").is_empty());
+    assert!(release_names("ath 3.3.0, ath-host-3.3.0 alone, ath-3.3-x86_64, releases/download/latest").is_empty());
 }

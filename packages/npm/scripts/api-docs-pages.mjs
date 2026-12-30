@@ -259,6 +259,7 @@ These are the request and reply shapes of the \`HostConnection\` methods that ma
 `,
     members: [
       "HostCapabilities",
+      "HostConnectorCapabilities",
       "HostMe",
       "HostAthlete",
       "HostAthleteSummary",

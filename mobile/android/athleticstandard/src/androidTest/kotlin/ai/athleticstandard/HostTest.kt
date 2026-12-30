@@ -9,6 +9,7 @@ import ai.athleticstandard.core.RecordType
 import ai.athleticstandard.core.SourceData
 import ai.athleticstandard.core.SourceType
 import ai.athleticstandard.host.AuthorizationBrowser
+import ai.athleticstandard.host.ConnectorCapabilities
 import ai.athleticstandard.host.HostClient
 import ai.athleticstandard.host.HostException
 import ai.athleticstandard.host.HostSignIn
@@ -18,6 +19,7 @@ import ai.athleticstandard.host.HostTokenStore
 import ai.athleticstandard.host.KeystoreTokenStore
 import ai.athleticstandard.host.MemoryTokenStore
 import ai.athleticstandard.host.PreparedWrite
+import ai.athleticstandard.host.capabilitiesFromJson
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONObject
@@ -25,6 +27,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -293,6 +296,41 @@ class HostTest {
         assertEquals(false, owner.removeMainApp(id, "tracker-app").main)
         assertEquals("app", tracker.athlete(id).role)
         assertEquals("refused", code { owner.removeMainApp(id, "athlete-app") })
+    }
+
+    @Test
+    fun capabilitiesReadTheConnectorOnlyWhenTheHostRunsOne() {
+        // The test host runs no connector.
+        assertNull(HostClient(hostUrl) { "" }.capabilities().connector)
+
+        val capabilities = """"api_version":1,"athleticstandard_version":"3.3.0","storage":"directory",""" +
+            """"permissions":["read_workout_summaries"],"operator_disclosure":"A test host.","open_enrollment":true"""
+        val connector = """"mcp":"https://records.example.org/mcp",""" +
+            """"protected_resource":"https://records.example.org/.well-known/oauth-protected-resource/mcp",""" +
+            """"links":"wss://records.example.org/v1/links","account":"https://records.example.org/account","link_protocol":1"""
+        assertNull(capabilitiesFromJson("{$capabilities}").connector)
+        assertEquals(
+            ConnectorCapabilities("https://records.example.org/mcp",
+                "https://records.example.org/.well-known/oauth-protected-resource/mcp", "wss://records.example.org/v1/links", 1,
+                "https://records.example.org/account", "computer-app"),
+            capabilitiesFromJson("""{$capabilities,"connector":{$connector,"computer_client_id":"computer-app"}}""").connector,
+        )
+        // A host that names no computer app links no computer.
+        val linksNone = capabilitiesFromJson("""{$capabilities,"connector":{$connector}}""").connector
+        assertEquals("https://records.example.org/mcp", linksNone?.mcp)
+        assertNull(linksNone?.computerClientId)
+    }
+
+    @Test
+    fun anAppApprovedAheadIsNotUsedUntilItOpensTheRecord() {
+        val person = "ahead-${UUID.randomUUID()}"
+        val owner = signIn("athlete-app", person).client()
+        val id = owner.createAthlete("Synthetic athlete").athleteId
+        owner.makeMainApp(id, "training-app")
+        fun used() = owner.apps(id).map { it.clientId to it.used }
+        assertEquals(listOf("athlete-app" to true, "training-app" to false), used())
+        signIn("training-app", person).client().recordsJson(id)
+        assertEquals(listOf("athlete-app" to true, "training-app" to true), used())
     }
 
     @Test

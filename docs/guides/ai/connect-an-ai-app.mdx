@@ -72,7 +72,11 @@ An agent on your computer can also run `ath` commands in your training folder wi
         What is in my record?
         ```
 
-        Before the app saves anything, it shows you a preview of what it would save. A change that cannot be undone, such as erasing a record, asks you to type the record's ID in a form. A key or a sign-in opens a page in your browser, so the secret never goes through the chat.
+        `ath` asks the app to show you a preview of each change before it saves. The app then asks you to approve the save with its own prompt, such as **Allow once** or **Always allow**. If you choose to always allow, the app can save without asking you or showing a preview.
+
+        A change that cannot be undone, such as erasing a record, always asks you to type the record ID or the database ID. An app that can show forms asks for it in a form in the chat. An app that cannot show forms gives you a command to run in a terminal instead, and you type the ID there.
+
+        A key or a sign-in opens a page in your browser, so the secret never goes through the chat. An app that cannot open links gives you a command to run in a terminal instead.
       </Step>
     </Steps>
   </Tab>

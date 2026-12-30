@@ -47,6 +47,9 @@ public struct Capabilities: Decodable, Sendable {
     public let categories: [AthleticStandard.Category]?
     /// The age at which a guardian's control passes to the athlete (D346).
     public let guardianAge: Int?
+    /// The hosted connector, from a host of 3.3.0 or later that runs one. Nil when
+    /// the host runs none.
+    public let connector: ConnectorCapabilities?
 
     enum CodingKeys: String, CodingKey {
         case apiVersion = "api_version"
@@ -57,6 +60,7 @@ public struct Capabilities: Decodable, Sendable {
         case openEnrollment = "open_enrollment"
         case categories
         case guardianAge = "guardian_age"
+        case connector
     }
 
     public init(from decoder: any Decoder) throws {
@@ -71,6 +75,34 @@ public struct Capabilities: Decodable, Sendable {
             try names.map { try container.category(named: $0, forKey: .categories) }
         }
         guardianAge = try container.decodeIfPresent(Int.self, forKey: .guardianAge)
+        connector = try container.decodeIfPresent(ConnectorCapabilities.self, forKey: .connector)
+    }
+}
+
+/// The hosted connector in `GET /v1/capabilities`: the address chat apps reach
+/// records through, and the one a computer keeps open after `ath mcp link`.
+public struct ConnectorCapabilities: Decodable, Sendable, Equatable {
+    /// The connector's address for chat apps, which is also the audience of their tokens.
+    public let mcp: String
+    /// The address of the connector's protected-resource metadata (RFC 9728).
+    public let protectedResource: String
+    /// The WebSocket address a linked computer keeps open.
+    public let links: String
+    /// The version of the messages on a computer link.
+    public let linkProtocol: Int
+    /// The athlete's account page: the approved chat apps, the linked computers, and the consents.
+    public let account: String
+    /// The client ID of the app that `ath mcp link` signs in with. Nil when the
+    /// host links no computer.
+    public let computerClientID: String?
+
+    enum CodingKeys: String, CodingKey {
+        case mcp
+        case protectedResource = "protected_resource"
+        case links
+        case linkProtocol = "link_protocol"
+        case account
+        case computerClientID = "computer_client_id"
     }
 }
 
@@ -471,6 +503,10 @@ public struct ConnectedApp: Decodable, Sendable, Equatable {
     public let requested: [CategoryPermission]?
     public let requestedAt: String?
     public let approvedAt: String?
+    /// False for an app the athlete approved ahead that has not used this record
+    /// yet. Such an app never counts as the athlete's last way in. Nil from a host
+    /// older than 3.3.0, where every app on the list has used the record.
+    public let used: Bool?
 
     enum CodingKeys: String, CodingKey {
         case clientID = "client_id"
@@ -484,6 +520,7 @@ public struct ConnectedApp: Decodable, Sendable, Equatable {
         case requested
         case requestedAt = "requested_at"
         case approvedAt = "approved_at"
+        case used
     }
 
     public init(from decoder: any Decoder) throws {
@@ -499,6 +536,7 @@ public struct ConnectedApp: Decodable, Sendable, Equatable {
         requested = try container.decodePermissions(forKey: .requested)
         requestedAt = try container.decodeIfPresent(String.self, forKey: .requestedAt)
         approvedAt = try container.decodeIfPresent(String.self, forKey: .approvedAt)
+        used = try container.decodeIfPresent(Bool.self, forKey: .used)
     }
 }
 
