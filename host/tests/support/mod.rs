@@ -115,13 +115,15 @@ pub fn bucket_server() -> (String, Bucket) {
     (format!("http://{address}"), bucket)
 }
 
+#[path = "../../../tests/temporary_root.rs"]
+mod temporary_root;
+
+/// A new private folder for one test. It is made under this run's own folder,
+/// and the next run of the same test program removes it, so test runs do not
+/// fill the disk (`tests/temporary_root.rs`). The path has no symbolic link in
+/// it, because the library refuses paths through one.
 pub fn temporary(prefix: &str) -> PathBuf {
-    // The library refuses paths through a symbolic link, and the system's temporary
-    // folder is often one, so use its real path.
-    let root = std::fs::canonicalize(std::env::temp_dir()).unwrap();
-    let path = root.join(format!("{prefix}{}", uuid::Uuid::new_v4().simple()));
-    std::fs::create_dir_all(&path).unwrap();
-    path
+    temporary_root::new_dir(prefix)
 }
 
 pub enum Mode<'a> {

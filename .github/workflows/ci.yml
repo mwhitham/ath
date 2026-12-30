@@ -95,6 +95,13 @@ jobs:
       - run: cargo clippy --locked -p athleticstandard --no-default-features --lib -- -D warnings
       # Report every failing test program, not only the first.
       - run: cargo test --locked --no-fail-fast
+      # Test folders go under ath-native-tests, where each run of a test program
+      # removes the folders of its earlier runs (tests/temporary_root.rs).
+      - name: Check that the tests left no folders in the temporary folder
+        shell: bash
+        run: |
+          left="$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'ath-*' ! -name ath-native-tests)"
+          if [ -n "$left" ]; then printf 'The tests left these folders:\n%s\n' "$left"; exit 1; fi
       # The npm tests run the executable at target/debug/ath.
       - run: cargo build --locked
       - uses: actions/setup-node@v4
@@ -120,6 +127,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked --no-fail-fast
+      # Test folders go under ath-native-tests, where each run of a test program
+      # removes the folders of its earlier runs (tests/temporary_root.rs).
+      - name: Check that the tests left no folders in the temporary folder
+        shell: bash
+        run: |
+          left="$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'ath-*' ! -name ath-native-tests)"
+          if [ -n "$left" ]; then printf 'The tests left these folders:\n%s\n' "$left"; exit 1; fi
 
   windows:
     needs: docs-changes
