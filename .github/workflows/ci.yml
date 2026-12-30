@@ -194,6 +194,9 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
+      # The release joins the platform images with tools/container-index.sh.
+      - name: Check the image join on invented archives
+        run: tools/container-index-check.sh
       - uses: docker/setup-buildx-action@v3
       # Keep these two steps the same as the container job in validate.yml.
       - name: Build the image into an archive

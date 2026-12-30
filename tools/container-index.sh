@@ -55,7 +55,16 @@ for archive in "$@"; do
     fail "two archives are for the platform $platform"
   fi
   labels="$(jq -c '.config.Labels // {} | with_entries(select(.key | startswith("org.opencontainers.image.")))' "$config")"
-  cp "$part"/blobs/sha256/* "$joined/blobs/sha256/"
+  # Both platform images can hold the same file, such as a layer of plain
+  # files. A file's name is its digest, so one copy serves both images.
+  for blob in "$part"/blobs/sha256/*; do
+    copy="$joined/blobs/sha256/${blob##*/}"
+    if [ -e "$copy" ]; then
+      cmp -s "$blob" "$copy" || fail "$archive holds a different file under the digest ${blob##*/}"
+    else
+      cp "$blob" "$copy"
+    fi
+  done
   jq -c --argjson platform "$platform" '. + {platform: $platform}' <<< "$descriptor" >> "$work/descriptors"
 done
 
