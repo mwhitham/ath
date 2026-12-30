@@ -120,11 +120,14 @@ A main app's reads are the athlete's own, so the access log does not list them. 
 
 An approved app that is not a main app writes only in the categories the athlete approved, with the operations approved for each. The host checks each part of the record as well as the record's own category:
 
-- **Adding a record** needs `add` on the category of each part it holds. A workout with a route needs `add` on `location` as well as on `completed_workouts`. A named time zone, such as `Europe/London`, is `location` data too.
+- **Adding a record** needs `add` on the category of each part it holds, at that part's level. A route is `location` at the `detail` level, so a workout with a route needs `add` on `location` at `detail` as well as on `completed_workouts`. A named time zone, such as `Europe/London`, is `location` at the `summary` level.
+- **A link in an added record** must name a record the app can see. This covers each link field and each `{record_id, revision}` reference. A hidden record and a missing one get the same refusal.
 - **A part the category table does not name** cannot be added. The app may add free text, such as a meal's description, but it cannot read that text back.
+- **Changing or deleting a record** works only on a record the app can see, such as one inside the app's data window. Any other record gets the same answer as a record that does not exist, whatever data the app sends. For a well-formed request, that answer is `404 not_found`.
 - **Changing a record** means sending the whole record as the app sees it. Each part the app cannot read keeps its stored value. Each part the app adds, changes, or removes needs `change` on that part's category.
 - **A changed value must be one the app could read back.** The host refuses a named time zone from an app without `location`, and a link to a record the app cannot see.
-- **Each lap keeps its own hidden summaries.** While a lap holds a summary the app cannot read, the app can edit and reorder laps, but not add or remove them. The host matches each lap by its start and end times. When those times changed, it matches the lap by its label, if no other lap has that label. It refuses a change to laps it cannot tell apart.
+- **Deleting a record** takes every part of it, extensions too. The app needs `read` and `delete` on the category of each part, at that part's level. A workout with `heart_rate_samples` needs `workout_streams` as well as `completed_workouts`. Free text and links go with the record, and a linked record stays.
+- **Each lap keeps its own hidden summaries.** While a lap holds a summary the app cannot read, the app can edit and reorder laps, but not add or remove them. The host knows each lap by its start and end times, then by a label no other lap has, then by its start time or its end time alone when no other lap has the same one. A lap known by none of these must come back as it was, in its place. One lap whose times and label all changed is still known when it stays in its place and no other lap changed that way. The host refuses, with the reason, a lap with a hidden summary that it cannot match to exactly one lap.
 
 For example, with `change` on `profile_basics` and read-only `nutrition`, an app can change the athlete's units but not the foods they avoid. A refused write changes nothing, and the answer names the part:
 

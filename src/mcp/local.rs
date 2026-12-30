@@ -89,9 +89,9 @@ pub fn execute(
     };
     let chosen = access.description().is_some();
     let checks_plan = checks_first && chosen && call.mode != Mode::Run;
-    // A save of `log` plans the entry again from the record as it is now. When
-    // this connector showed its preview, the new plan must be the one shown
-    // (spec section 12.4).
+    // A save of `log` or `grade` plans again from the record as it is now.
+    // When this connector showed its preview, the new plan must be the one
+    // shown (spec section 12.4, D409).
     let key = remembers_preview(tool).then(|| preview_key(call, record));
     let compares = call.mode == Mode::Save && key.as_deref().and_then(previews::shown).is_some();
     if checks_plan || compares {
@@ -100,6 +100,7 @@ pub fn execute(
             if let Some(planned) = parse(&preview.stdout) {
                 if checks_plan {
                     access::check_planned(access, &planned)?;
+                    access::check_planned_links(access, &planned, &open(record)?)?;
                     access::check_attached(access, &planned)?;
                 }
                 if compares {
@@ -142,21 +143,22 @@ pub fn execute(
 }
 
 /// The saving tools whose save makes its plan again from the record and takes
-/// no revision to check it against: `ath log` (spec section 12.4). A hosted
-/// connector keeps the plan of these too, for each person, and checks a save
-/// on another home of the record, or on its copy (D404).
+/// no revision to check it against: `ath log` and `ath grade` (spec section
+/// 12.4, D409). A hosted connector keeps the plan of these too, for each
+/// person, and checks a save on another home of the record, or on its copy
+/// (D404).
 pub fn remembers_preview(tool: &super::catalog::ToolSpec) -> bool {
-    tool.path == ["log"]
+    matches!(tool.path, ["log"] | ["grade"])
 }
 
-/// Refuse a save of `log` whose new plan differs from the preview this
-/// process showed for the same call, apart from the new record IDs and the
-/// entry time (spec section 12.4). `planned` is the plan as `ath log --json`
-/// prints it. A call with no preview shown here has nothing to match. A
-/// connector that saves with its own code, such as the host's copy, calls this
-/// with its plan before it writes. This memory is shared by every call in the
-/// process and keeps at most 100 previews, so a hosted connector also checks a
-/// save against the previews it keeps for each person.
+/// Refuse a save of `log` or `grade` whose new plan differs from the preview
+/// this process showed for the same call, apart from the new record IDs and
+/// the time the plan takes from the clock (spec section 12.4). `planned` is the
+/// plan as `--json` prints it. A call with no preview shown here has nothing
+/// to match. A connector that saves with its own code, such as the host's copy,
+/// calls this with its plan before it writes. This memory is shared by every
+/// call in the process and keeps at most 100 previews, so a hosted connector
+/// also checks a save against the previews it keeps for each person.
 pub fn check_shown_preview(call: &ToolCall, record: &Path, planned: &Value) -> Result<(), String> {
     let Some(shown) = previews::shown(&preview_key(call, record)) else { return Ok(()) };
     if shown == plan_of(planned) {
@@ -168,8 +170,18 @@ pub fn check_shown_preview(call: &ToolCall, record: &Path, planned: &Value) -> R
     ))
 }
 
+/// Forget the preview of a call once its save is done, as a save here does. A
+/// connector that saves with its own code, such as the host's copy, calls this
+/// after it writes, so a later save of the same call is not compared with a
+/// plan the athlete already approved.
+pub fn forget_shown_preview(call: &ToolCall, record: &Path) {
+    previews::forget(&preview_key(call, record));
+}
+
 /// The call a preview stands for: the record, the tool, its inputs, the app,
-/// and the files the chat sent, by their names and fingerprints.
+/// and the files the chat sent, by their names and fingerprints. The names of
+/// each object are sorted, so the same inputs in another order are the same
+/// call: a chat app can send them in any order.
 fn preview_key(call: &ToolCall, record: &Path) -> String {
     use sha2::{Digest, Sha256};
     let files: Vec<Value> = call
@@ -188,13 +200,14 @@ fn preview_key(call: &ToolCall, record: &Path) -> String {
         "agent": call.agent,
         "files": files,
     });
-    crate::json::to_string(&key)
+    crate::json::to_sorted_string(&key)
 }
 
 /// A plan as the athlete reads it in a preview, without what changes each time
 /// it is made: the new records' IDs, the entry time a plan takes from the
-/// clock, and the record's path. Two plans are the same plan when this text
-/// is the same.
+/// clock, and the record's path. A `log` plan lists its new records; a `grade`
+/// plan names its new grade, the link it makes when there is none, and the
+/// time it is made. Two plans are the same plan when this text is the same.
 pub fn plan_of(preview: &Value) -> String {
     let mut plan = preview.clone();
     if let Some(map) = plan.as_object_mut() {
@@ -207,6 +220,20 @@ pub fn plan_of(preview: &Value) -> String {
         }
         if let Some(at) = record.get("created_at").and_then(Value::as_str) {
             made.push((at.to_string(), "<entry time>".to_string()));
+        }
+    }
+    if let Some(grade) = preview.get("grade") {
+        if let Some(id) = grade.get("record_id").and_then(Value::as_str) {
+            made.push((id.to_string(), "<new grade>".to_string()));
+        }
+        if let Some(at) = grade.pointer("/data/authorship/authored_at").and_then(Value::as_str) {
+            made.push((at.to_string(), "<entry time>".to_string()));
+        }
+    }
+    let link = preview.get("prediction_result_link");
+    if link.and_then(|link| link.get("action")).and_then(Value::as_str) == Some("create") {
+        if let Some(id) = link.and_then(|link| link.get("record_id")).and_then(Value::as_str) {
+            made.push((id.to_string(), "<new link>".to_string()));
         }
     }
     for (from, to) in &made {
@@ -314,6 +341,12 @@ fn with_database_id(stdout: &str, record: &Path) -> String {
     crate::json::to_string(&Value::Object(map))
 }
 
+/// The record, read only, for the checks that read other records.
+fn open(record: &Path) -> Result<crate::store::Store, String> {
+    let options = crate::store::OpenOptions { read_only: true, allow_outdated_schema: false };
+    crate::store::Store::open(record, options).map_err(|error| error.to_string())
+}
+
 /// The result a command printed or reported.
 fn value_of(mode: Mode, ran: &Ran) -> Option<Value> {
     match (mode, &ran.outcome) {
@@ -355,5 +388,61 @@ impl Backend for Local {
         tokio::task::spawn_blocking(move || execute(&call, &record, &env, &access, hosted, Some(person)))
             .await
             .map_err(|error| error.to_string())?
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn log_call(inputs: Value) -> ToolCall {
+        ToolCall {
+            tool: "log".into(),
+            inputs: inputs.as_object().cloned().unwrap(),
+            mode: Mode::Save,
+            confirmation: None,
+            confirmed_list: None,
+            agent: Some("probe".into()),
+            agent_version: None,
+            files: Vec::new(),
+        }
+    }
+
+    /// The same inputs in another order are the same call, and a save that is
+    /// done forgets its preview.
+    #[test]
+    fn a_preview_is_found_by_its_inputs_in_any_order_until_it_is_forgotten() {
+        let record = Path::new("/invented/folder/athlete.ath.sqlite");
+        let shown = log_call(serde_json::json!({ "entry": "sore quads 3/5", "answer": { "a": "1", "b": "2" } }));
+        let reordered = log_call(serde_json::json!({ "answer": { "b": "2", "a": "1" }, "entry": "sore quads 3/5" }));
+        previews::remember(&preview_key(&shown, record), plan_of(&serde_json::json!({ "plan": "shown" })));
+        let other = serde_json::json!({ "plan": "other" });
+        assert!(check_shown_preview(&reordered, record, &other).is_err(), "the save is compared with its preview");
+        assert!(check_shown_preview(&reordered, record, &serde_json::json!({ "plan": "shown" })).is_ok());
+        forget_shown_preview(&reordered, record);
+        assert!(check_shown_preview(&shown, record, &other).is_ok(), "a forgotten preview has nothing to match");
+    }
+
+    /// A grade plan is the same plan when only its new IDs and its time differ.
+    #[test]
+    fn a_grade_plan_without_its_new_ids_and_time() {
+        let plan = |grade: &str, link: &str, at: &str| {
+            serde_json::json!({
+                "file": "/invented/athlete.ath.sqlite",
+                "prediction": { "record_id": "p", "revision": 1 },
+                "result": { "record_id": "r", "revision": 2 },
+                "prediction_result_link": { "action": "create", "record_id": link, "data": { "linked_at": at } },
+                "grade": { "record_id": grade, "data": {
+                    "authorship": { "authored_at": at },
+                    "prediction_result_link": { "record_id": link, "revision": 1 } } },
+                "write_confirmed": false
+            })
+        };
+        let first = plan("g1", "l1", "2026-12-30T10:00:00.000Z");
+        let again = plan("g2", "l2", "2026-12-30T10:05:00.000Z");
+        assert_eq!(plan_of(&first), plan_of(&again));
+        let mut rescored = again.clone();
+        rescored["result"]["revision"] = serde_json::json!(3);
+        assert_ne!(plan_of(&first), plan_of(&rescored));
     }
 }

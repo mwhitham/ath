@@ -7,9 +7,9 @@ use crate::model::RecordType;
 
 use super::category::Category;
 use super::classify::{
-    field_rule, record_class, record_day, source_summary_class, supplied_field_class, Class, FieldRule,
+    extension_class, field_rule, record_class, record_day, source_summary_class, supplied_field_class, Class, FieldRule,
 };
-use super::filter::{free_text, Filter, RecordLookup};
+use super::filter::{free_text, is_reference, record_type_of, Filter, RecordLookup};
 use super::permission::{AccessDescription, AccessOperation, RecipientKind};
 
 /// The record types a coach may author (D255, D347).
@@ -106,44 +106,194 @@ pub fn check_write(
     if !access.allows(category, operation, now) {
         return Err(format!("this permission does not let you {operation} {category} records"));
     }
+    let app = access.recipient_kind == RecipientKind::App;
+    // An app's add or deletion needs the level the record is at, as each of its
+    // parts does (D409). A change is checked against what the app was shown,
+    // which needs that level to read.
+    if let (true, Class::In(_, level), AccessOperation::Add | AccessOperation::Delete) =
+        (app, record_class(record_type, data), operation)
+    {
+        if !access.allows_at(category, level, operation, now) {
+            return Err(format!(
+                "this permission does not let you {operation} {category} records at the {level} level"
+            ));
+        }
+    }
     if let Some(existing) = existing {
         let before = self::category(record_type, existing)?;
         if before != category && !access.allows(before, operation, now) {
             return Err(format!("this permission does not let you {operation} {before} records"));
         }
     }
-    if access.recipient_kind == RecipientKind::App && operation == AccessOperation::Add {
-        let added = Added { access, record_type, main: record_class(record_type, data), now };
+    if app && matches!(operation, AccessOperation::Add | AccessOperation::Delete) {
+        // A deletion takes the record as it is stored.
+        let data = if operation == AccessOperation::Delete { existing.unwrap_or(data) } else { data };
+        let parts = Parts::new(access, operation, record_type, data, now);
+        parts.record()?;
         for (name, value) in data.as_object().into_iter().flatten() {
-            added.field(field_rule(record_type, name), name, value)?;
+            parts.field(field_rule(record_type, name), name, value)?;
         }
     }
     Ok(())
 }
 
-/// The parts of a record an app adds (D405). Each part the
-/// classification table puts in its own category needs add access to that
-/// category, as the record's main category does: a field such as a workout's
-/// `route`, each supplied field and summary by its name, and a named time zone,
-/// which is `location`. A part the table does not classify, or account
-/// identity, is refused. Free text is the app's own words for the athlete, so
-/// the app may write it, though it cannot read it back. A change is checked
-/// part by part in [`keep_unread_parts`] instead.
-struct Added<'a> {
+/// Check an app's deletion of a stored record, in its JSON form with its
+/// extensions. [`check_write`] checks its data. Each extension goes with the
+/// record too, so it must be one the app can read and delete, as each part of
+/// the data must be (D409). Any other recipient is checked by [`check_write`]
+/// alone.
+pub fn check_deletion(access: &AccessDescription, record: &Value, now: &str) -> Result<(), String> {
+    let record_type = record_type_of(record).ok_or("the record names no record type")?;
+    let data = record.get("data").cloned().unwrap_or(Value::Null);
+    check_write(access, AccessOperation::Delete, record_type, &data, Some(&data), now)?;
+    if access.is_full() || access.recipient_kind != RecipientKind::App {
+        return Ok(());
+    }
+    let parts = Parts::new(access, AccessOperation::Delete, record_type, &data, now);
+    for (name, _) in record.get("extensions").and_then(Value::as_object).into_iter().flatten() {
+        parts.class(extension_class(name, parts.main), &format!("the extension {name}"))?;
+    }
+    Ok(())
+}
+
+/// Refuse an app's add that links to a record the app cannot see (D409): each
+/// record ID in a link field, and each `{record_id, revision}` reference
+/// anywhere in the data, must name a record the read filter shows the same app.
+/// Otherwise an app could tie its data to a record it may not read, or learn
+/// from the answer that the record exists. `lookup` reads the records as they
+/// are now, with any record the same write adds, such as a photo a log entry
+/// names. Free text is the app's own words, so it is not read. Any other
+/// recipient is not checked here.
+pub fn check_added_links(
+    access: &AccessDescription,
+    record_type: RecordType,
+    data: &Value,
+    now: &str,
+    lookup: &dyn RecordLookup,
+) -> Result<(), String> {
+    if access.is_full() || access.recipient_kind != RecipientKind::App {
+        return Ok(());
+    }
+    let filter = Filter::new(access, now, lookup);
+    for (name, value) in data.as_object().into_iter().flatten() {
+        linked(&filter, field_rule(record_type, name), name, value)?;
+    }
+    Ok(())
+}
+
+fn linked(filter: &Filter<'_>, rule: Option<FieldRule>, path: &str, value: &Value) -> Result<(), String> {
+    let seen = |id: &Value| id.as_str().is_some_and(|id| filter.sees(id));
+    let fine = match rule {
+        _ if value.is_null() => true,
+        Some(FieldRule::Link) => seen(value),
+        Some(FieldRule::Links) => value.as_array().into_iter().flatten().all(seen),
+        Some(FieldRule::Parts(parts)) => {
+            for (key, item) in value.as_object().into_iter().flatten() {
+                let rule = parts.iter().find(|(part, _)| part == key).map(|(_, rule)| *rule);
+                linked(filter, rule, &format!("{path}.{key}"), item)?;
+            }
+            true
+        }
+        Some(FieldRule::FreeText) | None => true,
+        Some(_) => references_seen(filter, value),
+    };
+    if fine {
+        Ok(())
+    } else {
+        Err(cannot_link(path))
+    }
+}
+
+/// Whether every `{record_id, revision}` reference in a value names a record
+/// the filter shows.
+fn references_seen(filter: &Filter<'_>, value: &Value) -> bool {
+    match value {
+        Value::Object(map) if is_reference(value) => {
+            map.get("record_id").and_then(Value::as_str).is_some_and(|id| filter.sees(id))
+        }
+        Value::Object(map) => map.values().all(|item| references_seen(filter, item)),
+        Value::Array(items) => items.iter().all(|item| references_seen(filter, item)),
+        _ => true,
+    }
+}
+
+/// The parts of a record an app adds or deletes (D405, D409). Each part the
+/// classification table puts in its own category needs the operation on that
+/// category at the part's level, as the record's main category does: a field
+/// such as a workout's `route`, which is `location` at the detail level, each
+/// supplied field and summary by its name, and a named time zone, which is
+/// `location` at the summary level. A deletion also needs the app to read each
+/// such part, because it takes the part with the record. A part the table does
+/// not classify, or account identity, is refused. Free text and links go with
+/// the record: free text is what the athlete asked the app to save, and a
+/// deletion leaves a linked record in place. A change is checked part by part
+/// in [`keep_unread_parts`] instead.
+struct Parts<'a> {
     access: &'a AccessDescription,
+    operation: AccessOperation,
     record_type: RecordType,
     main: Class,
+    day: Option<String>,
     now: &'a str,
 }
 
-impl Added<'_> {
+impl<'a> Parts<'a> {
+    fn new(
+        access: &'a AccessDescription,
+        operation: AccessOperation,
+        record_type: RecordType,
+        data: &Value,
+        now: &'a str,
+    ) -> Parts<'a> {
+        Parts {
+            access,
+            operation,
+            record_type,
+            main: record_class(record_type, data),
+            day: record_day(record_type, data, None),
+            now,
+        }
+    }
+
+    /// A deletion takes a record the app can read.
+    fn record(&self) -> Result<(), String> {
+        match self.main {
+            Class::In(category, level)
+                if self.operation == AccessOperation::Delete
+                    && !self.access.reads(category, level, self.day.as_deref(), self.now) =>
+            {
+                Err(format!("this app cannot read this {}, so it cannot delete it", self.record_type))
+            }
+            _ => Ok(()),
+        }
+    }
+
     fn class(&self, class: Class, path: &str) -> Result<(), String> {
+        let operation = self.operation;
+        if operation == AccessOperation::Delete {
+            let reads = match class {
+                Class::In(category, level) => self.access.reads(category, level, self.day.as_deref(), self.now),
+                Class::NeverShared | Class::Unclassified => false,
+            };
+            if !reads {
+                return Err(format!("this app cannot read {path}, so it cannot delete this record"));
+            }
+        }
+        let then = match operation {
+            AccessOperation::Delete => format!("so it cannot delete a record that holds {path}"),
+            _ => format!("so it cannot {operation} {path}"),
+        };
         match class {
-            Class::In(category, _) if self.access.allows(category, AccessOperation::Add, self.now) => Ok(()),
-            Class::In(category, _) => Err(format!("this app may not add {category}, so it cannot add {path}")),
-            Class::NeverShared => Err(format!("{path} is account identity, which an app cannot add")),
+            Class::In(category, level) if self.access.allows_at(category, level, operation, self.now) => Ok(()),
+            Class::In(category, _) => match self.access.permission(category, operation, self.now) {
+                Some(held) => {
+                    Err(format!("this app may {operation} {category} only at the {} level, {then}", held.detail))
+                }
+                None => Err(format!("this app may not {operation} {category}, {then}")),
+            },
+            Class::NeverShared => Err(format!("{path} is account identity, which an app cannot {operation}")),
             Class::Unclassified => {
-                Err(format!("{path} is a name Athletic Standard has not classified, so an app cannot add it"))
+                Err(format!("{path} is a name Athletic Standard has not classified, so an app cannot {operation} it"))
             }
         }
     }
@@ -168,6 +318,10 @@ impl Added<'_> {
 
     fn field(&self, rule: Option<FieldRule>, path: &str, value: &Value) -> Result<(), String> {
         let Some(rule) = rule else { return self.class(Class::Unclassified, path) };
+        // A null holds nothing, as in the merge.
+        if value.is_null() {
+            return Ok(());
+        }
         match rule {
             FieldRule::Record | FieldRule::SourceId => self.zones(value, path),
             FieldRule::In(class) => {
@@ -689,122 +843,138 @@ impl Merge<'_> {
         Ok(sent.map(|_| Value::Array(out)))
     }
 
-    /// Which stored lap each sent lap is, for the stored laps with a hidden
-    /// summary (D405). A lap is known by its start and end
-    /// times when the stored lap has both, otherwise by its label.
+    /// Which stored lap each sent lap is, while any stored lap holds a hidden
+    /// summary (D405, D409). A stored lap is known, in this order, by:
     ///
-    /// - A lap whose times or label appear once among the stored laps and once
-    ///   among the sent laps is that sent lap, wherever it is.
-    /// - A lap known by its times whose times appear nowhere is known by its
-    ///   label instead, when no other stored lap has that label. One sent lap
-    ///   with that label is that lap, so a lap moved with new times, or none,
-    ///   keeps its summaries. Two sent laps with that label cannot be told
-    ///   apart.
-    /// - Otherwise a lap whose times or label appear nowhere was renamed or
-    ///   re-timed in place, so it stays where it was.
-    /// - A lap whose times or label are shared cannot be told apart, so it must
-    ///   come back as it was shown, where it was.
+    /// 1. its start and end times, when no other stored lap has both;
+    /// 2. its label, when no other stored lap has it;
+    /// 3. its start time alone, or its end time alone, when no other stored lap
+    ///    has the same one, so a lap whose other end moved is still known.
     ///
-    /// A lap is refused when the sent lap it would go to has the times or label
-    /// another stored lap is known by, or a label only another stored lap has.
-    /// Two stored laps that would go to one sent lap are refused too.
+    /// The first of these that any sent lap has decides. One sent lap with it
+    /// is that lap, wherever the app put it, and two sent laps with it cannot
+    /// be told apart.
+    ///
+    /// - A stored lap known by none of them, such as one of two laps called
+    ///   "Lap" with no times, must come back as it was shown, where it was.
+    /// - A stored lap whose times and label all changed is the one sent lap
+    ///   left over, when it is the only such lap and that sent lap is where it
+    ///   was. A lap renamed or re-timed in place keeps its summaries.
+    ///
+    /// A lap with a hidden summary that cannot be matched to exactly one sent
+    /// lap this way is refused with the reason, never placed by position, and
+    /// so are two stored laps that would go to one sent lap.
     fn lap_places(&self, path: &str, sent: &[Value], stored: &[&Value]) -> Result<Vec<Option<usize>>, String> {
-        let mut places: Vec<Option<usize>> = vec![None; sent.len()];
-        // The label of a stored lap, when no other stored lap has it.
-        let own_label = |lap: &Value| {
-            lap.get("label")
-                .filter(|label| !label.is_null())
-                .filter(|label| stored.iter().filter(|other| same(other.get("label"), Some(label))).count() == 1)
-                .cloned()
+        let hides = |lap: &Value| {
+            lap.get("source_reported_summaries")
+                .and_then(Value::as_array)
+                .is_some_and(|summaries| summaries.iter().any(|summary| !self.summary_readable(summary)))
         };
-        // Whether `lap` has the times or label that a stored lap other than
-        // `index` is known by, or a label only that stored lap has.
-        let names_other = |index: usize, lap: &Value| {
-            stored.iter().enumerate().filter(|(other, _)| *other != index).any(|(_, other)| {
-                LapIdentity::of(other).names(lap)
-                    || own_label(other).is_some_and(|label| same(lap.get("label"), Some(&label)))
-            })
-        };
-        let lost = |index: usize| {
-            format!(
-                "this app cannot read every summary in {path}, and {path}[{index}] now has the times or label of another lap, so its hidden summaries cannot be placed"
-            )
+        let refused = |index: usize, why: &str| {
+            format!("this app cannot read every summary in {path}, and {path}[{index}] {why}")
         };
         let alike = |index: usize| {
-            format!(
-                "this app cannot read every summary in {path}, and {path}[{index}] has the same times or label as another lap, so it cannot be moved or changed"
-            )
+            refused(index, "has the same times or label as another lap, so it cannot be moved or changed")
         };
-        for (index, lap) in stored.iter().enumerate() {
-            let hidden = lap
-                .get("source_reported_summaries")
-                .and_then(Value::as_array)
-                .is_some_and(|summaries| summaries.iter().any(|summary| !self.summary_readable(summary)));
-            if !hidden {
-                continue;
+        // For each sent lap, the stored lap it is.
+        let mut places: Vec<Option<usize>> = vec![None; sent.len()];
+        let place = |places: &mut Vec<Option<usize>>, from: usize, to: usize| {
+            match places[to] {
+                None => places[to] = Some(from),
+                Some(other) if hides(stored[from]) || hides(stored[other]) => {
+                    return Err(refused(to, "matches two laps, so their hidden summaries cannot be placed"))
+                }
+                // Neither lap holds a hidden summary, so neither is moved.
+                Some(_) => {}
             }
-            let identity = LapIdentity::of(lap);
-            let found: Vec<usize> = (0..sent.len()).filter(|other| identity.names(&sent[*other])).collect();
-            let unique = stored.iter().filter(|other| identity.names(other)).count() == 1;
-            let place = match (unique, found.as_slice()) {
-                (true, [found]) => *found,
-                (true, []) => {
-                    let labelled: Vec<usize> = match (&identity, own_label(lap)) {
-                        (LapIdentity::Times(..), Some(label)) => {
-                            (0..sent.len()).filter(|other| same(sent[*other].get("label"), Some(&label))).collect()
+            Ok(())
+        };
+        let mut lost = Vec::new();
+        let mut unknown = Vec::new();
+        for (index, lap) in stored.iter().enumerate() {
+            let mut known = false;
+            let mut found = Vec::new();
+            for keys in [&[LapKey::Times][..], &[LapKey::Label], &[LapKey::Start, LapKey::End]] {
+                for key in keys {
+                    let Some(value) = key.of(lap) else { continue };
+                    if stored
+                        .iter()
+                        .filter(|other| key.of(other).is_some_and(|other| same(Some(&other), Some(&value))))
+                        .count()
+                        != 1
+                    {
+                        continue;
+                    }
+                    known = true;
+                    for (at, other) in sent.iter().enumerate() {
+                        if key.of(other).is_some_and(|other| same(Some(&other), Some(&value))) && !found.contains(&at) {
+                            found.push(at);
                         }
-                        _ => Vec::new(),
-                    };
-                    let place = match labelled.as_slice() {
-                        [] => index,
-                        [labelled] => *labelled,
-                        [first, ..] => return Err(alike(*first)),
-                    };
-                    if names_other(index, &sent[place]) {
-                        return Err(lost(place));
                     }
-                    place
                 }
-                _ => {
-                    if !same(Some(&sent[index]), Some(&self.shown_lap(lap))) {
-                        return Err(alike(index));
-                    }
-                    index
+                if !found.is_empty() {
+                    break;
                 }
-            };
-            if places[place].is_some() {
+            }
+            match found.as_slice() {
+                [one] => place(&mut places, index, *one)?,
+                [first, ..] if hides(lap) => return Err(alike(*first)),
+                [_, ..] => {}
+                [] if known => lost.push(index),
+                [] => unknown.push(index),
+            }
+        }
+        // A lap known by nothing comes back as it was shown, where it was.
+        for index in unknown {
+            let in_place = places[index].is_none() && same(Some(&sent[index]), Some(&self.shown_lap(stored[index])));
+            if in_place {
+                place(&mut places, index, index)?;
+            } else if hides(stored[index]) {
+                return Err(alike(index));
+            }
+        }
+        // A lap whose times and label all changed is the one lap left over.
+        let left: Vec<usize> = (0..sent.len()).filter(|at| places[*at].is_none()).collect();
+        for index in lost.into_iter().filter(|index| hides(stored[*index])) {
+            if left == [index] {
+                place(&mut places, index, index)?;
+            } else if places[index].is_some() {
+                return Err(refused(
+                    index,
+                    "now has the times or label of another lap, so its hidden summaries cannot be placed",
+                ));
+            } else {
                 return Err(format!(
-                    "this app cannot read every summary in {path}, and two laps match {path}[{place}], so their hidden summaries cannot be placed"
+                    "this app cannot read every summary in {path}, and more than one lap has neither the times nor the label it was known by, so the hidden summaries of {path}[{index}] cannot be placed. Change the times or the label of one lap at a time"
                 ));
             }
-            places[place] = Some(index);
         }
         Ok(places)
     }
 }
 
-/// How a lap is known: its start and end times when it has both, otherwise its
-/// label.
-enum LapIdentity<'v> {
-    Times(&'v Value, &'v Value),
-    Label(Option<&'v Value>),
+/// What a lap is known by.
+#[derive(Clone, Copy)]
+enum LapKey {
+    /// Its start and end times together.
+    Times,
+    /// Its label.
+    Label,
+    /// Its start time alone.
+    Start,
+    /// Its end time alone.
+    End,
 }
 
-impl<'v> LapIdentity<'v> {
-    fn of(lap: &'v Value) -> LapIdentity<'v> {
-        match (lap.get("start_offset_ms"), lap.get("end_offset_ms")) {
-            (Some(start), Some(end)) => LapIdentity::Times(start, end),
-            _ => LapIdentity::Label(lap.get("label")),
-        }
-    }
-
-    /// Whether `lap` has these times, or this label.
-    fn names(&self, lap: &Value) -> bool {
+impl LapKey {
+    /// This key of a lap, when the lap has it.
+    fn of(self, lap: &Value) -> Option<Value> {
+        let part = |name: &str| lap.get(name).filter(|value| !value.is_null()).cloned();
         match self {
-            LapIdentity::Times(start, end) => {
-                same(lap.get("start_offset_ms"), Some(start)) && same(lap.get("end_offset_ms"), Some(end))
-            }
-            LapIdentity::Label(label) => same(lap.get("label"), *label),
+            LapKey::Times => Some(Value::Array(vec![part("start_offset_ms")?, part("end_offset_ms")?])),
+            LapKey::Label => part("label"),
+            LapKey::Start => part("start_offset_ms"),
+            LapKey::End => part("end_offset_ms"),
         }
     }
 }

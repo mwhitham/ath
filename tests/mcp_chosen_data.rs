@@ -583,3 +583,91 @@ fn a_read_by_calendar_day_needs_location_or_a_time_zone_from_the_app() {
     let result = read(&record, &located, "series", days);
     assert!(!failed(&result) && result.to_string().contains(SAVED_ZONE), "{result}");
 }
+
+/// A save of `log` is compared with its preview whatever order the app sends
+/// the inputs in: a chat app can write the same inputs in another order on
+/// the next call.
+#[test]
+fn a_log_save_with_its_inputs_in_another_order_is_compared_with_its_preview() {
+    let (_folder, record) = demo();
+    let knee =
+        json!({ "entry": "left knee pain gradually since yesterday", "answer": { "training_impact": "reduced" } });
+    let reordered =
+        json!({ "answer": { "training_impact": "reduced" }, "entry": "left knee pain gradually since yesterday" });
+    let preview = call(&record, &Access::Full, "log", knee.clone(), Mode::Preview);
+    assert_eq!(preview["structuredContent"]["records"][0]["data"]["problem_status"], "new", "{preview}");
+    let before = reports(&record).len();
+
+    // Another report of the same knee, so the same inputs would now ask
+    // whether it is the same problem.
+    let other = json!({ "entry": "left knee pain gradually since monday", "answer": { "training_impact": "full" } });
+    assert!(!failed(&call(&record, &Access::Full, "log", other, Mode::Save)));
+    let saved = call(&record, &Access::Full, "log", reordered.clone(), Mode::Save);
+    assert!(failed(&saved), "the save differs from the preview the athlete saw: {saved}");
+    assert!(saved.to_string().contains("preview again"), "{saved}");
+    assert_eq!(reports(&record).len(), before + 1, "only the other report was saved");
+
+    // A preview in one order and its save in the other go ahead.
+    assert!(!failed(&call(&record, &Access::Full, "log", knee, Mode::Preview)));
+    let saved = call(&record, &Access::Full, "log", reordered, Mode::Save);
+    assert!(!failed(&saved), "{saved}");
+    assert_eq!(reports(&record).len(), before + 2);
+}
+
+/// A deletion takes every part of the record, so with chosen data the app must
+/// be given each part's category: heart-rate samples need `workout_streams`
+/// (D409).
+#[test]
+fn a_delete_with_chosen_data_needs_each_part_it_takes() {
+    let (_folder, record) = demo();
+    let mut data = current(&record, WORKOUT)["data"].clone();
+    data["heart_rate_samples"] = json!([{ "offset_ms": 0, "bpm": 140 }, { "offset_ms": 1000, "bpm": 142 }]);
+    let revision = correct_fully(&record, WORKOUT, data);
+    let inputs = json!({ "record_id": WORKOUT, "revision": revision });
+    let workouts = chosen(&["completed_workouts", "training_performance"], true);
+    for mode in [Mode::Preview, Mode::Save] {
+        let refused = call(&record, &workouts, "delete", inputs.clone(), mode);
+        assert!(failed(&refused), "{refused}");
+        let said = "this app cannot read heart_rate_samples, so it cannot delete this record";
+        assert!(refused.to_string().contains(said), "{refused}");
+    }
+    assert_eq!(current(&record, WORKOUT)["is_deleted"], false, "the workout is still there");
+    let streams = chosen(&["completed_workouts", "training_performance", "workout_streams"], true);
+    let deleted = call(&record, &streams, "delete", inputs, Mode::Save);
+    assert!(!failed(&deleted), "{deleted}");
+}
+
+/// A save of `grade` plans the grade again from the record, so it is compared
+/// with its preview as a save of `log` is (spec section 12.4).
+#[test]
+fn a_grade_saves_only_what_its_preview_showed() {
+    let (_folder, record) = demo();
+    let prediction = only(&record, "prediction");
+    let result = only(&record, "benchmark_result");
+    let inputs = json!({ "prediction_id": prediction, "result": result });
+    let grades = |record: &Path| {
+        let listed = read(record, &Access::Full, "records_list", json!({ "type": "prediction_grade" }));
+        listed["structuredContent"]["records"].as_array().map_or(0, Vec::len)
+    };
+    let before = grades(&record);
+    let preview = call(&record, &Access::Full, "grade", inputs.clone(), Mode::Preview);
+    assert!(!failed(&preview), "{preview}");
+
+    // Another app corrects the result's score before the athlete approves.
+    let mut data = current(&record, &result)["data"].clone();
+    let score = data["score"].as_object_mut().unwrap();
+    let field = score.keys().next().unwrap().clone();
+    let value = score[&field].as_f64().unwrap();
+    score.insert(field, json!(value + 7.0));
+    correct_fully(&record, &result, data);
+    let saved = call(&record, &Access::Full, "grade", inputs.clone(), Mode::Save);
+    assert!(failed(&saved), "the grade differs from the preview the athlete saw: {saved}");
+    assert!(saved.to_string().contains("preview again"), "{saved}");
+    assert_eq!(grades(&record), before, "nothing was graded");
+
+    // A new preview, and its save goes ahead.
+    assert!(!failed(&call(&record, &Access::Full, "grade", inputs.clone(), Mode::Preview)));
+    let saved = call(&record, &Access::Full, "grade", inputs, Mode::Save);
+    assert!(!failed(&saved), "{saved}");
+    assert_eq!(grades(&record), before + 1);
+}

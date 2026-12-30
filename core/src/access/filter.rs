@@ -404,7 +404,7 @@ pub(super) fn free_text() -> Class {
 
 /// Whether a value is a reference to an exact record revision:
 /// `{record_id, revision}` and nothing else.
-fn is_reference(value: &Value) -> bool {
+pub(super) fn is_reference(value: &Value) -> bool {
     value.as_object().is_some_and(|map| {
         map.len() == 2
             && map.get("record_id").is_some_and(Value::is_string)

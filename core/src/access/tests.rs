@@ -1300,3 +1300,260 @@ fn an_apps_add_needs_add_access_to_each_part_it_holds() {
     };
     assert!(check_write(&service, AccessOperation::Add, workout_type, &route, None, NOW).is_ok());
 }
+
+/// A lap with a hidden summary that its times and its label no longer name
+/// cannot be placed when another lap lost its own too: the change is refused
+/// with the reason, never placed by position.
+#[test]
+fn laps_that_lost_their_times_and_labels_together_are_refused() {
+    let access = app(vec![change(Category::CompletedWorkouts, DetailLevel::Summary)]);
+    let workout_type = crate::model::RecordType::WorkoutSession;
+    let shown_of = |stored: &Value| {
+        let lookup = MemoryLookup::new([stored.clone()]);
+        Filter::new(&access, NOW, &lookup).record(stored).unwrap()["data"].clone()
+    };
+    let merge = |stored: &Value, sent: &Value| {
+        let lookup = MemoryLookup::new([stored.clone()]);
+        keep_unread_parts(&access, workout_type, sent, &stored["data"], NOW, &lookup)
+    };
+    let lost = "this app cannot read every summary in segments, and more than one lap has neither the times nor the label it was known by, so the hidden summaries of segments[0] cannot be placed. Change the times or the label of one lap at a time";
+
+    // Laps with the same label, every time shifted by 30 seconds, then swapped
+    // or left in place: nothing tells them apart.
+    let repeated = workout_with_laps(json!([
+        lap("Lap", Some((0, 600000)), 5000, Some(7)),
+        lap("Lap", Some((600000, 1200000)), 4000, Some(9))
+    ]));
+    let mut shifted = shown_of(&repeated);
+    for lap in shifted["segments"].as_array_mut().unwrap() {
+        for key in ["start_offset_ms", "end_offset_ms"] {
+            lap[key] = json!(lap[key].as_u64().unwrap() + 30000);
+        }
+    }
+    let mut swapped = shifted.clone();
+    swapped["segments"].as_array_mut().unwrap().swap(0, 1);
+    for sent in [&shifted, &swapped] {
+        assert_eq!(merge(&repeated, sent).unwrap_err(), lost, "{sent}");
+    }
+
+    // Laps without times, each renamed, then swapped.
+    let labelled = workout_with_laps(json!([lap("lap 1", None, 5000, Some(7)), lap("lap 2", None, 4000, Some(9))]));
+    let mut renamed = shown_of(&labelled);
+    renamed["segments"][0]["label"] = json!("warm-up");
+    renamed["segments"][1]["label"] = json!("cool-down");
+    renamed["segments"].as_array_mut().unwrap().swap(0, 1);
+    assert_eq!(merge(&labelled, &renamed).unwrap_err(), lost);
+
+    // One lap at a time still works: a lap keeps its start or its end, or it
+    // is the only lap left.
+    let mut boundary = shown_of(&repeated);
+    boundary["segments"][0]["end_offset_ms"] = json!(610000);
+    boundary["segments"][1]["start_offset_ms"] = json!(610000);
+    boundary["segments"].as_array_mut().unwrap().swap(0, 1);
+    let kept = merge(&repeated, &boundary).unwrap();
+    let distance = |lap: &Value| lap["source_reported_summaries"][0]["standard_value"].clone();
+    let hidden = hidden_by_label(&kept);
+    assert_eq!((distance(&kept["segments"][0]), hidden[0].1.clone()), (json!(4000), Some(json!(9))));
+    assert_eq!((distance(&kept["segments"][1]), hidden[1].1.clone()), (json!(5000), Some(json!(7))));
+    let mut one = shown_of(&labelled);
+    one["segments"][1]["label"] = json!("cool-down");
+    let kept = merge(&labelled, &one).unwrap();
+    assert_eq!(
+        hidden_by_label(&kept),
+        vec![("lap 1".to_string(), Some(json!(7))), ("cool-down".to_string(), Some(json!(9)))]
+    );
+}
+
+/// An app's add needs the detail level each part is at, not only the category:
+/// a route is location at the detail level, a time zone name at the summary
+/// level.
+#[test]
+fn an_apps_add_needs_the_level_of_each_part() {
+    let workout_type = crate::model::RecordType::WorkoutSession;
+    let summary_location = app(vec![
+        add(Category::CompletedWorkouts, DetailLevel::Summary),
+        add(Category::Location, DetailLevel::Summary),
+    ]);
+    let mut workout = workout()["data"].clone();
+    for field in ["supplied_fields", "heart_rate_samples", "source_reported_summaries"] {
+        workout.as_object_mut().unwrap().remove(field);
+    }
+    let mut zone_only = workout.clone();
+    zone_only.as_object_mut().unwrap().remove("route");
+    assert!(check_write(&summary_location, AccessOperation::Add, workout_type, &zone_only, None, NOW).is_ok());
+    assert_eq!(
+        check_write(&summary_location, AccessOperation::Add, workout_type, &workout, None, NOW).unwrap_err(),
+        "this app may add location only at the summary level, so it cannot add route"
+    );
+    let detail_location =
+        app(vec![add(Category::CompletedWorkouts, DetailLevel::Summary), add(Category::Location, DetailLevel::Detail)]);
+    assert!(check_write(&detail_location, AccessOperation::Add, workout_type, &workout, None, NOW).is_ok());
+
+    // The record's own category needs its level too: a position recording is
+    // location at the detail level.
+    let position = recording("01930000-0000-7000-8000-000000000094", "position", None)["data"].clone();
+    let recording_type = crate::model::RecordType::DeviceRecording;
+    let only_summary = app(vec![add(Category::Location, DetailLevel::Summary)]);
+    assert_eq!(
+        check_write(&only_summary, AccessOperation::Add, recording_type, &position, None, NOW).unwrap_err(),
+        "this permission does not let you add location records at the detail level"
+    );
+    let detail = app(vec![add(Category::Location, DetailLevel::Detail)]);
+    assert!(check_write(&detail, AccessOperation::Add, recording_type, &position, None, NOW).is_ok());
+}
+
+fn delete(category: Category, detail: DetailLevel) -> CategoryPermission {
+    let mut permission = read(category, detail);
+    permission.operations = vec![AccessOperation::Read, AccessOperation::Delete];
+    permission
+}
+
+/// A deletion takes every part of the record with it, so an app needs to read
+/// each part that has its own category and to delete in that category. Free
+/// text and links go with the record.
+#[test]
+fn an_apps_delete_needs_each_part_it_takes() {
+    let workout_type = crate::model::RecordType::WorkoutSession;
+    let workouts = app(vec![delete(Category::CompletedWorkouts, DetailLevel::Summary)]);
+    let mut plain = workout()["data"].clone();
+    for field in ["supplied_fields", "heart_rate_samples", "route", "source_reported_summaries"] {
+        plain.as_object_mut().unwrap().remove(field);
+    }
+    plain["input_start_timestamp"] = timestamp(None);
+    let delete_of = |access: &AccessDescription, data: &Value| {
+        check_write(access, AccessOperation::Delete, workout_type, data, Some(data), NOW)
+    };
+    assert!(delete_of(&workouts, &plain).is_ok(), "the name and description are free text, which goes with it");
+
+    let with = |field: &str, value: Value| {
+        let mut data = plain.clone();
+        data[field] = value;
+        data
+    };
+    let route = with(
+        "route",
+        json!([{ "recorded_at": "2026-11-20T06:00:00.000Z", "latitude_deg": 51.5007, "longitude_deg": -0.1246 }]),
+    );
+    let zone = with("input_start_timestamp", timestamp(Some("Europe/London")));
+    let unnamed = with("supplied_fields", json!({ "home_gym_gps": "51.5007,-0.1246" }));
+    let samples = with("heart_rate_samples", json!([{ "offset_ms": 0, "bpm": 140 }]));
+    assert_eq!(
+        delete_of(&workouts, &samples).unwrap_err(),
+        "this app cannot read heart_rate_samples, so it cannot delete this record"
+    );
+    // A stored workout keeps no route, which a write moves into a recording of
+    // its own (D350), but an older revision or package can hold one.
+    assert_eq!(
+        delete_of(&workouts, &route).unwrap_err(),
+        "this app cannot read route, so it cannot delete this record"
+    );
+    assert_eq!(
+        delete_of(&workouts, &zone).unwrap_err(),
+        "this app cannot read the time zone name in input_start_timestamp, so it cannot delete this record"
+    );
+    assert_eq!(
+        delete_of(&workouts, &unnamed).unwrap_err(),
+        "this app cannot read supplied_fields.home_gym_gps, so it cannot delete this record"
+    );
+
+    // Reading location is not enough: the app needs to delete in it, at the
+    // level of the part.
+    let reads_location = app(vec![
+        delete(Category::CompletedWorkouts, DetailLevel::Summary),
+        read(Category::Location, DetailLevel::Detail),
+    ]);
+    assert_eq!(
+        delete_of(&reads_location, &route).unwrap_err(),
+        "this app may not delete location, so it cannot delete a record that holds route"
+    );
+    let mut summary_location = delete(Category::Location, DetailLevel::Summary);
+    summary_location.operations.push(AccessOperation::Add);
+    let summary_only = app(vec![delete(Category::CompletedWorkouts, DetailLevel::Summary), summary_location]);
+    assert_eq!(
+        delete_of(&summary_only, &route).unwrap_err(),
+        "this app cannot read route, so it cannot delete this record"
+    );
+    assert!(delete_of(&summary_only, &zone).is_ok());
+    let location = app(vec![
+        delete(Category::CompletedWorkouts, DetailLevel::Summary),
+        delete(Category::Location, DetailLevel::Detail),
+    ]);
+    assert!(delete_of(&location, &route).is_ok());
+    assert!(delete_of(&location, &zone).is_ok());
+
+    // A link goes with the record; the linked record stays.
+    let report_type = crate::model::RecordType::AthleteReport;
+    let soreness = report(
+        "01930000-0000-7000-8000-0000000000ca",
+        "soreness",
+        json!({ "rating": 3, "workout_session_id": "01930000-0000-7000-8000-000000000001" }),
+    )["data"]
+        .clone();
+    let feedback = app(vec![delete(Category::SessionFeedback, DetailLevel::Summary)]);
+    assert!(check_write(&feedback, AccessOperation::Delete, report_type, &soreness, Some(&soreness), NOW).is_ok());
+
+    // A coach, a service, and full access are unchanged.
+    assert!(delete_of(&AccessDescription::full(), &route).is_ok());
+    let service = AccessDescription {
+        recipient_kind: RecipientKind::Service,
+        permissions: vec![delete(Category::CompletedWorkouts, DetailLevel::Summary)],
+        ends_at: None,
+        full: None,
+        author_id: None,
+    };
+    assert!(delete_of(&service, &route).is_ok());
+}
+
+/// An app's add links only to records the app can see: a link field, and a
+/// `{record_id, revision}` reference anywhere in the data. A hidden record
+/// and a missing one get the same answer.
+#[test]
+fn an_apps_add_links_only_to_records_it_can_see() {
+    const WORKOUT: &str = "01930000-0000-7000-8000-000000000001";
+    const PHOTO: &str = "01930000-0000-7000-8000-0000000000c1";
+    const MISSING: &str = "01930000-0000-7000-8000-0000000000cf";
+    let report_type = crate::model::RecordType::AthleteReport;
+    let feedback = app(vec![add(Category::SessionFeedback, DetailLevel::Summary)]);
+    let lookup = MemoryLookup::new([workout(), attachment(PHOTO, false)]);
+    let soreness = |extra: Value| report("01930000-0000-7000-8000-0000000000cb", "soreness", extra)["data"].clone();
+    let linked = |access: &AccessDescription, data: &Value| check_added_links(access, report_type, data, NOW, &lookup);
+    assert!(linked(&feedback, &soreness(json!({ "rating": 3 }))).is_ok());
+    for id in [WORKOUT, MISSING] {
+        assert_eq!(
+            linked(&feedback, &soreness(json!({ "rating": 3, "workout_session_id": id }))).unwrap_err(),
+            "this app cannot see the record named in workout_session_id, so it cannot link to it"
+        );
+    }
+    assert_eq!(
+        linked(&feedback, &soreness(json!({ "rating": 3, "attachment_ids": [PHOTO] }))).unwrap_err(),
+        "this app cannot see the record named in attachment_ids, so it cannot link to it"
+    );
+    let sees = app(vec![
+        add(Category::SessionFeedback, DetailLevel::Summary),
+        read(Category::CompletedWorkouts, DetailLevel::Summary),
+        read(Category::AttachmentsAndFiles, DetailLevel::Summary),
+    ]);
+    let both = soreness(json!({ "rating": 3, "workout_session_id": WORKOUT, "attachment_ids": [PHOTO] }));
+    assert!(linked(&sees, &both).is_ok());
+
+    // A reference to an exact revision, here a goal's evidence.
+    let goal_type = crate::model::RecordType::Goal;
+    let goal = json!({
+        "authorship": authorship(json!({ "author_type": "athlete" }), json!([{ "record_id": WORKOUT, "revision": 1 }])),
+        "title": "Run 10 km"
+    });
+    let goals = app(vec![add(Category::GoalsAndEvents, DetailLevel::Detail)]);
+    assert_eq!(
+        check_added_links(&goals, goal_type, &goal, NOW, &lookup).unwrap_err(),
+        "this app cannot see the record named in authorship, so it cannot link to it"
+    );
+    let goals_and_workouts = app(vec![
+        add(Category::GoalsAndEvents, DetailLevel::Detail),
+        read(Category::CompletedWorkouts, DetailLevel::Summary),
+    ]);
+    assert!(check_added_links(&goals_and_workouts, goal_type, &goal, NOW, &lookup).is_ok());
+
+    // Full access and a coach are not checked here.
+    assert!(linked(&AccessDescription::full(), &both).is_ok());
+    assert!(linked(&coach(vec![]), &both).is_ok());
+}

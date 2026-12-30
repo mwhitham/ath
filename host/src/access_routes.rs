@@ -868,6 +868,19 @@ pub(crate) async fn add_shared(
     };
     let record = decode_data(request.record_type, &data)?;
     check(&writer, &caller, AccessOperation::Add, &record, None)?;
+    // An app links what it adds only to records it can see, so the answer
+    // never says whether a hidden record exists (D409).
+    if let Relation::OwnerApp(..) = &writer.relation {
+        let description = writer.relation.description(&caller);
+        let (record_type, value, at) = (record.record_type(), record.to_value(), now());
+        state
+            .storage
+            .read(&id, move |store| {
+                Ok(access_rules::check_added_links(&description, record_type, &value, &at, &StoreLookup(store)))
+            })
+            .await?
+            .map_err(ApiError::permission_denied)?;
+    }
     let receipt = receipt(&state, &caller, "add_shared_record", idempotency_key(&headers)?, &body);
     let actor = writer.actor.clone();
     let record_id = request.record_id.clone();
@@ -946,6 +959,20 @@ pub(crate) async fn change_shared(
     let writer = writer(&state, &caller, &id, request.tool_version.as_deref()).await?;
     let current = existing(&state, &id, &record_id).await?;
     service_owns(&state, &writer, &id, &record_id).await?;
+    let description = writer.relation.description(&caller);
+    // An app changes only a record it can see. Any other gets the answer a
+    // missing record gets, before the data is checked, so a refused body does
+    // not tell the app the record exists (D409).
+    if matches!(writer.relation, Relation::OwnerApp(..)) {
+        let (shown_to, seen, at) = (description.clone(), current.to_value(), now());
+        let shown = state
+            .storage
+            .read(&id, move |store| Ok(Filter::new(&shown_to, &at, &StoreLookup(store)).shows_record(&seen)))
+            .await?;
+        if !shown {
+            return Err(ApiError::not_found());
+        }
+    }
     let data = match &writer.relation {
         Relation::Coach(_, grant) => {
             coach_writes(current.record_type())?;
@@ -964,7 +991,6 @@ pub(crate) async fn change_shared(
     // record, because an app cannot send a required part it cannot read, such
     // as a meal's description. The lookup reads the linked records from the
     // same store.
-    let description = writer.relation.description(&caller);
     let record_type = current.record_type();
     // A misspelled name, or a value of the wrong kind, is invalid data. It is
     // refused here, in the decoder's words, so the merge does not report it as
@@ -1064,7 +1090,25 @@ pub(crate) async fn delete_shared(
     let writer = writer(&state, &caller, &id, request.tool_version.as_deref()).await?;
     let current = existing(&state, &id, &record_id).await?;
     service_owns(&state, &writer, &id, &record_id).await?;
-    check(&writer, &caller, AccessOperation::Delete, &current.data, Some(&current.data))?;
+    if let Relation::OwnerApp(..) = &writer.relation {
+        // An app deletes only a record it can see, and a deletion takes every
+        // part of it, extensions too, so each must be one the app can read
+        // and delete (D409).
+        let description = writer.relation.description(&caller);
+        let (seen, at) = (current.to_value(), now());
+        let checked = state
+            .storage
+            .read(&id, move |store| {
+                if !Filter::new(&description, &at, &StoreLookup(store)).shows_record(&seen) {
+                    return Ok(None);
+                }
+                Ok(Some(access_rules::check_deletion(&description, &seen, &at)))
+            })
+            .await?;
+        checked.ok_or_else(ApiError::not_found)?.map_err(ApiError::permission_denied)?;
+    } else {
+        check(&writer, &caller, AccessOperation::Delete, &current.data, Some(&current.data))?;
+    }
     let receipt = receipt(&state, &caller, "delete_shared_record", idempotency_key(&headers)?, &body);
     let actor = writer.actor.clone();
     let target = record_id.clone();

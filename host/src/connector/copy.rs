@@ -8,7 +8,9 @@
 //! change log then carries the change to the athlete's computer on its next
 //! `ath host sync`.
 //!
-//! `grade` builds its plan with the library and saves it the same way.
+//! `grade` builds its plan with the library and saves it the same way. A save
+//! of `log` or `grade` plans again from the copy, so it saves only the plan its
+//! preview showed (spec section 12.4).
 //!
 //! Commands that need the athlete's computer are refused: provider
 //! connections, pulls, schedules, keys, skills, models, imports, exports,
@@ -78,7 +80,8 @@ pub type CopyAnswer = (Executed, Option<String>);
 
 impl HostCopy {
     /// Run one call on the copy. `remembered` is the plan the host remembers
-    /// for a `log` save: the preview ran here, or on the athlete's computer.
+    /// for a `log` or `grade` save: the preview ran here, or on the athlete's
+    /// computer.
     pub async fn execute(
         &self,
         call: ToolCall,
@@ -221,7 +224,13 @@ fn save_on(
     let mut shown = format!("ath {}", call.tool.replace('_', " "));
     let request = Request { call, access, receipts, remembered };
     match saved(store, epoch, &request, &path, &mut shown) {
-        Ok((value, note)) => (scrubbed(done(shown, value), &path), note),
+        Ok((value, note)) => {
+            // The save is done, so its preview is too.
+            if call.spec().is_ok_and(local::remembers_preview) {
+                local::forget_shown_preview(call, &path);
+            }
+            (scrubbed(done(shown, value), &path), note)
+        }
         Err(message) => (scrubbed(stopped(shown, &message), &path), None),
     }
 }
@@ -297,6 +306,9 @@ fn saved(
     let (args, _) = arguments(call, tool, &inputs, path)?;
     if tool.path == ["grade"] {
         let plan = grade_plan(store, &args)?;
+        // The grade must be the one the athlete saw in its preview, as a `log`
+        // entry must (D409).
+        shown_plan(call, path, remembered, access, &json::to_value(&plan.preview("")))?;
         let mut changes = grade_changes(&plan);
         changes.receipt = Some(receipts.now.clone());
         changes.expected_access_epoch = epoch;
@@ -494,22 +506,34 @@ fn log_changes(
     let planned = json::to_value(&plan.preview(""));
     if access.description().is_some() {
         access::check_planned(access, &planned)?;
+        access::check_planned_links(access, &planned, store)?;
     }
-    // The save must be what the athlete saw in the preview on this copy (spec
-    // section 12.4), or on the athlete's computer when the preview ran there.
-    // The host remembers each person's previews apart, while this process's
-    // memory holds every person's, so both are checked. The host's plan is the
-    // one the app was shown, so this plan is compared as the app may see it
-    // (D404).
     let (call, path, remembered) = shown;
-    athleticstandard::mcp::local::check_shown_preview(call, path, &planned)?;
+    shown_plan(call, path, remembered, access, &planned)?;
+    Ok(plan.changes())
+}
+
+/// Refuse a save whose plan differs from the plan its preview showed on this
+/// copy (spec section 12.4), or on the athlete's computer when the preview ran
+/// there. The host remembers each person's previews apart, while this
+/// process's memory holds every person's, so both are checked. The host's plan
+/// is the one the app was shown, so `planned` is compared as the app may see
+/// it (D404).
+fn shown_plan(
+    call: &ToolCall,
+    path: &Path,
+    remembered: Option<&super::ShownPlan>,
+    access: &Access,
+    planned: &Value,
+) -> Result<(), String> {
+    athleticstandard::mcp::local::check_shown_preview(call, path, planned)?;
     if let Some(remembered) = remembered {
         let tool = call.spec()?;
-        if !remembered.matches(&access::after(access, tool, &call.inputs, planned, path)?) {
+        if !remembered.matches(&access::after(access, tool, &call.inputs, planned.clone(), path)?) {
             return Err(remembered.refusal(&call.tool));
         }
     }
-    Ok(plan.changes())
+    Ok(())
 }
 
 /// A current record, read as the commands read one: the ID must be a record

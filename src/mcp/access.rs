@@ -355,9 +355,13 @@ pub fn before(access: &Access, tool: &ToolSpec, inputs: &mut Map<String, Value>,
             inputs.insert("data".into(), kept);
         }
         ["delete"] => {
+            // A deletion takes the record with its extensions, so each part
+            // must be one the app can read and delete (D409).
             let id = text("record_id").ok_or("record_id is required")?;
-            let (record_type, existing) = current(&id)?;
-            access::check_write(&description, AccessOperation::Delete, record_type, &existing, Some(&existing), &at)?;
+            current(&id)?;
+            let stored = store.get_record(&id).map_err(|error| error.to_string())?;
+            let stored = stored.ok_or_else(|| format!("record not found: {id}"))?;
+            access::check_deletion(&description, &stored.to_value(), &at)?;
         }
         ["link"] => {
             let result = text("result_id").ok_or("result_id is required")?;
@@ -404,6 +408,36 @@ pub fn check_planned(access: &Access, preview: &Value) -> Result<(), String> {
         access::check_write(&description, AccessOperation::Add, record_type, &data, None, &at)?;
     }
     Ok(())
+}
+
+/// With chosen data, check that every record a preview of `log` would add links
+/// only to records the app can see (D409). A planned record may name another
+/// one the same entry adds, such as a photo.
+pub fn check_planned_links(access: &Access, preview: &Value, store: &Store) -> Result<(), String> {
+    let Some(description) = access.description() else { return Ok(()) };
+    let at = now();
+    let planned: Vec<Value> = preview.get("records").and_then(Value::as_array).cloned().unwrap_or_default();
+    let lookup = PlanLookup { planned: access::MemoryLookup::new(planned.iter().cloned()), store: StoreLookup(store) };
+    for planned in &planned {
+        let Some(record_type) = planned.get("record_type").and_then(Value::as_str).and_then(RecordType::parse) else {
+            continue;
+        };
+        let data = planned.get("data").cloned().unwrap_or(Value::Null);
+        access::check_added_links(&description, record_type, &data, &at, &lookup)?;
+    }
+    Ok(())
+}
+
+/// The records a plan adds, then the record as it is.
+struct PlanLookup<'a> {
+    planned: access::MemoryLookup,
+    store: StoreLookup<'a>,
+}
+
+impl RecordLookup for PlanLookup<'_> {
+    fn current(&self, record_id: &str) -> Option<Value> {
+        self.planned.current(record_id).or_else(|| self.store.current(record_id))
+    }
 }
 
 /// With chosen data, check the attachment records a correction would add: they
