@@ -1,7 +1,7 @@
 # Athletic Standard 3.3.0 — profile fields, food targets, and an MCP connector built into `ath`
 
 Status: **in progress; not released.** The profile fields are built. The connector is
-built. The decisions are D370–D427 in [decisions.md](decisions.md). Progress is in
+built. The decisions are D370–D428 in [decisions.md](decisions.md). Progress is in
 [progress.md](progress.md).
 
 Version 3.3.0 does two things in one release (D375):
@@ -498,7 +498,11 @@ A refusal of an owner action says the action is for the record's owner and names
 access that lists it: full access for an action that changes something, such as
 erasure, and full access or read only for one that only reads, such as `check`. It
 then says how to change the app's access. Naming only full access for a read would
-point the athlete to more access than the tool needs.
+point the athlete to more access than the tool needs. Through a hosted connector, a
+tool that no access can use where the record is gets the refusal that is true there
+first: a tool that needs a secret or a sign-in, and a tool that does not run on a
+copy on the host (D428). Naming an access for such a tool would send
+the athlete to approve the app again for nothing.
 
 With chosen data:
 
@@ -848,17 +852,29 @@ migrate`. The host has no repair, and a repair on a computer saves no revision f
 the record ID the athlete typed in the form (D427). Its preview runs
 `ath erase --json` on the copy, so the form names the same list and counts as on a
 computer. Its save goes through the host's own erasure, which the host API's erasure
-uses too. That erasure refuses when the list is not the one the athlete confirmed. It
-notes an erasure intent in the directory for each record on the list, erases them in
-one write under the access epoch, and then completes each note. A host that starts
-finishes an erasure that stopped, and `ath-host restore` erases each record again
-after it restores an older backup (D264). An erasure that stops takes back the note of
-each record still there. The result has the shape `ath erase` reports. A repeat of the
-same call returns that result from a receipt the directory keeps, and a computer kept
-in step gets the erasure on its next `ath host sync`. An app that cannot show forms is
-told what works, because no terminal reaches the copy: an app that can show forms, a
-main app through the host API, or `ath erase` on a computer kept in step, then `ath
-host sync`.
+uses too. That erasure refuses when the list is not the one the athlete confirmed, and
+when the record is not active, such as one frozen for a move while the form waited. It
+notes an erasure intent in the directory for each record on the list, with the revision
+the athlete confirmed and the stored name of each file. It erases them in one write
+under the access epoch, removes each listed file by its stored name, from the bucket
+too, and then completes each note. A host that starts finishes an erasure that
+stopped, and `ath-host restore` erases each record again after it restores an older
+backup (D264). An erasure that erased nothing takes back its notes at once. When the
+host cannot tell whether the write erased the records, it reads the record and takes
+back the note of each record still there. When it cannot read the record either, the
+notes stay. A later start, retry, or restore then erases a noted record only when it,
+and every record that depends on it now, are on the confirmed list at the confirmed
+revisions, or at an older revision after a restore (D428). So a record that changed,
+or that a new record depends on, stays, and so does each noted record it depends on.
+When the records are gone, the answer is the result `ath erase` reports, even when a
+file is not removed yet. The summary then says so, and the note of that file stays
+until a host that starts removes it. A repeat of the same call returns that result
+from a receipt the directory keeps, and a computer kept in step gets the erasure on
+its next `ath host sync`. An app that cannot show forms is told what works, because no
+terminal reaches the copy: a chat app that can show forms and that the athlete
+approved with full access, a main app through the host API, or `ath erase` on a
+computer kept in step, then `ath host sync`. A result on a copy never shows the host's
+own folder (D428).
 
 MCP has no retry key, so the same save with the same inputs from the same app within
 10 to 20 minutes counts as one request (D389). The repeat says so: its summary gives
@@ -943,12 +959,18 @@ features (D382):
   read counts stay, because they hold no values (D391, D413). A coach who deletes
   their account loses their name and account row, and their reads stay under their
   principal ID.
-- **Erasure:** an erasure removes a record, every record that depends on it, and
-  their history for good (D107). A main app erases through the host API. A chat app
-  the athlete approved with full access erases on a copy, after the athlete types the
-  record ID in the app's form. Both note an erasure intent for each record before they
-  erase, so a restore from an older backup erases those records again. A refused or
-  stopped erasure takes back the notes of the records it left (D264, D427).
+- **Erasure:** an erasure removes a record, every record that depends on it, their
+  history, and their files for good (D107). A main app erases through the host API. A
+  chat app the athlete approved with full access erases on a copy, after the athlete
+  types the record ID in the app's form. Both note an erasure intent for each record
+  before they erase, so a restore from an older backup erases those records again. An
+  erasure that `ath host sync` brings is noted in the same way. Each note names the
+  stored name of an attached file, so the host removes the file by that name, from the
+  bucket too. An erasure that erased nothing takes back its notes. When the host cannot
+  tell whether an erasure erased the records, and cannot read the record, the notes
+  stay. The host then erases only what the athlete confirmed, as section 15.3 says.
+  With libSQL storage, a host that starts leaves an erasure less than 30 minutes old to
+  the host process that may still be making it (D264, D427, D428).
 - **Export:** the athlete downloads everything the host holds about them, from
   `/account/export`: a zip with the package of each copy of their records on the
   host, in any state, and `directory.json`, the host's rows about them, with the
@@ -1050,7 +1072,9 @@ unlinked (D407, D408), chat app approvals and consents, the audit log, deletion
 records, and deletion requests,
 which keep each unfinished deletion from the account page (D401). Step 3 also
 records when each app first used its record, so an app the athlete approves before
-its first use counts as unused until then (D398).
+its first use counts as unused until then (D398). Each erasure note gains the
+erasure it belongs to, the revision the athlete confirmed, the stored name of a file,
+and when the host saw the record gone (D428).
 
 ## 17. Docs
 

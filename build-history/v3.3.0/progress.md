@@ -1,7 +1,7 @@
 # v3.3.0 progress
 
 Status: **in progress; not released.** The plan is [spec.md](spec.md), and the
-decisions are D370–D427 in [decisions.md](decisions.md).
+decisions are D370–D428 in [decisions.md](decisions.md).
 
 ## Part A. Profile fields and food targets
 
@@ -1292,6 +1292,112 @@ host. This replaces D424's refusal of `erase` on a copy, and keeps its refusals 
   record. They hold an ID with no name, the data categories, the days, and the counts,
   and no health values, so the operator's breach report still names everyone who read
   the record before it was deleted. No code changed.
+
+## Review of erase on a copy on the host
+
+A review of D427, with each finding checked a second time, confirmed 14 problems. All
+14 are fixed. A second review of the fixes found 7 more, and they are fixed too. The
+rules are D428.
+
+- **An erasure whose form waited still ran after the owner's main app froze the
+  record for a move: fixed (D428).** The host's erasure and a save on a copy now read
+  the record's state after the access epoch, and refuse unless the record is active.
+  A freeze raises the access epoch. Test:
+  `an_erasure_whose_form_waited_is_refused_when_the_record_freezes_for_a_move`.
+- **With libSQL storage, an erased photo stayed in the bucket for good, and the result
+  counted 0 files: fixed (D428).** Each note of an attachment holds its file's stored
+  name, and the host deletes each listed file from the bucket by that name. Test:
+  `an_erased_photo_leaves_the_bucket_when_the_working_copy_holds_no_photo`.
+- **An erasure that removed the records but not a file answered status 1 with no
+  receipt, and the audit log said read: fixed (D428).** It now answers with the result
+  `ath erase` reports and says how many files stay. It keeps the receipt and logs a
+  change. The host removes the file when it next starts. Test, on Unix only:
+  `an_erasure_whose_photo_stays_says_the_records_are_gone_and_the_host_removes_it_later`.
+- **No test reached the list check inside the erasure's write, and a test comment said
+  one did: fixed (D428).** That step is now the public function `erase_if_unchanged`,
+  which a test calls directly, and the comment is corrected. Test:
+  `the_step_that_erases_erases_nothing_when_the_list_changed_after_the_notes`.
+- **When the host could not read the record after a stopped erasure, a later start
+  could erase records and revisions the athlete never confirmed: fixed (D428).** Each
+  note now names its erasure and the confirmed revision. A later start erases a noted
+  record only when it, and every record that depends on it now, are on the confirmed
+  list at the confirmed revisions. The host also tries again every 30 seconds for 10
+  minutes. Test: `a_host_that_starts_erases_no_more_than_the_athlete_confirmed`.
+- **Spec sections 15.3 and 15.4 said a stopped erasure takes back its notes, and left
+  out the case where the notes stay: fixed (D428).** The spec now says when the notes
+  stay and what the host erases later, in sections 13.1, 15.3, 15.4, and 16. No test,
+  because only text changed.
+- **With libSQL storage, a host that starts finished the notes of an erasure that
+  another host process was still making: fixed (D428).** A start leaves an erasure
+  whose newest note is less than 30 minutes old, and finishes it once that time has
+  passed. The erasure never writes more than 5 minutes after its notes. Test:
+  `a_host_that_starts_leaves_a_young_erasure_of_another_process_alone`.
+- **Through a hosted connector, the refusal of a tool that does not run on a copy,
+  such as `pull`, said full access could use it: fixed (D428).** The refusal that is
+  true on the copy now comes first. Test:
+  `a_tool_no_access_can_use_on_the_copy_is_not_sent_to_full_access`.
+- **A refusal from the library's erasure on a copy showed the host's own folder: fixed
+  (D428).** Test: `a_refused_erase_on_the_copy_shows_no_host_folder`.
+- **A new generated docs sentence and a guide sentence were too long: fixed.** The
+  longest new sentence has 25 words. No test, because only text changed.
+- **D427 cited D384 for the rule that a result on a copy never shows the host's own
+  folder, but D384 does not hold that rule: fixed (D428).** D428 and spec section 15.3
+  now state the rule and its reason. No test, because only text changed.
+- **The refusal for an app without forms did not say that the other chat app needs
+  full access, and the guide did not explain "main app": fixed (D428).** Test,
+  updated: `an_app_without_forms_is_told_what_erases_a_copy`.
+- **The check that the host's folder is absent from a preview could never fail on
+  Windows, because JSON text doubles each backslash: fixed.** The helper
+  `assert_no_host_folder` now checks every string value. Test, updated:
+  `an_erase_on_the_copy_goes_through_the_host_s_erasure_and_reaches_the_computer`.
+
+The second review's findings:
+
+- **With libSQL storage, an erasure that `ath host sync` brings left the erased photo
+  in the bucket: fixed (D428).** The host now notes each record the merge erases, with
+  its file's stored name, and removes each file after the merge. Test:
+  `a_synced_erasure_removes_the_photo_from_the_bucket_when_the_working_copy_holds_no_photo`.
+- **`ath-host restore` kept a noted record whose revision in the backup was older
+  than the confirmed one, so a record the erasure may have removed came back: fixed
+  (D428).** A restore erases a noted record at the confirmed revision or an older one.
+  A newer revision still keeps it. Tests:
+  `a_restore_erases_a_record_the_athlete_confirmed_at_a_later_revision` and
+  `a_restore_covers_older_revisions_and_never_newer_ones`.
+- **With libSQL storage, a changed access epoch or a commit conflict was treated as an
+  erasure whose outcome is unknown: fixed (D428).** Nothing was saved, so the host now
+  takes back the notes at once. Test:
+  `a_changed_epoch_with_libsql_storage_is_a_certain_refusal`.
+- **The decision draft and the message for an erasure whose outcome is unknown did not
+  say which records stay as the code does: fixed (D428).** Both now match the code. No
+  new test, because `a_host_that_starts_erases_no_more_than_the_athlete_confirmed`
+  already covers the rule.
+- **A staged write's commit carried no access epoch, so it could save after a freeze:
+  fixed (D428).** It now writes under the epoch. The move page says what happens to a
+  write that began before the freeze. Test:
+  `a_staged_commit_that_waits_through_a_freeze_saves_nothing`.
+- **With folder storage, a file that the host's second try removed was not counted:
+  fixed (D428).** Test: `a_file_the_second_try_removes_is_counted`.
+- **The decision draft cited D266 for keeping the host's paths out of results, and
+  D266 does not say that: fixed (D428).** The reason now cites no decision. No test,
+  because only text changed.
+
+- **Open:** a restore still applies a completed note at any revision (D264). So a
+  record that depended on the erased one when the backup was made, and was unlinked
+  before the erasure, is erased by the restore too.
+- **Open:** the retry after the host cannot read the record, and the 5-minute limit on
+  the erasure's write, have no test of their own. A test needs a fault or time setting
+  in the host.
+- **Open:** the new erasure note columns are in directory step 3, which is not
+  released. A development directory that an earlier build of this branch already moved
+  to step 3 does not get them.
+- **Open:** the glossary has no entry for "main app", so the guide links to "What a
+  coach or app sees" instead.
+- Checks on macOS: `cargo fmt --check` and
+  `cargo clippy --workspace --all-targets -- -D warnings` clean;
+  `cargo test --workspace`: 1,606 passed, 0 failed, 18 ignored; the run left no
+  folder straight in the temporary folder; the npm typecheck and tests: 112 passed,
+  2 skipped; `cargo test --test docs_site`: 14 passed; Vale found no errors on the 5
+  changed docs pages, and Mintlify found no build errors or broken links.
 
 ## Part B, step 6 review
 

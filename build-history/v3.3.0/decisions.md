@@ -3520,3 +3520,201 @@ Rejected alternatives:
   may not see, and erasing is an owner action (spec section 13.1).
 - Leave the notes of an erasure that stopped. Rejected because the next start would
   then erase records the athlete was told stayed, at whatever revision they had then.
+
+## D428. An erasure on the host erases only what the athlete confirmed, answers what it did, and removes each file it lists
+
+An erasure on a host, through the host API, through `erase` on a copy (D427), or
+through `ath host sync`, follows these rules:
+
+- **A move stops it.** The host's erasure reads the record's state again after it
+  reads the access epoch, and refuses unless the record is active. A save on a copy
+  does the same. `move/freeze` raises the access epoch right after it marks the record
+  frozen. So an erasure whose form waited while the owner's main app froze the record
+  erases nothing. Every write reads the epoch before the record's state. A staged
+  write's commit now does too, and writes under that epoch. So a write that began
+  before the freeze saves before the final package is made, or it saves nothing, and
+  the final package stays the one the move checks.
+- **Its notes hold the list.** Each erasure note names its erasure, with an ID the notes
+  of one erasure share. It names the record's revision on the list the athlete
+  confirmed, and for an attachment, the stored name of its file. `erased_at` says when
+  the host saw the record gone. These are new columns in directory step 3, which 3.3.0
+  adds and has not released. A statement writes up to 200 notes, because each note now
+  has four values of its own.
+- **An erasure that erased nothing takes back its notes at once.** This covers an access
+  epoch that changed, a list that changed, a revision that is not current, and a record
+  that was busy for more than 5 minutes. The host does not read the record again for
+  these. With libSQL storage, a changed epoch and a commit conflict stop the write
+  before the server saves any row. So they are certain refusals too, and they get the
+  answer that folder storage gives.
+- **When the records are gone, the answer says so.** That holds when a file could not be
+  removed, and when the host could not tell at first and then read the record. On a
+  copy the answer is the result `ath erase` reports, with status 0. When a file is not
+  removed yet, the summary says how many, and that the host tries again when it next
+  starts. The receipt is kept, so a retry gets the first result, and the audit log
+  records a change. The library's sentence about the next `ath` command is not shown,
+  because no `ath` command runs on a copy on a host.
+- **Each listed file goes by its stored name.** With libSQL storage, the host deletes
+  each listed file from the bucket, whatever the working copy holds. The result counts
+  the files deleted there. With folder storage, the host also finishes the removals
+  that the library noted in the record. A file that the library could not remove, and
+  that the host's second try removed, counts as removed. A note whose file stays is
+  marked erased and stays unfinished. A host that starts removes the file and completes
+  the note. A saved write whose bucket delete fails is no longer a failed write: the
+  failure is logged.
+- **An erasure that `ath host sync` brings works the same way.** Before the merge, the
+  host notes each record it erases: the record that each erasure marker names, and
+  every record that depends on it on the host. Each note has the stored name of its
+  file. After the merge, the host removes each file by that name, from the bucket too,
+  and completes the notes as above. A noted record that the merge left gets its note
+  taken back. The merge's answer does not change. A file that stays is logged, and a
+  host that starts removes it. Only a chat app that erased on a copy tells the athlete
+  that a file is not removed yet.
+- **When the host cannot tell.** The host may not know whether the write erased the
+  records, such as when a commit's reply is lost. Then it reads the record. When every
+  listed record is gone, the erasure is done. When some are still there, it takes back
+  their notes. When it cannot read the record either, the notes stay. The answer says
+  that the host could not tell, which records it erases once it can read the record
+  and which stay, as the next rule says, and to try again later. The host tries again
+  every 30 seconds for 10 minutes, and then at its next start.
+- **A note never erases more than the athlete confirmed.** This holds at a start, in a
+  retry, and in a restore. A note of an erasure the host could not tell whether it made
+  erases its record only when that record, and every record that depends on it now,
+  is on the confirmed list at the confirmed revision. So a record stays when its
+  revision changed, or when a new record depends on it. Each noted record that it
+  depends on stays too, because erasing a record erases every record that depends on
+  it. The confirmed records that depend on it are erased, unless they changed or
+  gained a dependent themselves. The note of each record that stays is taken back, and
+  the log says how many records stayed. The athlete can erase what stayed again, with
+  a form that shows the new list.
+- **A restore covers older revisions.** A restore puts back a backup made before the
+  erasure, so a noted record may be at an older revision there. The restore erases it
+  at the confirmed revision or an older one. Every record that depends on it in the
+  backup must still be a noted record. A newer revision still keeps the record. A start
+  and a retry keep the exact revision.
+- **A note whose record the host saw gone is applied again at any revision,** as D264
+  does after a restore. So the operator's step after a provider restore, which marks
+  notes unfinished, still erases each record again. A note with no erasure ID, written
+  before 3.3.0 or by `ath host sync`, is applied as before. A note of a sync now names
+  the stored name of its file, so the host removes that file too.
+- **A start leaves a young erasure of another process alone.** With libSQL storage,
+  several host processes can run at once. A host that starts leaves an unfinished
+  erasure alone while its newest note is less than 30 minutes old, because another
+  process may still be making it. It finishes that erasure once the 30 minutes have
+  passed. The host's erasure never makes its write more than 5 minutes after its
+  notes. With folder storage one process owns the data folder, so a start finishes
+  every note.
+- **A refusal is true for where the record is.** Through a hosted connector, some tools
+  run with no access there. Each gets the refusal that is true there, before the access
+  refusal. These are a tool that needs a secret or a sign-in, and a tool that does not
+  run on a copy on the host, such as `pull`. So the athlete is never told to approve the
+  app again with full access for a tool that full access cannot use there.
+- **A result on a copy never shows the host's own folder.** That includes a refusal
+  from the library's erasure, whose words can name the copy's file. D427 cited D384 for
+  this rule, but D384 does not hold it. The rule came with the hosted connector's code,
+  with no decision and no sentence in the spec. It is stated here, and in spec section
+  15.3.
+- **The refusal for an app without forms names full access.** It says to erase from a
+  chat app that can show forms and that the athlete approved with full access. It
+  explains a main app as an app that gets the whole record.
+
+The reasons:
+
+- On MCP 2025-11-25, a form waits up to 10 minutes inside one call. The connector found
+  the copy's state before the form. A freeze needs only the owner's main app, and it
+  raised no epoch. So an erasure could run on a frozen record. The destination then kept
+  erased records, or the move failed after the source retired.
+- With libSQL storage, the working copy holds no photo until an export asks for one. The
+  write deleted bucket objects only for the files that left the working copy. So an
+  erased photo stayed in the bucket for good, even after the whole copy was deleted,
+  and the result counted 0 files where the form said 1.
+- An erasure that removed the records and then could not remove a file answered status
+  1, kept no receipt, and logged a read. The records were gone. The chat, the audit
+  log, and a retry all said otherwise.
+- A note kept only the record ID. A start erased the record at whatever revision it had
+  then, with every record that depended on it by then. So a record linked to the
+  workout after the athlete confirmed was erased too. D403 says the typed ID holds only
+  for the list shown, at the revisions shown.
+- A start finished every unfinished note. With libSQL storage, another process could be
+  between its notes and its write. It then answered that nothing was erased while the
+  starting host erased it all.
+- A chat app with chosen data that called `pull` on a copy was told that full access can
+  use it. With full access it was then refused, because `pull` does not run on a copy.
+- The host's paths name its data folder and the athlete IDs of the copies on it. An app
+  has no use for them.
+- With libSQL storage, a sync merge erased in the working copy, which holds no photo.
+  Its notes had no stored name. So an erased photo stayed in the bucket for good, and
+  the page about the bucket said otherwise.
+- A restore required the exact revision the athlete confirmed. A backup is older than
+  the erasure, so a record that the erasure may in fact have removed came back, and
+  its note was taken back. D264 says a restore erases each record again.
+- With libSQL storage, a changed epoch answered as a failure of the host. The host then
+  read the record again. When that read failed, the notes stayed, and a later retry
+  erased the records. Yet nothing had been written, and the athlete had been told to
+  try again.
+- A staged write's commit carried no epoch. A commit that passed its state check just
+  before a freeze could save after the final package, and the destination would lack
+  it.
+- A file that the host's second try removed was not counted, so the result could say 0
+  files where the form said 1 and the file was gone.
+- The athlete can choose what to do with a record that came to depend on an erased one
+  later. Erasing it takes that choice away. Leaving every confirmed record leaves what
+  the athlete asked to erase, when most of it can go without touching anything new.
+  This rule keeps the athlete in control and stores no health data: the notes hold IDs,
+  revisions, and file names made from record IDs.
+
+This changes D427: its erasure rules, the 400 notes in each statement, and its citation
+of D384 for the host's own path. It extends D264: a note holds the confirmed list, a
+start finishes only that list, a restore covers older revisions of it, and the note of
+a synced erasure names its file. It extends D267 and D262: the freeze raises the access
+epoch, and a staged write's commit writes under it. It keeps D403 for an erasure the
+host finishes later. It changes spec sections 13.1, 15.3, 15.4, and 16.
+
+Rejected alternatives:
+
+- Erase a noted record at whatever revision it has at the next start, as D264 did.
+  Rejected because it erases records and revisions the athlete never saw (D403).
+- Erase the whole noted list, with the records that came to depend on it later.
+  Rejected because it erases what the athlete did not confirm.
+- Take back every note of an erasure whose list changed, the confirmed records too.
+  Rejected because it leaves confirmed records that can go without touching anything
+  new.
+- Refuse every write to a record while its erasure notes are unfinished. Rejected
+  because every write path of the host would need the directory's check. With libSQL
+  storage, other host processes write too. The retry and the rule above keep the gap
+  short, and never erase more than the athlete confirmed.
+- Keep a heartbeat of each running host process in the directory, so a start finishes
+  only the notes of a process that stopped. Rejected because it needs a new table and a
+  task in every process. A time limit on the erasure's write and a wait on its notes
+  give the same result with what the notes already hold.
+- Answer an erasure whose file stays as stopped, with status 1, in the library's
+  words. Rejected because the records are gone, and the audit log and a retry would
+  say otherwise.
+- Keep the library's sentence about the next `ath` command. Rejected because no `ath`
+  command runs on a copy on a host.
+- Check the record's state only when the connector finds the copy. Rejected because a
+  form can wait 10 minutes inside the call.
+- Check the state in the connector only. Rejected because the host API's route shares
+  the erasure. Without the epoch raise, a short gap stays between the check and the
+  write.
+- Count the erased files from the working copy. Rejected because a working copy holds
+  no photo until an export asks for one.
+- For a sync, note only the records that the computer's markers name. Rejected because
+  the host can hold a photo that depends on an erased record and that the computer
+  never had. The merge erases it too, and its file needs a name.
+- Find the files a write removes from the rows its changeset deletes. Rejected because
+  a deleted row in a changeset holds only its key, so the stored name is gone by then.
+- In a restore, keep the exact revision. Rejected because a record that the erasure
+  may have removed then comes back and is never erased again.
+- In a restore, erase a noted record at any revision. Rejected because a newer revision
+  is one the athlete never saw.
+- Leave the staged write's commit as it was and narrow the move page's sentence.
+  Rejected because a commit could then save after the final package, and the
+  destination would not have it.
+- Keep a changed epoch with libSQL storage as a failure of the host. Rejected because
+  the host then reads the record again, and a failed read leaves notes that a retry
+  erases later, though nothing was written.
+- Keep each erasure's list in a table of its own. Rejected because each note already
+  names one record. Columns keep the list in the same rows, which go with the copy's
+  other rows when the copy is deleted.
+- Keep the access refusal first for a tool that does not run where the record is.
+  Rejected because it sends the athlete to approve the app again for nothing.
