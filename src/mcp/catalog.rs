@@ -208,10 +208,12 @@ pub const TOOLS: &[ToolSpec] = &[
 ];
 
 /// The commands a host runs on the copy of a record it keeps (spec section
-/// 15.3, D380). A host refuses every other tool on a copy. Most need the
-/// athlete's computer, and the refusal names the command to run there.
-/// `migrate`, `repair`, and `erase` do not, and their refusals name the
-/// route that works for a copy (D424).
+/// 15.3, D380). `erase` runs through the host's own erasure, for an app with
+/// full access and the ID the athlete typed in the form (D427).
+/// A host refuses every other tool on a copy. Most need the athlete's
+/// computer, and the refusal names the command to run there. `migrate` and
+/// `repair` do not, and their refusals name the route that works for a copy
+/// (D424).
 pub const ON_HOST_COPY: &[&[&str]] = &[
     &["records", "list"],
     &["records", "show"],
@@ -225,6 +227,7 @@ pub const ON_HOST_COPY: &[&[&str]] = &[
     &["grade"],
     &["correct"],
     &["delete"],
+    &["erase"],
     &["link"],
 ];
 

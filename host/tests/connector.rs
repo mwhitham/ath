@@ -6,7 +6,7 @@
 
 mod support;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -1291,20 +1291,17 @@ fn an_approved_app_reads_and_saves_on_the_copy_on_the_host() {
     assert!(import["inputSchema"]["properties"].get("path").is_none(), "a hosted tool names no file: {import}");
 }
 
-/// A migration, a repair, and an erase do not run on a copy on the host. Each
-/// refusal says what is true for a copy, which may have no record on any
-/// computer, and names the route that works.
+/// A migration and a repair do not run on a copy on the host. Each refusal
+/// says what is true for a copy, which may have no record on any computer, and
+/// names the route that works. An erase runs there, through the host's own
+/// erasure (see below).
 #[test]
-fn a_migration_a_repair_and_an_erase_on_the_copy_say_what_works_instead() {
+fn a_migration_and_a_repair_on_the_copy_say_what_works_instead() {
     let connected = connector_host();
-    let id = connected.host_copy("athlete-1");
+    connected.host_copy("athlete-1");
     let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
     approve(&approval_link(&chat.call("stats", json!({}))), "athlete-1", &[("level", "full")]);
-    let options = ListOptions { record_type: None, include_deleted: false, limit: 1 };
-    let listed = runtime().block_on(connected.host.state.storage.read(&id, move |store| store.list_records(&options)));
-    let record = listed.unwrap().remove(0);
-    let erase = json!({ "record_id": record.record_id, "revision": record.current_revision });
-    let expected: [(&str, Value, &[&str]); 3] = [
+    let expected: [(&str, Value, &[&str]); 2] = [
         ("migrate", json!({}), &["does not run on the copy", "needs no update", "`ath-host migrate`", "`ath migrate`"]),
         (
             "repair",
@@ -1317,7 +1314,6 @@ fn a_migration_a_repair_and_an_erase_on_the_copy_say_what_works_instead() {
                 "`ath repair`",
             ],
         ),
-        ("erase", erase, &["does not run on the copy", "`ath host connect`", "`ath erase`", "`ath host sync`"]),
     ];
     for (tool, inputs, words) in expected {
         let refused = chat.call(tool, inputs);
@@ -1328,11 +1324,528 @@ fn a_migration_a_repair_and_an_erase_on_the_copy_say_what_works_instead() {
             assert!(said.contains(words), "{tool}: expected {words:?} in {said}");
         }
     }
-    let still = runtime().block_on(connected.host.state.storage.read(&id, {
-        let record_id = record.record_id.clone();
-        move |store| store.get_record(&record_id)
-    }));
-    assert!(still.unwrap().is_some(), "nothing was erased");
+}
+
+// ---- Erasing on the copy ------------------------------------------------------------------
+
+/// A chat app that shows forms, approved for the copy with full access. It
+/// types `id` when a form asks for one.
+fn forms_chat(connected: &Connected, modern: bool, id: &str) -> Chat {
+    let (url, token) = (connected.host.url.clone(), connected.chat_token("athlete-1", "chat-app"));
+    let forms = json!({ "elicitation": { "form": {} } });
+    let mut chat = if modern { Chat::modern(&url, token, forms) } else { Chat::legacy(&url, token, forms) };
+    approve(&approval_link(&chat.call("stats", json!({}))), "athlete-1", &[("level", "full")]);
+    chat.answer = json!({ "action": "accept", "content": { "id": id } });
+    chat
+}
+
+/// Call `erase` and answer its form, on either protocol: the result, the
+/// form's message, and on MCP 2026-07-28 the second call, which a retry after
+/// a lost reply sends again.
+fn erase_through_form(chat: &mut Chat, inputs: &Value) -> (Value, String, Option<Value>) {
+    if !chat.modern {
+        let asked = chat.asked.len();
+        let result = chat.call("erase", inputs.clone());
+        let form = chat.asked.get(asked).map(|form| form["message"].to_string()).unwrap_or_default();
+        return (result, form, None);
+    }
+    let first = chat.call("erase", inputs.clone());
+    if first["resultType"] != "input_required" {
+        return (first, String::new(), None);
+    }
+    let form = first["inputRequests"]["confirm"]["params"]["message"].to_string();
+    let second = json!({ "name": "erase", "arguments": inputs.clone(),
+        "inputResponses": { "confirm": chat.answer.clone() }, "requestState": first["requestState"].clone() });
+    (chat.request("tools/call", second.clone())["result"].clone(), form, Some(second))
+}
+
+/// What `erase` reports on a computer with the demo record, for the same
+/// inputs and the ID typed in its form.
+fn erased_on_a_computer(inputs: &Value) -> Value {
+    let record = demo_record();
+    let call = |mode, confirmation: Option<&str>, confirmed_list: Option<String>| ToolCall {
+        tool: "erase".into(),
+        inputs: inputs.as_object().cloned().unwrap(),
+        mode,
+        confirmation: confirmation.map(str::to_string),
+        confirmed_list,
+        agent: None,
+        agent_version: None,
+        files: Vec::new(),
+    };
+    let run = |call: ToolCall| {
+        athleticstandard::mcp::local::execute(&call, &record, &BTreeMap::new(), &Access::Full, true, None).unwrap()
+    };
+    let preview = run(call(athleticstandard::mcp::run::Mode::Preview, None, None)).value.unwrap();
+    let tool = athleticstandard::mcp::catalog::find("erase").unwrap();
+    let list = athleticstandard::mcp::confirm::shown(tool, &preview).unwrap().list;
+    run(call(athleticstandard::mcp::run::Mode::Save, Some(WORKOUT), list)).value.unwrap()
+}
+
+/// The record IDs in an `erase` result, sorted.
+fn erased_ids(result: &Value) -> Vec<String> {
+    let mut ids: Vec<String> = result["erased_record_ids"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no erased_record_ids in {result}"))
+        .iter()
+        .map(|id| id.as_str().unwrap().to_string())
+        .collect();
+    ids.sort();
+    ids
+}
+
+/// The records each erasure note of this copy names, sorted, and how many
+/// notes are not finished on the whole host.
+fn erasure_notes(connected: &Connected, id: &str) -> (Vec<String>, usize) {
+    let directory = &connected.host.state.directory;
+    let mut noted: Vec<String> =
+        runtime().block_on(directory.erasure_intents(id)).unwrap().into_iter().map(|(_, record, _)| record).collect();
+    noted.sort();
+    (noted, runtime().block_on(directory.unfinished_erasure_intents()).unwrap().len())
+}
+
+fn copy_holds(connected: &Connected, id: &str, record_id: &str) -> bool {
+    let record_id = record_id.to_string();
+    runtime()
+        .block_on(connected.host.state.storage.read(id, move |store| store.get_record(&record_id)))
+        .unwrap()
+        .is_some()
+}
+
+/// The copy's own file, for a change made beside the host, as a wearable
+/// sync would make it on a computer.
+fn copy_file(connected: &Connected, id: &str) -> PathBuf {
+    runtime().block_on(connected.host.state.storage.read(id, |store| Ok(store.path().to_path_buf()))).unwrap()
+}
+
+/// The copy `id` on this host, for athlete-1 and the chat app `chat-app`, as
+/// the connector finds it for a call.
+fn copy_home(connected: &Connected, id: &str) -> ath_host::connector::copy::HostCopy {
+    let athlete = runtime().block_on(connected.host.state.directory.athlete(id)).unwrap().unwrap();
+    ath_host::connector::copy::HostCopy {
+        state: connected.host.state.clone(),
+        athlete,
+        principal_id: connected.principal("athlete-1"),
+        client_id: "chat-app".into(),
+        database_id: copy_database_id(connected, id),
+    }
+}
+
+/// The code of the list the form for `erase` names on the demo record, for
+/// these inputs.
+fn demo_erase_list(inputs: &Value) -> Option<String> {
+    let call = ToolCall { mode: athleticstandard::mcp::run::Mode::Preview, ..erase_call(inputs, None, None) };
+    let preview =
+        athleticstandard::mcp::local::execute(&call, &demo_record(), &BTreeMap::new(), &Access::Full, true, None)
+            .unwrap();
+    let tool = athleticstandard::mcp::catalog::find("erase").unwrap();
+    athleticstandard::mcp::confirm::shown(tool, &preview.value.unwrap()).unwrap().list
+}
+
+/// A save of `erase`, as the connector's form fills it: the ID the athlete
+/// typed and the code of the list the form named.
+fn erase_call(inputs: &Value, confirmation: Option<&str>, confirmed_list: Option<String>) -> ToolCall {
+    ToolCall {
+        tool: "erase".into(),
+        inputs: inputs.as_object().cloned().unwrap(),
+        mode: athleticstandard::mcp::run::Mode::Save,
+        confirmation: confirmation.map(str::to_string),
+        confirmed_list,
+        agent: Some("probe-chat".into()),
+        agent_version: None,
+        files: Vec::new(),
+    }
+}
+
+/// A chat app with full access that shows forms erases on the copy, through
+/// the host's own erasure. It notes each record it erases in the directory
+/// first and completes each note after, and its result has the shape `ath
+/// erase` reports on a computer. A computer whose record `ath host connect`
+/// keeps in step gets the erasure on its next `ath host sync`, on either
+/// protocol.
+#[test]
+fn an_erase_on_the_copy_goes_through_the_host_s_erasure_and_reaches_the_computer() {
+    use athleticstandard::runtime::host_sync::{self, Host as SyncClient};
+    let inputs = json!({ "record_id": WORKOUT, "revision": 1 });
+    let on_computer = erased_on_a_computer(&inputs);
+    assert_eq!(erased_ids(&on_computer).len(), 9, "{on_computer}");
+    for modern in [false, true] {
+        let connected = connector_host();
+        let id = connected.host_copy("athlete-1");
+        let owner = connected.api_token("athlete-1", ATHLETE_APP);
+        let laptop = temporary("ath-host-kept-in-step-").join("athlete.ath.sqlite");
+        let client = SyncClient::new(&connected.host.url, &owner);
+        host_sync::connect(&client, None, &laptop, None, None).unwrap();
+        assert_eq!(local_records(&laptop, RecordType::WorkoutSession), 1);
+
+        let mut chat = forms_chat(&connected, modern, WORKOUT);
+        // A preview names an attached file from the record's folder, never by
+        // the host's own path.
+        let nutrition = json!({ "record_id": "01890f3e-e7d3-7cc0-88c8-00000000000f", "revision": 1 });
+        let preview = chat.preview("erase", nutrition);
+        assert_eq!(preview["isError"], false, "{preview}");
+        let photo = Path::new("attachments").join("01890f3e-e7d3-7cc0-88c8-00000000000e.png");
+        assert_eq!(preview["structuredContent"]["attachments"][0]["path"], photo.display().to_string(), "{preview}");
+        let folder = copy_file(&connected, &id).parent().unwrap().display().to_string();
+        assert!(!preview.to_string().contains(&folder), "{preview}");
+
+        let (erased, form, _) = erase_through_form(&mut chat, &inputs);
+        assert!(form.contains("9 records and no files"), "modern {modern}: {form}");
+        assert_eq!(erased["isError"], false, "modern {modern}: {erased}");
+        assert!(text(&erased).ends_with("The copy on this host answered."), "{erased}");
+        let shown = &erased["structuredContent"];
+        let keys = |value: &Value| value.as_object().unwrap().keys().cloned().collect::<BTreeSet<String>>();
+        assert_eq!(keys(shown), keys(&on_computer), "the shape `ath erase` reports: {shown}");
+        assert_eq!(erased_ids(shown), erased_ids(&on_computer), "the same list as on a computer");
+        assert_eq!(shown["erased_attachment_count"], 0, "{shown}");
+        assert!(!copy_holds(&connected, &id, WORKOUT), "the workout is erased on the copy");
+        let (noted, unfinished) = erasure_notes(&connected, &id);
+        assert_eq!(noted, erased_ids(shown), "one note for each record the erasure removed");
+        assert_eq!(unfinished, 0, "each note is completed");
+
+        // The audit log keeps the change, as for the other saves on a copy.
+        let principal = connected.principal("athlete-1");
+        let events = runtime().block_on(connected.host.state.directory.audit_of(&principal)).unwrap();
+        let change = events
+            .iter()
+            .find(|event| event.tool.as_deref() == Some("erase") && event.action == "change")
+            .unwrap_or_else(|| panic!("no erase change in {events:?}"));
+        assert_eq!((change.actor.as_str(), change.client_id.as_deref()), ("chat_app", Some("chat-app")));
+        assert_eq!((change.home.as_deref(), change.athlete_id.as_deref()), (Some("copy"), Some(id.as_str())));
+
+        // The computer kept in step gets the erasure on its next sync. It
+        // erases the workout, and with it every record that depends on it.
+        let synced = host_sync::sync(&client, &laptop).unwrap();
+        assert!(synced.erased.iter().any(|record| record == WORKOUT), "modern {modern}: {:?}", synced.erased);
+        let store = athleticstandard::store::Store::open(&laptop, Default::default()).unwrap();
+        for record in erased_ids(shown) {
+            assert!(
+                store.get_record(&record).unwrap().is_none(),
+                "modern {modern}: {record} is erased on the computer"
+            );
+        }
+    }
+}
+
+/// A wrong ID in the form, or a list that changed after the form, erases
+/// nothing and leaves no note. The copy also checks the list itself, in the
+/// step that erases, and refuses a call whose ID the athlete did not type
+/// (D378, D403).
+#[test]
+fn a_wrong_id_or_a_changed_list_erases_nothing_on_the_copy() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let inputs = json!({ "record_id": WORKOUT, "revision": 1 });
+    let mut chat = forms_chat(&connected, true, "01890f3e-e7d3-7cc0-88c8-000000000018");
+    let (wrong, _, _) = erase_through_form(&mut chat, &inputs);
+    assert!(text(&wrong).contains("did not match, so nothing was changed"), "{wrong}");
+    assert!(copy_holds(&connected, &id, WORKOUT));
+    assert_eq!(erasure_notes(&connected, &id), (Vec::new(), 0), "no note");
+
+    // A recording of the workout arrives after the form was shown.
+    chat.answer = json!({ "action": "accept", "content": { "id": WORKOUT } });
+    let first = chat.call("erase", inputs.clone());
+    assert_eq!(first["resultType"], "input_required", "{first}");
+    assert!(first["inputRequests"]["confirm"]["params"]["message"].to_string().contains("9 records"), "{first}");
+    add_workout_recording(&copy_file(&connected, &id));
+    let second = json!({ "name": "erase", "arguments": inputs.clone(),
+        "inputResponses": { "confirm": chat.answer.clone() }, "requestState": first["requestState"].clone() });
+    let changed = chat.request("tools/call", second)["result"].clone();
+    assert_eq!(changed["isError"], true, "{changed}");
+    assert!(text(&changed).contains("changed after the athlete saw the form"), "{changed}");
+    assert!(text(&changed).contains("there are now 10 records and no files"), "{changed}");
+    assert!(copy_holds(&connected, &id, WORKOUT));
+    assert_eq!(erasure_notes(&connected, &id), (Vec::new(), 0), "no note");
+
+    // The copy itself: the list the athlete confirmed must be the list it
+    // erases, and only the ID typed in the form confirms it.
+    let copy = copy_home(&connected, &id);
+    let nine = demo_erase_list(&inputs);
+    let call = |confirmation: Option<&str>| erase_call(&inputs, confirmation, nine.clone());
+    let stale = runtime().block_on(copy.execute(call(Some(WORKOUT)), Access::Full, None)).unwrap().0;
+    assert_eq!(stale.ran.status, 1, "{stale:?}");
+    assert!(stale.ran.stderr.contains("changed after the preview, so nothing was erased"), "{stale:?}");
+    assert!(stale.ran.stderr.contains("It now lists 10 records and no files"), "{stale:?}");
+    let untyped = runtime().block_on(copy.execute(call(None), Access::Full, None));
+    assert!(untyped.as_ref().is_err_and(|said| said.contains("typed in the form")), "{untyped:?}");
+    let other =
+        runtime().block_on(copy.execute(call(Some("01890f3e-e7d3-7cc0-88c8-000000000018")), Access::Full, None));
+    assert!(other.as_ref().is_err_and(|said| said.contains("did not match")), "{other:?}");
+    let chosen = Access::Choose { categories: Vec::new(), changes: true };
+    let narrow = runtime().block_on(copy.execute(call(Some(WORKOUT)), chosen, None));
+    assert!(narrow.as_ref().is_err_and(|said| said.contains("full access")), "{narrow:?}");
+    assert!(copy_holds(&connected, &id, WORKOUT), "nothing was erased");
+    assert_eq!(erasure_notes(&connected, &id), (Vec::new(), 0), "no note");
+}
+
+/// Erasing is for the record's owner. A chat app with chosen data is refused
+/// with a reason that names full access, before any form.
+#[test]
+fn a_chat_app_with_chosen_data_is_told_that_erase_needs_full_access() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let forms = json!({ "elicitation": { "form": {} } });
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), forms);
+    approve(
+        &approval_link(&chat.call("stats", json!({}))),
+        "athlete-1",
+        &[("level", "choose"), ("share", "completed_workouts"), ("changes", "yes")],
+    );
+    chat.answer = json!({ "action": "accept", "content": { "id": WORKOUT } });
+    let refused = chat.call("erase", json!({ "record_id": WORKOUT, "revision": 1 }));
+    assert_eq!(refused["isError"], true, "{refused}");
+    let said = text(&refused);
+    assert!(said.contains("only an app with full access can use it"), "{said}");
+    assert!(said.contains("account page"), "{said}");
+    assert!(chat.asked.is_empty(), "no form was shown: {:?}", chat.asked);
+    assert!(copy_holds(&connected, &id, WORKOUT));
+}
+
+/// A retry after a lost reply gets the first result and erases nothing more,
+/// with no new form, on either protocol (D389).
+#[test]
+fn a_repeated_erase_on_the_copy_returns_the_first_result() {
+    let inputs = json!({ "record_id": WORKOUT, "revision": 1 });
+    for modern in [false, true] {
+        let connected = connector_host();
+        let id = connected.host_copy("athlete-1");
+        let mut chat = forms_chat(&connected, modern, WORKOUT);
+        let (first, _, second) = erase_through_form(&mut chat, &inputs);
+        assert_eq!(first["isError"], false, "modern {modern}: {first}");
+        let revision = runtime().block_on(connected.host.state.storage.read(&id, |store| store.database_revision()));
+        let asked = chat.asked.len();
+
+        let repeated = match second {
+            Some(second) => chat.request("tools/call", second)["result"].clone(),
+            None => chat.call("erase", inputs.clone()),
+        };
+        assert_eq!(repeated["isError"], false, "modern {modern}: {repeated}");
+        let said = text(&repeated);
+        assert!(said.contains("repeats") && said.contains("nothing more was erased"), "{said}");
+        let (shown, was) = (&repeated["structuredContent"], &first["structuredContent"]);
+        assert_eq!(erased_ids(shown), erased_ids(was), "{repeated}");
+        assert_eq!(shown["database_revision"], was["database_revision"], "{repeated}");
+        assert!(shown["repeat"]["first_saved_at"].is_string(), "{repeated}");
+        assert_eq!(chat.asked.len(), asked, "no new form");
+        let now = runtime().block_on(connected.host.state.storage.read(&id, |store| store.database_revision()));
+        assert_eq!(now.unwrap(), revision.unwrap(), "nothing changed");
+        assert_eq!(erasure_notes(&connected, &id).0.len(), erased_ids(was).len(), "no new note");
+        let principal = connected.principal("athlete-1");
+        let events = runtime().block_on(connected.host.state.directory.audit_of(&principal)).unwrap();
+        let changes = events.iter().filter(|event| event.tool.as_deref() == Some("erase") && event.action == "change");
+        assert_eq!(changes.count(), 1, "the repeat changed nothing: {events:?}");
+    }
+}
+
+/// An erase's receipt names the copy it erased on. The same inputs on another
+/// copy of this person, with the same record IDs, find no repeat there, so the
+/// athlete sees the form and that copy is erased too. A repeat on each copy
+/// then gets that copy's own first result.
+#[test]
+fn a_repeated_erase_matches_only_the_copy_it_was_made_on() {
+    let connected = connector_host();
+    let (copies, _) = copies_of_one_record(&connected, 2);
+    let _chat = forms_chat(&connected, false, WORKOUT);
+    let inputs = json!({ "record_id": WORKOUT, "revision": 1 });
+    let call = erase_call(&inputs, Some(WORKOUT), demo_erase_list(&inputs));
+    let (first, second) = (copy_home(&connected, &copies[0]), copy_home(&connected, &copies[1]));
+
+    let (erased, note) = runtime().block_on(first.execute(call.clone(), Access::Full, None)).unwrap();
+    assert_eq!(erased.ran.status, 0, "{erased:?}");
+    assert!(note.is_none(), "{note:?}");
+    assert!(!copy_holds(&connected, &copies[0], WORKOUT));
+    assert!(copy_holds(&connected, &copies[1], WORKOUT), "the other copy keeps the workout");
+
+    let found = runtime().block_on(second.repeated(&call)).unwrap();
+    assert!(found.is_none(), "no repeat on the other copy: {found:?}");
+    let (there, note) = runtime().block_on(second.execute(call.clone(), Access::Full, None)).unwrap();
+    assert_eq!(there.ran.status, 0, "{there:?}");
+    assert!(note.is_none(), "an erasure, not a repeat: {note:?}");
+    assert!(!copy_holds(&connected, &copies[1], WORKOUT), "the other copy is erased too");
+    let (noted, unfinished) = erasure_notes(&connected, &copies[1]);
+    assert_eq!(noted, erased_ids(there.value.as_ref().unwrap()), "{noted:?}");
+    assert_eq!(unfinished, 0);
+
+    for copy in [&first, &second] {
+        let (repeat, note) = runtime().block_on(copy.repeated(&call)).unwrap().expect("each copy keeps a receipt");
+        assert!(note.is_some_and(|note| note.contains("repeats")), "{repeat:?}");
+        assert!(repeat.value.unwrap()["repeat"]["first_saved_at"].is_string());
+    }
+}
+
+/// An owner tool says which access has it. A tool that only reads, such as
+/// `check`, is listed for read only too, so chosen data names both. A tool
+/// that changes the record, such as `erase`, is for full access only, and
+/// read only gets the same reason.
+#[test]
+fn an_owner_tool_s_refusal_names_the_access_that_has_it() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let forms = json!({ "elicitation": { "form": {} } });
+    let mut chosen = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), forms.clone());
+    approve(
+        &approval_link(&chosen.call("stats", json!({}))),
+        "athlete-1",
+        &[("level", "choose"), ("share", "completed_workouts"), ("changes", "yes")],
+    );
+    let check = chosen.call("check", json!({}));
+    assert_eq!(check["isError"], true, "{check}");
+    let said = text(&check);
+    assert!(
+        said.starts_with(
+            "check is for the record's owner, so only an app with full access or read-only access can use it."
+        ),
+        "{said}"
+    );
+    assert!(said.contains("account page"), "{said}");
+
+    let mut read_only = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "other-chat"), forms);
+    approve(&approval_link(&read_only.call("stats", json!({}))), "athlete-1", &[("level", "read-only")]);
+    read_only.answer = json!({ "action": "accept", "content": { "id": WORKOUT } });
+    let erase = read_only.call("erase", json!({ "record_id": WORKOUT, "revision": 1 }));
+    assert_eq!(erase["isError"], true, "{erase}");
+    let said = text(&erase);
+    assert!(said.starts_with("erase is for the record's owner, so only an app with full access can use it."), "{said}");
+    assert!(!said.contains("read-only access"), "{said}");
+    assert!(read_only.asked.is_empty(), "no form was shown: {:?}", read_only.asked);
+    assert!(copy_holds(&connected, &id, WORKOUT));
+    let checked = read_only.call("check", json!({}));
+    assert_eq!(checked["isError"], false, "read only lists check: {checked}");
+}
+
+/// `ath-host restore` erases again what a chat app erased on the copy, after
+/// it restores a backup made before. A record that came to depend on the
+/// workout only after that backup has its own note, so it is erased again too
+/// (D264).
+#[test]
+fn a_restore_after_an_erase_on_the_copy_erases_each_record_again() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let mut chat = forms_chat(&connected, false, WORKOUT);
+    let logged = chat.call("log", json!({ "entry": "sore quads 4/5" }));
+    let report = logged["structuredContent"]["records"][0]["record_id"].as_str().unwrap().to_string();
+    let output = temporary("ath-host-backups-");
+    let backed_up = runtime().block_on(ath_host::backup::backup_all(&connected.host.state, &output)).unwrap();
+    let zip = std::fs::read(&backed_up[0].file).unwrap();
+
+    // After the backup, the soreness report comes to name the workout.
+    let shown = chat.call("records_show", json!({ "record_id": report }));
+    let mut data = shown["structuredContent"]["record"]["data"].clone();
+    data["workout_session_id"] = json!(WORKOUT);
+    let corrected = chat.call("correct", json!({ "record_id": report, "revision": 1, "data": data }));
+    assert_eq!(corrected["isError"], false, "{corrected}");
+
+    let (erased, form, _) = erase_through_form(&mut chat, &json!({ "record_id": WORKOUT, "revision": 1 }));
+    assert!(form.contains("10 records and no files"), "{form}");
+    assert_eq!(erased["isError"], false, "{erased}");
+    let gone = erased_ids(&erased["structuredContent"]);
+    assert!(gone.contains(&report), "{gone:?}");
+
+    runtime().block_on(ath_host::backup::restore_athlete(&connected.host.state, &id, &zip)).unwrap();
+    for record in &gone {
+        assert!(!copy_holds(&connected, &id, record), "{record} stays erased after the restore");
+    }
+    assert!(copy_holds(&connected, &id, "01890f3e-e7d3-7cc0-88c8-000000000018"), "the goal was not erased");
+}
+
+/// An app that cannot show forms cannot erase on the copy. The refusal says
+/// what works for a copy, which has no terminal command: an app that can show
+/// forms, the main app's erasure, or a computer kept in step and `ath host
+/// sync`.
+#[test]
+fn an_app_without_forms_is_told_what_erases_a_copy() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    approve(&approval_link(&chat.call("stats", json!({}))), "athlete-1", &[("level", "full")]);
+    let refused = chat.call("erase", json!({ "record_id": WORKOUT, "revision": 1 }));
+    assert_eq!(refused["isError"], true, "{refused}");
+    let said = text(&refused);
+    for words in [
+        "cannot show forms",
+        "Nothing was erased",
+        "an app that can show forms",
+        "main app",
+        "`ath erase`",
+        "`ath host sync`",
+    ] {
+        assert!(said.contains(words), "expected {words:?} in {said}");
+    }
+    assert!(!said.contains("in a terminal instead") && !said.contains("--revision"), "no terminal command: {said}");
+    assert!(copy_holds(&connected, &id, WORKOUT));
+}
+
+/// An erasure of a record with many dependents notes, completes, and takes
+/// back every note, past the number one statement writes.
+#[test]
+fn many_erasure_notes_are_written_completed_and_taken_back() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let directory = &connected.host.state.directory;
+    let records: Vec<String> = (0..1201).map(|index| format!("01890f3e-e7d3-7cc0-88c8-{index:012}")).collect();
+    let intents = runtime().block_on(directory.record_erasure_intents(&id, &records, "athlete_request")).unwrap();
+    assert_eq!(intents.len(), records.len());
+    assert_eq!(intents.iter().collect::<BTreeSet<_>>().len(), records.len(), "each note has its own ID");
+    let (noted, unfinished) = erasure_notes(&connected, &id);
+    assert_eq!(noted, records, "one note for each record");
+    assert_eq!(unfinished, records.len());
+
+    let (done, left) = intents.split_at(801);
+    runtime().block_on(directory.complete_erasure_intents(done)).unwrap();
+    assert_eq!(erasure_notes(&connected, &id).1, left.len(), "the rest are still open");
+    runtime().block_on(directory.withdraw_erasure_intents(intents.as_slice())).unwrap();
+    let (noted, unfinished) = erasure_notes(&connected, &id);
+    assert_eq!(noted, records[..801].to_vec(), "only an unfinished note is taken back");
+    assert_eq!(unfinished, 0);
+}
+
+/// An erasure that stops after its notes are made takes back the note of each
+/// record that is still there, so neither a host start nor a restore erases
+/// it later.
+#[test]
+fn an_erasure_that_stops_after_its_notes_takes_them_back() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let state = &connected.host.state;
+    let epoch = runtime().block_on(state.storage.access_epoch(&id)).unwrap();
+    let erasure = ath_host::api::Erasure {
+        record_id: WORKOUT.into(),
+        expected_revision: 1,
+        reason: athleticstandard::model::ErasureReasonCode::AthleteRequest,
+        confirmed_list: None,
+    };
+    // Access changed while the erasure waited, so its write refuses after the
+    // notes are made.
+    let stopped = runtime().block_on(ath_host::api::erase_listed(state, &id, epoch + 1, erasure));
+    assert!(matches!(stopped, Err(ath_host::api::ErasureStopped::Library(_))), "{stopped:?}");
+    assert!(copy_holds(&connected, &id, WORKOUT), "nothing was erased");
+    assert_eq!(erasure_notes(&connected, &id), (Vec::new(), 0), "the notes are taken back");
+    assert_eq!(runtime().block_on(ath_host::backup::finish_erasures(state)).unwrap(), 0);
+    assert!(copy_holds(&connected, &id, WORKOUT));
+}
+
+/// A host API erasure that is refused erases nothing then, and leaves no note,
+/// so a host that starts erases nothing later. One that works notes each
+/// record it erases, as the copy's erasure does.
+#[test]
+fn a_refused_host_api_erasure_leaves_no_note_for_a_host_start() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let owner = connected.api_token("athlete-1", ATHLETE_APP);
+    let address = format!("{}/v1/athletes/{id}/records/{WORKOUT}/erasure", connected.host.url);
+    let stale = json!({ "expected_revision": 7, "reason_code": "athlete_request" });
+    let refused = call("POST", &address, &owner, Some(stale), None);
+    assert_eq!(refused.status, 409, "{}", refused.json);
+    assert_eq!(runtime().block_on(ath_host::backup::finish_erasures(&connected.host.state)).unwrap(), 0);
+    assert!(copy_holds(&connected, &id, WORKOUT), "nothing was erased");
+    assert_eq!(erasure_notes(&connected, &id), (Vec::new(), 0), "no note");
+
+    let right = json!({ "expected_revision": 1, "reason_code": "athlete_request" });
+    let erased = call("POST", &address, &owner, Some(right), None);
+    assert_eq!(erased.status, 200, "{}", erased.json);
+    assert!(!copy_holds(&connected, &id, WORKOUT));
+    let (noted, unfinished) = erasure_notes(&connected, &id);
+    assert_eq!((noted.len(), unfinished), (9, 0), "{noted:?}");
 }
 
 /// The same save with the same inputs within 10 to 20 minutes counts once

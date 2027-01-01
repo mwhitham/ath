@@ -52,7 +52,7 @@ These tools run the `ath` commands in the "Fix your data" group of [the command 
 - Kind: save
 - Hints: changes something, deletes or overwrites, and stays inside the record and this computer
 - Access levels that list it: full access
-- Through a hosted connector: refused when the record is a copy kept on the host. The athlete erases on the computer whose record `ath host connect` keeps in step with the copy, then runs `ath host sync`. A main app can also erase through the host's API.
+- Through a hosted connector: when the record is a copy kept on the host, it erases through the host's own erasure. Before it erases, the host notes each record the erasure removes, so a restore from an older backup erases those records again. No terminal reaches a copy on the host, so an app that cannot show forms gets no command to run there, and is told what works instead.
 
 **Inputs**
 

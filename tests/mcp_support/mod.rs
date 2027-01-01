@@ -769,8 +769,10 @@ pub fn sweep(client: &mut Client, record: &dyn Record, sweep: &Sweep<'_>) {
         {
             needs_computer(client, tool, inputs);
         }
+        // An erase runs on the copy, through the host's own erasure, with the
+        // ID typed in the form.
+        erase(client, record);
         // Each of these says what is true for a copy, and names the route that works.
-        refused("erase", &client.call("erase", json!({ "record_id": GOAL, "revision": 1 })), "`ath host sync`");
         refused("migrate", &client.call("migrate", json!({})), "`ath-host migrate`");
         refused("repair", &client.call("repair", json!({})), "ask the person who runs this host");
     } else {

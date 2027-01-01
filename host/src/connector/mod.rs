@@ -830,6 +830,26 @@ pub fn result_categories(value: &Value) -> Vec<String> {
 }
 
 impl Backend for Answering {
+    /// A repeat of an erase on the copy gets the first result, which the
+    /// directory keeps, before any preview or form (D389).
+    async fn repeated(&self, call: &ToolCall) -> Result<Option<Executed>, String> {
+        let Home::Copy(copy) = &self.home else { return Ok(None) };
+        let Some((executed, note)) = copy.repeated(call).await? else { return Ok(None) };
+        self.answered();
+        self.touched(call, Some(&executed), true);
+        *self.note.lock().expect("the note") = note;
+        Ok(Some(executed))
+    }
+
+    /// No terminal reaches the copy on this host, so an app without forms is
+    /// told what works there instead of a command (D427).
+    fn without_forms(&self, tool: &athleticstandard::mcp::catalog::ToolSpec) -> Option<String> {
+        match &self.home {
+            Home::Copy(_) => copy::without_forms(tool),
+            Home::Computer(_) => None,
+        }
+    }
+
     async fn execute(&self, mut call: ToolCall, access: Access) -> Result<Executed, String> {
         let tool = call.spec()?;
         let state = self.home.state();

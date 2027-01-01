@@ -14,7 +14,8 @@ use std::sync::Arc;
 use athleticstandard::json;
 use athleticstandard::model::{BecameKnownAtBasis, ErasureReasonCode, RecordActor, RecordData, RecordType};
 use athleticstandard::package::{
-    apply_with_attachments, erase_record, export_package, preview_erasure, ExportOptions, PreparedAttachment,
+    apply_with_attachments, erase_record, export_package, preview_erasure, ErasurePreview, ErasureResult,
+    ExportOptions, PreparedAttachment,
 };
 use athleticstandard::store::hosting::WriteReceipt;
 use athleticstandard::store::read::ListOptions;
@@ -1194,8 +1195,9 @@ pub(crate) async fn delete_record(
     Ok(Json(result))
 }
 
-/// Privacy erasure (D107). The library's erasure runs on its own transaction; it has
-/// no receipt, and a repeated request finds nothing left to erase.
+/// Privacy erasure (D107), for a main app. The library's erasure runs on its own
+/// transaction; it has no receipt, and a repeated request finds nothing left to
+/// erase.
 pub(crate) async fn erase(
     State(state): State<Shared>,
     caller: Caller,
@@ -1205,22 +1207,165 @@ pub(crate) async fn erase(
     let (athlete, epoch) = owner_write(&state, &caller, &id).await?;
     not_moving(&athlete)?;
     let request: shapes::ErasureRequest = body_json(&body)?;
-    let reason = request.reason_code;
-    let intent = state
-        .directory
-        .record_erasure_intent(&id, &record_id, reason.as_str())
-        .await
-        .map_err(|e| ApiError::internal("directory", e))?;
-    let revision = state
+    let erasure = Erasure {
+        record_id,
+        expected_revision: request.expected_revision,
+        reason: request.reason_code,
+        confirmed_list: None,
+    };
+    match erase_listed(&state, &id, epoch, erasure).await {
+        Ok(erased) => Ok(Json(shapes::DatabaseRevision { database_revision: erased.database_revision })),
+        Err(ErasureStopped::Library(error)) => Err(error.into()),
+        Err(ErasureStopped::Host(error)) => Err(error),
+    }
+}
+
+/// One erasure the host makes: the record, the revision the caller saw, and
+/// why.
+#[derive(Debug, Clone)]
+pub struct Erasure {
+    pub record_id: String,
+    pub expected_revision: u64,
+    pub reason: ErasureReasonCode,
+    /// For a chat app's erase on a copy: the code of the list of records and
+    /// files the athlete confirmed in the form (D403). `None` for the host
+    /// API, which names only the record's revision.
+    pub confirmed_list: Option<String>,
+}
+
+/// Why the host's erasure stopped.
+#[derive(Debug)]
+pub enum ErasureStopped {
+    /// The library refused or failed, with its own words: a revision that is
+    /// not current, a list that changed, a record that is gone, or a file it
+    /// could not remove.
+    Library(athleticstandard::Error),
+    /// The host could not read or write the record or its directory.
+    Host(ApiError),
+}
+
+/// The host's erasure of one record and every record that depends on it (D107,
+/// D264, D427). The host API's erasure and a chat app's `erase` on
+/// a copy both run it.
+///
+/// It lists what goes first. With `confirmed_list`, that list must be the one
+/// the athlete confirmed. Then it notes an erasure intent in the directory for
+/// each record on the list, so a host that starts finishes an erasure that
+/// stopped, and `ath-host restore` erases each of them again after it restores
+/// an older backup. A record that came to depend on the first one only after
+/// that backup is erased again too, because it has its own note. The erasure
+/// then runs in one write, under the access epoch, and erases only that list:
+/// it erases nothing when the list changed. After it, each note of a record
+/// that is gone is completed. An erasure that stopped takes back the note of
+/// each record that is still there, so no later start or restore erases what
+/// the athlete was told stays.
+pub async fn erase_listed(
+    state: &AppState,
+    id: &str,
+    epoch: u64,
+    erasure: Erasure,
+) -> Result<ErasureResult, ErasureStopped> {
+    let Erasure { record_id, expected_revision, reason, confirmed_list } = erasure;
+    let root = record_id.clone();
+    let listed = state
         .storage
-        .write(&id, Some(epoch), move |store, epoch| {
-            same_epoch(store, epoch)?;
-            let preview = preview_erasure(store, &record_id, request.expected_revision)?;
-            Ok(erase_record(store, &preview, reason, None)?.database_revision)
+        .read(id, move |store| Ok(preview_erasure(store, &root, expected_revision)))
+        .await
+        .map_err(ErasureStopped::Host)?
+        .map_err(ErasureStopped::Library)?;
+    let code = erasure_code(&listed);
+    let confirmed = confirmed_list.is_some();
+    if confirmed_list.is_some_and(|confirmed| confirmed != code) {
+        return Err(ErasureStopped::Library(list_changed(&listed, true)));
+    }
+    let records: Vec<String> = listed.records.iter().map(|record| record.record_id.clone()).collect();
+    let intents = state
+        .directory
+        .record_erasure_intents(id, &records, reason.as_str())
+        .await
+        .map_err(|error| ErasureStopped::Host(ApiError::internal("directory", error)))?;
+    let written = state
+        .storage
+        .write(id, Some(epoch), move |store, epoch| {
+            let erased = (|| {
+                same_epoch(store, epoch)?;
+                let fresh = preview_erasure(store, &record_id, expected_revision)?;
+                if erasure_code(&fresh) != code {
+                    return Err(list_changed(&fresh, confirmed));
+                }
+                erase_record(store, &fresh, reason, None)
+            })();
+            // The library's own refusal goes back in its words. In remote
+            // mode an erasure whose file removal failed still reaches the
+            // server, because its records are erased.
+            Ok(erased)
         })
-        .await?;
-    state.directory.complete_erasure_intent(&intent).await.map_err(|e| ApiError::internal("directory", e))?;
-    Ok(Json(shapes::DatabaseRevision { database_revision: revision }))
+        .await;
+    match written {
+        Ok(Ok(erased)) => {
+            if let Err(error) = state.directory.complete_erasure_intents(&intents).await {
+                // The record is erased. A host that starts completes the notes.
+                crate::error::log("completing erasure notes", error);
+            }
+            Ok(erased)
+        }
+        Ok(Err(error)) => {
+            settle_erasure(state, id, &records, &intents).await;
+            Err(ErasureStopped::Library(error))
+        }
+        Err(error) => {
+            settle_erasure(state, id, &records, &intents).await;
+            Err(ErasureStopped::Host(error))
+        }
+    }
+}
+
+/// The code of what an erasure removes: each record with its revision, and
+/// each attached file (D403), as the connector's form and `ath erase` make it.
+pub fn erasure_code(preview: &ErasurePreview) -> String {
+    athleticstandard::store::fingerprint::erasure(
+        preview.records.iter().map(|record| (record.record_id.as_str(), record.current_revision)),
+        preview.attachments.iter().map(|file| file.record_id.as_str()),
+    )
+}
+
+/// The refusal when the list to erase is not the one the athlete confirmed,
+/// or changed while the erasure waited. A confirmed list gets the words `ath
+/// erase` uses.
+fn list_changed(now: &ErasurePreview, confirmed: bool) -> athleticstandard::Error {
+    let counts = athleticstandard::mcp::confirm::counted(now.records.len() as u64, now.attachments.len() as u64);
+    athleticstandard::Error::stale(if confirmed {
+        format!("the records and files to erase changed after the preview, so nothing was erased. It now lists {counts}. Preview it again, and confirm the new list")
+    } else {
+        format!("The records that depend on this record changed while it was being erased, so nothing was erased. It now lists {counts}. Try again")
+    })
+}
+
+/// After an erasure that stopped: complete the note of each listed record that
+/// is gone, and take back the note of each that is still there. When the
+/// record cannot be read, the notes stay unfinished, and the next start
+/// finishes them, as after a stop (D264).
+async fn settle_erasure(state: &AppState, id: &str, records: &[String], intents: &[String]) {
+    let wanted = records.to_vec();
+    let present = state
+        .storage
+        .read(id, move |store| {
+            wanted.iter().map(|record_id| Ok(store.get_record(record_id)?.is_some())).collect::<Result<Vec<_>, _>>()
+        })
+        .await;
+    let Ok(present) = present else {
+        crate::error::log("reading a record after an erasure stopped", "the erasure notes stay unfinished");
+        return;
+    };
+    let (kept, gone): (Vec<_>, Vec<_>) = intents.iter().cloned().zip(present).partition(|(_, present)| *present);
+    let kept: Vec<String> = kept.into_iter().map(|(intent, _)| intent).collect();
+    let gone: Vec<String> = gone.into_iter().map(|(intent, _)| intent).collect();
+    if let Err(error) = state.directory.withdraw_erasure_intents(&kept).await {
+        crate::error::log("taking back erasure notes", error);
+    }
+    if let Err(error) = state.directory.complete_erasure_intents(&gone).await {
+        crate::error::log("completing erasure notes", error);
+    }
 }
 
 /// Apply an erasure again: after a failure, or after a restore from an older backup

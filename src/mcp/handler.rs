@@ -98,6 +98,23 @@ pub trait Backend: Send + Sync + 'static {
     /// Run one call with this access. An error is a refusal the app reads.
     fn execute(&self, call: ToolCall, access: Access) -> impl Future<Output = Result<Executed, String>> + Send;
 
+    /// The first result of a change that needs a typed ID, when this call
+    /// repeats one this backend already made, such as an erase on a host's copy
+    /// whose reply was lost (D389). The athlete confirmed it then, and nothing
+    /// changes now, so no form is shown. `None` when the call repeats nothing.
+    fn repeated(&self, call: &ToolCall) -> impl Future<Output = Result<Option<Executed>, String>> + Send {
+        let _ = call;
+        std::future::ready(Ok(None))
+    }
+
+    /// The refusal for an app that cannot show the form a change needs, when
+    /// no terminal reaches the record, as for a copy on a host
+    /// (D427). `None` gives the terminal command.
+    fn without_forms(&self, tool: &ToolSpec) -> Option<String> {
+        let _ = tool;
+        None
+    }
+
     /// Run a call that needs the athlete, such as a secret or a sign-in, with
     /// pages to ask on (spec section 12.6). Only a backend on the athlete's own
     /// computer can: a hosted connector never handles one (D384).
@@ -165,7 +182,18 @@ impl<B: Backend> Handler<B> {
         };
         let listed = if mode == Mode::Preview { access::allows_preview(&self.access) } else { true };
         if !listed || !access::allows(&self.access, tool) {
-            return Ok(refusal(access::not_allowed(&tool.name(), self.app.as_deref(), self.hosted)));
+            let refused = access::not_allowed(&tool.name(), self.app.as_deref(), self.hosted);
+            // An owner's tool, such as `erase`, says which access has it (D343,
+            // D427). Read only lists the owner's tools that only
+            // read, such as `check`.
+            if tool.owner && self.access != Access::Full {
+                let levels = if tool.kind == Kind::Read { "full access or read-only access" } else { "full access" };
+                return Ok(refusal(format!(
+                    "{} is for the record's owner, so only an app with {levels} can use it. {refused}",
+                    tool.name()
+                )));
+            }
+            return Ok(refusal(refused));
         }
         if self.hosted && tool.person.is_some() {
             return Ok(refusal(format!(
@@ -193,6 +221,11 @@ impl<B: Backend> Handler<B> {
             return Ok(super::person::call(self, tool, call, request, context).await);
         }
         if mode == Mode::Save && needs_typed(tool, &call.inputs) {
+            match self.backend.repeated(&call).await {
+                Ok(Some(executed)) => return Ok(result(mode, &executed).into()),
+                Ok(None) => {}
+                Err(message) => return Ok(refusal(message)),
+            }
             let preview = match self.preview(&call).await {
                 Ok(executed) => executed,
                 Err(response) => return Ok(*response),
@@ -216,6 +249,9 @@ impl<B: Backend> Handler<B> {
                     }
                     Answer::Declined => return Ok(said("The athlete did not confirm, so nothing was changed.")),
                     Answer::NoForms => {
+                        if let Some(refused) = self.backend.without_forms(tool) {
+                            return Ok(refusal(refused));
+                        }
                         let record = self.backend.record_shown();
                         return Ok(refusal(no_forms(tool, &call.inputs, record.as_deref(), self.hosted)));
                     }

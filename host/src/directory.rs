@@ -560,6 +560,16 @@ pub fn new_code() -> String {
     format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple())
 }
 
+/// The most erasure notes one statement writes. A note takes two values, and
+/// three are shared, so a statement stays under 999 values, the limit that
+/// SQLite before version 3.32 sets.
+const NOTES_PER_STATEMENT: usize = 400;
+
+/// `count` numbered SQL values from `first`: `?2, ?3, ?4`.
+fn numbered(first: usize, count: usize) -> String {
+    (first..first + count).map(|index| format!("?{index}")).collect::<Vec<_>>().join(", ")
+}
+
 fn t(value: &str) -> SqlValue {
     SqlValue::Text(value.to_string())
 }
@@ -1572,6 +1582,46 @@ impl Directory {
         Ok(intent_id)
     }
 
+    /// Note the erasure of each of these records, in one transaction, before
+    /// they are erased. An erasure of one record removes the records that
+    /// depend on it too, so each gets its own note: a restore from an older
+    /// backup then erases a record that came to depend on the first only after
+    /// that backup (D264, D427). One statement notes up to
+    /// `NOTES_PER_STATEMENT` records, because a source can have thousands of
+    /// dependents, and on a libSQL directory each statement is a round trip
+    /// while every other write waits.
+    pub async fn record_erasure_intents(
+        &self,
+        resource_id: &str,
+        record_ids: &[String],
+        reason_code: &str,
+    ) -> DbResult<Vec<String>> {
+        let intents: Vec<String> =
+            record_ids.iter().map(|_| format!("erase_{}", uuid::Uuid::new_v4().simple())).collect();
+        if intents.is_empty() {
+            return Ok(intents);
+        }
+        let requested_at = now();
+        let mut transaction = self.db.transaction().await?;
+        for (chunk, ids) in intents.chunks(NOTES_PER_STATEMENT).zip(record_ids.chunks(NOTES_PER_STATEMENT)) {
+            // ?1 to ?3 are the same for every row; each row adds its note and
+            // its record.
+            let rows: Vec<String> =
+                (0..chunk.len()).map(|row| format!("(?{}, ?1, ?{}, ?2, ?3)", 4 + 2 * row, 5 + 2 * row)).collect();
+            let mut params = vec![t(resource_id), t(reason_code), t(&requested_at)];
+            for (intent_id, record_id) in chunk.iter().zip(ids) {
+                params.extend([t(intent_id), t(record_id)]);
+            }
+            let sql = format!(
+                "INSERT INTO erasure_intents (intent_id, resource_id, record_id, reason_code, requested_at) VALUES {}",
+                rows.join(", ")
+            );
+            transaction.execute(&sql, params).await?;
+        }
+        transaction.commit().await?;
+        Ok(intents)
+    }
+
     pub async fn complete_erasure_intent(&self, intent_id: &str) -> DbResult<()> {
         self.db
             .execute(
@@ -1580,6 +1630,44 @@ impl Directory {
             )
             .await?;
         Ok(())
+    }
+
+    /// Complete these notes, in one transaction, up to `NOTES_PER_STATEMENT`
+    /// in each statement.
+    pub async fn complete_erasure_intents(&self, intent_ids: &[String]) -> DbResult<()> {
+        if intent_ids.is_empty() {
+            return Ok(());
+        }
+        let completed_at = now();
+        let mut transaction = self.db.transaction().await?;
+        for chunk in intent_ids.chunks(NOTES_PER_STATEMENT) {
+            let sql = format!(
+                "UPDATE erasure_intents SET completed_at = ?1 WHERE completed_at IS NULL AND intent_id IN ({})",
+                numbered(2, chunk.len())
+            );
+            let mut params = vec![t(&completed_at)];
+            params.extend(chunk.iter().map(|intent_id| t(intent_id)));
+            transaction.execute(&sql, params).await?;
+        }
+        transaction.commit().await
+    }
+
+    /// Take back the notes of an erasure that erased nothing, in one
+    /// transaction, so neither a host that starts nor a restore erases what
+    /// the athlete was told stayed. Only an unfinished note is taken back.
+    pub async fn withdraw_erasure_intents(&self, intent_ids: &[String]) -> DbResult<()> {
+        if intent_ids.is_empty() {
+            return Ok(());
+        }
+        let mut transaction = self.db.transaction().await?;
+        for chunk in intent_ids.chunks(NOTES_PER_STATEMENT) {
+            let sql = format!(
+                "DELETE FROM erasure_intents WHERE completed_at IS NULL AND intent_id IN ({})",
+                numbered(1, chunk.len())
+            );
+            transaction.execute(&sql, chunk.iter().map(|intent_id| t(intent_id)).collect()).await?;
+        }
+        transaction.commit().await
     }
 
     /// Every erasure ever requested for one athlete, oldest first: (intent, record, reason).

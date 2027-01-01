@@ -46,7 +46,7 @@ Each tool's section says which levels list it.
 
 ## Steps only the athlete takes
 
-- A change that cannot be undone, through `erase`, `migrate`, or `repair` with `from_revision`, asks the athlete to type the record ID or the record's database ID in a form the app shows. An app that cannot show forms gets the terminal command instead.
+- A change that cannot be undone, through `erase`, `migrate`, or `repair` with `from_revision`, asks the athlete to type the record ID or the record's database ID in a form the app shows. An app that cannot show forms gets the terminal command instead. For a copy kept on a host, no terminal reaches the record, so such an app is told what works there instead.
 - The form for `erase` says how many records and files go, and the form for `repair` says how many records it rebuilds. If that list changes before the change is saved, nothing changes. The app then calls the tool again, and the athlete sees a new form.
 - A tool that needs a secret or a sign-in asks the app to open a link: a page on the athlete's computer where they type the secret, or the provider's own sign-in page. The secret never passes through the chat. An app that cannot open links gets the terminal command instead.
 
@@ -58,7 +58,7 @@ A hosted connector serves chat apps such as Claude or ChatGPT on the web. It off
 2. Tools that need a secret or a sign-in on the athlete's computer are refused, with the command to run there instead.
 3. When the record is a copy kept on the host, not a linked computer, the host refuses every tool but these, with the command to run on the computer instead:
 
-   `log`, `link`, `stats`, `series`, `recordings`, `records_list`, `records_show`, `lookup`, `check`, `calculate`, `grade`, `correct`, and `delete`.
+   `log`, `link`, `stats`, `series`, `recordings`, `records_list`, `records_show`, `lookup`, `check`, `calculate`, `grade`, `correct`, `delete`, and `erase`.
 
    It also runs `preview` for each save tool in that list.
 

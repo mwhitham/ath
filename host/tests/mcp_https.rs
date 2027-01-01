@@ -466,7 +466,13 @@ fn every_tool_on_the_copy_on_the_host_over_https() {
     let hosted = Arc::new(hosted());
     let id = hosted.host_copy("athlete-copy");
     let mut client = approved_client(&hosted, "athlete-copy", Protocol::Initialize);
-    let record = HostCopy { hosted: &hosted, id };
+    let record = HostCopy { hosted: &hosted, id: id.clone() };
     let plan = Sweep { home: Home::HostCopy, computer: None, conflicting_package: None };
     mcp_support::sweep(&mut client, &record, &plan);
+    // The sweep's erase went through the host's own erasure: the goal has a
+    // note in the directory, and every note is completed.
+    let directory = &hosted.state.directory;
+    let notes = runtime().block_on(directory.erasure_intents(&id)).unwrap();
+    assert!(notes.iter().any(|(_, record_id, _)| record_id == mcp_support::GOAL), "{notes:?}");
+    assert!(runtime().block_on(directory.unfinished_erasure_intents()).unwrap().is_empty());
 }

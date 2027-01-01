@@ -12,12 +12,18 @@
 //! of `log` or `grade` plans again from the copy, so it saves only the plan its
 //! preview showed (spec section 12.4).
 //!
+//! `erase` saves through the host's own erasure, as the host API's erasure
+//! does, so it is noted in the directory first and a restore from an older
+//! backup erases it again (D264, D427). It takes an app with full
+//! access and the record ID the athlete typed in the form, for the list the
+//! form showed.
+//!
 //! Commands that need the athlete's computer are refused: provider
 //! connections, pulls, schedules, keys, skills, models, imports, exports,
-//! and updates. A migration, a repair, and an erase are refused on the copy
-//! too, and each refusal says what is true for a copy and the route that
-//! works (D424). A copy may have no record on any computer,
-//! because an app can make one on the host.
+//! and updates. A migration and a repair are refused on the copy too, and
+//! each refusal says what is true for a copy and the route that works
+//! (D424). A copy may have no record on any computer, because an app can
+//! make one on the host.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -33,7 +39,7 @@ use athleticstandard::mcp::local;
 use athleticstandard::mcp::run::{self, Call, Mode, Ran};
 use athleticstandard::mcp::settings::Access;
 use athleticstandard::model::{
-    record_id, BecameKnownAtBasis, CurrentRecord, PathSegment, RecordActor, RecordData, RecordType,
+    record_id, BecameKnownAtBasis, CurrentRecord, ErasureReasonCode, PathSegment, RecordActor, RecordData, RecordType,
     RETIRED_WORKOUT_FIELDS,
 };
 use athleticstandard::package::{apply_with_attachments, prepare_attachments, PreparedAttachment};
@@ -45,7 +51,7 @@ use athleticstandard::store::write::StaleStyle;
 use athleticstandard::store::{Applied, Changes, Correction, Deletion, ExtensionsUpdate, NewRecord, Store};
 use sha2::{Digest, Sha256};
 
-use crate::api::Shared;
+use crate::api::{Erasure, ErasureStopped, Shared};
 use crate::directory::{hex, Athlete};
 
 /// The same save from the same app with the same inputs, within this many
@@ -63,9 +69,16 @@ pub fn refusal(tool: &ToolSpec) -> String {
     match tool.path {
         ["migrate"] => MIGRATE_ON_COPY.to_string(),
         ["repair"] => REPAIR_ON_COPY.to_string(),
-        ["erase"] => ERASE_ON_COPY.to_string(),
         _ => needs_computer(tool),
     }
+}
+
+/// The refusal for an app that cannot show the form a change on the copy
+/// needs. No terminal reaches a copy on the host, so it names the routes that
+/// work instead of a command (D427). `None` for a tool whose
+/// form this copy never asks for.
+pub fn without_forms(tool: &ToolSpec) -> Option<String> {
+    (tool.path == ["erase"]).then(|| ERASE_WITHOUT_FORMS.to_string())
 }
 
 /// The host opens a copy only at its own SQL step, older and newer ones are
@@ -78,10 +91,22 @@ const MIGRATE_ON_COPY: &str = "migrate does not run on the copy of the record on
 /// `ath-host` has no repair.
 const REPAIR_ON_COPY: &str = "repair does not run on the copy of the record on this host, and the host has no repair of its own. Run `check` on this copy: if it finds a problem, ask the person who runs this host. A repair on the athlete's computer changes only the file there, because it saves no new version for `ath host sync` to send. The athlete repairs that file with `ath repair` on the computer, or links the computer with `ath mcp link` so chat reaches it while it is on.";
 
-/// An erasure travels in the packages of `ath host sync`, so an erase on a
-/// computer whose record `ath host connect` keeps in step reaches the copy.
-/// The host API's erasure takes a main app.
-const ERASE_ON_COPY: &str = "erase does not run on the copy of the record on this host. An erase reaches this copy from a computer whose record `ath host connect` keeps in step with it. The athlete runs `ath erase` there, then `ath host sync`. If that computer is linked with `ath mcp link`, chat can erase there while it is on. The next `ath host sync` then erases the record here too. An app that is a main app for this record on the host can also erase it through the host's API.";
+/// An erase on the copy needs the record ID typed in the form, and no
+/// terminal reaches the copy. An app that can show forms erases here, a main
+/// app erases through the host API, and an erasure on a computer kept in step
+/// travels in the packages of `ath host sync`.
+const ERASE_WITHOUT_FORMS: &str = "erase cannot be undone, so the athlete confirms it by typing the record ID in a form, and this app cannot show forms. Nothing was erased. This record is the copy on this host, which no terminal reaches, so there is no command to run instead. The athlete can erase it here from an app that can show forms, or from a main app for this record on the host, through the host's API. Or the athlete runs `ath erase` on a computer whose record `ath host connect` keeps in step with this copy, then `ath host sync`, which erases it here too.";
+
+/// Erasing is for the record's owner, so only an app with full access
+/// erases (D343, D427).
+const ERASE_NEEDS_FULL_ACCESS: &str =
+    "erase is for the record's owner, so only an app with full access can use it. Nothing was erased.";
+
+/// The model never confirms an erasure: only the ID the athlete typed in the
+/// form does (D378).
+const ERASE_NOT_TYPED: &str = "erase on the copy needs the record ID the athlete typed in the form, so nothing was erased. Call erase again so the athlete sees the form.";
+
+const MOVING: &str = "This record is moving to another host, so it takes no changes now.";
 
 /// The refusal for a tool that needs the athlete's computer.
 fn needs_computer(tool: &ToolSpec) -> String {
@@ -121,9 +146,150 @@ impl HostCopy {
             return Err(refusal(tool));
         }
         match call.mode {
+            Mode::Save if tool.path == ["erase"] => self.erase(call, access).await,
             Mode::Save => self.save(call, access, remembered).await,
             Mode::Run | Mode::Preview => self.read(call, access).await.map(|executed| (executed, None)),
         }
+    }
+
+    /// The first result of an `erase` this app made on the copy with the same
+    /// inputs, when this call repeats it, such as a retry after a lost reply
+    /// (D389). `None` for any other call.
+    pub async fn repeated(&self, call: &ToolCall) -> Result<Option<CopyAnswer>, String> {
+        if call.tool != "erase" || call.mode != Mode::Save {
+            return Ok(None);
+        }
+        let (_, shown) = erase_arguments(call)?;
+        self.erased_before(&self.erase_receipts(call), &shown).await
+    }
+
+    /// `ath erase` on the copy, through the host's own erasure, which the
+    /// host API's erasure uses too (D264, D427). It takes an app with
+    /// full access, the record ID the athlete typed in the form, and the code
+    /// of the list that form named (D378, D403). The erasure notes each
+    /// record it erases in the directory first, and erases only that list. A
+    /// repeat of the same call gets the first result, from a receipt the
+    /// directory keeps, because the library's erasure keeps none in the
+    /// record.
+    async fn erase(&self, call: ToolCall, access: Access) -> Result<CopyAnswer, String> {
+        let state = &self.state;
+        let id = &self.athlete.resource_id;
+        if self.athlete.state != "active" {
+            return Err(MOVING.to_string());
+        }
+        if access != Access::Full {
+            return Err(ERASE_NEEDS_FULL_ACCESS.to_string());
+        }
+        // Only the handler's form fills these, never the app's inputs (D378).
+        let (Some(typed), Some(confirmed_list)) = (call.confirmation.clone(), call.confirmed_list.clone()) else {
+            return Err(ERASE_NOT_TYPED.to_string());
+        };
+        let (args, shown) = erase_arguments(&call)?;
+        let record_id = args.argument("record-id").ok_or("record_id is required")?.to_string();
+        if typed != record_id {
+            return Err("The ID the athlete typed did not match the record ID, so nothing was erased.".to_string());
+        }
+        let expected_revision = expected(&args)?;
+        let reason_text = args.value("reason").unwrap_or("athlete_request");
+        let reason = ErasureReasonCode::parse(reason_text).ok_or_else(|| {
+            format!("unknown erasure reason '{reason_text}'. Use {}", ErasureReasonCode::NAMES.join(", "))
+        })?;
+        let receipts = self.erase_receipts(&call);
+        if let Some(first) = self.erased_before(&receipts, &shown).await? {
+            return Ok(first);
+        }
+        // The epoch is read before the approval is checked again, as for the
+        // other saves (D262).
+        let epoch = state.storage.access_epoch(id).await.map_err(|error| error.message)?;
+        if !super::still_approved(state, &self.principal_id, &self.client_id, &self.database_id, &access).await? {
+            return Err(super::APPROVAL_CHANGED.to_string());
+        }
+        let erasure = Erasure { record_id, expected_revision, reason, confirmed_list: Some(confirmed_list) };
+        match crate::api::erase_listed(state, id, epoch, erasure).await {
+            Ok(erased) => {
+                let value = object(vec![
+                    ("erased_record_ids", json::to_value(&erased.erased_record_ids)),
+                    ("erased_attachment_count", Value::from(erased.erased_attachment_count)),
+                    ("database_revision", Value::from(erased.database_revision)),
+                ]);
+                self.keep_receipt(&receipts.now, &value).await;
+                Ok((done(shown, value), None))
+            }
+            Err(ErasureStopped::Library(error)) => Ok((stopped(shown, &error.to_string()), None)),
+            Err(ErasureStopped::Host(error)) => Err(error.message),
+        }
+    }
+
+    /// The receipts of an erase on this copy. The directory keeps them, not
+    /// the record, so they hold the copy's ID: the same inputs on another
+    /// copy, which may hold the same record IDs, are another erasure.
+    fn erase_receipts(&self, call: &ToolCall) -> Receipts {
+        let copy = Some(self.athlete.resource_id.as_str());
+        receipts(&self.state.receipt_key, &self.principal_id, &self.client_id, call, copy)
+    }
+
+    /// Keep the result of an erase, so a repeat finds it. It holds the record
+    /// IDs the erasure names, which its notes hold too, and no value. A
+    /// deletion of the copy removes it with the copy's other rows, because it
+    /// names the copy.
+    async fn keep_receipt(&self, receipt: &WriteReceipt, value: &Value) {
+        let kept = object(vec![
+            ("athlete_id", Value::String(self.athlete.resource_id.clone())),
+            ("first_saved_at", Value::String(athleticstandard::model::time::now_utc())),
+            ("result", value.clone()),
+        ]);
+        let stored = self
+            .state
+            .directory
+            .store_request(
+                &receipt.principal_id,
+                &receipt.client_id,
+                &receipt.request_id,
+                &receipt.operation,
+                &receipt.request_digest,
+                &json::to_string(&kept),
+            )
+            .await;
+        if let Err(error) = stored {
+            // The record is erased, so a repeat finds nothing left to erase.
+            crate::error::log("keeping an erase's receipt", error);
+        }
+    }
+
+    /// The first result of the same erase on this copy, marked as a repeat,
+    /// when the directory keeps one for this window of time or the one before.
+    /// A kept result that names another copy is never used.
+    async fn erased_before(&self, receipts: &Receipts, shown: &str) -> Result<Option<CopyAnswer>, String> {
+        for receipt in [&receipts.now, &receipts.before] {
+            let found = self
+                .state
+                .directory
+                .find_request(&receipt.principal_id, &receipt.client_id, &receipt.request_id)
+                .await
+                .map_err(|error| error.to_string())?;
+            let Some((operation, digest, kept)) = found else { continue };
+            if operation != receipt.operation || digest != receipt.request_digest {
+                continue;
+            }
+            let kept = json::parse(&kept).map_err(|error| error.message)?;
+            if kept["athlete_id"].as_str() != Some(self.athlete.resource_id.as_str()) {
+                continue;
+            }
+            let (Some(mut value), Some(at)) = (kept.get("result").cloned(), kept["first_saved_at"].as_str()) else {
+                continue;
+            };
+            if let Some(fields) = value.as_object_mut() {
+                let mut repeat = Map::new();
+                repeat.insert("first_saved_at".into(), Value::String(at.to_string()));
+                repeat.insert("changed_since".into(), Value::Array(Vec::new()));
+                fields.insert("repeat".into(), Value::Object(repeat));
+            }
+            let note = format!(
+                "This erase repeats one made at {at} with the same inputs, so nothing more was erased. The records it erased are gone for good."
+            );
+            return Ok(Some((done(shown.to_string(), value), Some(note))));
+        }
+        Ok(None)
     }
 
     async fn read(&self, call: ToolCall, access: Access) -> Result<Executed, String> {
@@ -149,7 +315,7 @@ impl HostCopy {
         let state = &self.state;
         let id = &self.athlete.resource_id;
         if self.athlete.state != "active" {
-            return Err("This record is moving to another host, so it takes no changes now.".to_string());
+            return Err(MOVING.to_string());
         }
         // The epoch is read before the approval is checked again. Withdrawing
         // the approval raises it, so a save that waited fails (D262).
@@ -157,7 +323,7 @@ impl HostCopy {
         if !super::still_approved(state, &self.principal_id, &self.client_id, &self.database_id, &access).await? {
             return Err(super::APPROVAL_CHANGED.to_string());
         }
-        let receipts = receipts(&state.receipt_key, &self.principal_id, &self.client_id, &call);
+        let receipts = receipts(&state.receipt_key, &self.principal_id, &self.client_id, &call, None);
         state
             .storage
             .write(id, Some(epoch), move |store, epoch| {
@@ -169,15 +335,28 @@ impl HostCopy {
 }
 
 /// A result without the host's own path to the copy: the `file` a preview
-/// names, and the path in any message.
+/// names, and the path in any message. The path of an attached file, as the
+/// preview of `erase` names it, starts at the record's folder.
 fn scrubbed(mut executed: Executed, path: &Path) -> Executed {
     let shown = path.display().to_string();
+    let folder = path.parent().map(|folder| format!("{}{}", folder.display(), std::path::MAIN_SEPARATOR));
     for text in [&mut executed.ran.stdout, &mut executed.ran.stderr, &mut executed.ran.shown] {
         *text = text.replace(&shown, "the record");
+        if let Some(folder) = &folder {
+            *text = text.replace(folder.as_str(), "");
+        }
     }
     for value in [&mut executed.value, &mut executed.ran.outcome].into_iter().flatten() {
         if let Some(object) = value.as_object_mut() {
             object.remove("file");
+            let files = object.get_mut("attachments").and_then(Value::as_array_mut).into_iter().flatten();
+            for file in files {
+                if let (Some(folder), Some(Value::String(file_path))) = (&folder, file.get_mut("path")) {
+                    if let Some(within) = file_path.strip_prefix(folder.as_str()) {
+                        *file_path = within.to_string();
+                    }
+                }
+            }
         }
     }
     executed
@@ -190,9 +369,14 @@ struct Receipts {
     before: WriteReceipt,
 }
 
-fn receipts(key: &str, principal_id: &str, client_id: &str, call: &ToolCall) -> Receipts {
+/// `copy` names the copy for a receipt the directory keeps. A receipt kept in
+/// the record needs none, because it is found only in that record.
+fn receipts(key: &str, principal_id: &str, client_id: &str, call: &ToolCall, copy: Option<&str>) -> Receipts {
     let mut request = Map::new();
     request.insert("tool".into(), Value::String(call.tool.clone()));
+    if let Some(copy) = copy {
+        request.insert("copy".into(), Value::String(copy.to_string()));
+    }
     request.insert("inputs".into(), Value::Object(call.inputs.clone()));
     // Other photos with the same words are another save.
     let files: Vec<Value> = call
@@ -280,7 +464,29 @@ fn arguments(
         confirmed_list: None,
         agent: call.agent.clone(),
     };
-    let words = run::words(&borrowed)?;
+    parsed(call, &borrowed)
+}
+
+/// The words of `ath erase` for a call, with the ID the athlete typed and the
+/// code of the list, as a computer runs it, read by the command line's own
+/// parser. The record's path is a placeholder: the host's erasure opens the
+/// copy itself, and the shown line leaves the path out.
+fn erase_arguments(call: &ToolCall) -> Result<(Args, String), String> {
+    let borrowed = Call {
+        tool: call.spec()?,
+        inputs: &call.inputs,
+        record: Path::new("athlete.ath.sqlite"),
+        mode: Mode::Save,
+        hosted: true,
+        confirmation: call.confirmation.clone(),
+        confirmed_list: call.confirmed_list.clone(),
+        agent: call.agent.clone(),
+    };
+    parsed(call, &borrowed)
+}
+
+fn parsed(call: &ToolCall, borrowed: &Call<'_>) -> Result<(Args, String), String> {
+    let words = run::words(borrowed)?;
     let shown = run::shown(&words);
     match parse::parse(&words) {
         Parsed::Run(args) => Ok((args, shown)),

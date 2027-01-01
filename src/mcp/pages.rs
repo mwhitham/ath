@@ -177,7 +177,7 @@ fn overview(groups: &[(&'static str, Vec<&'static ToolSpec>)]) -> String {
         String::new(),
         "## Steps only the athlete takes".into(),
         String::new(),
-        "- A change that cannot be undone, through `erase`, `migrate`, or `repair` with `from_revision`, asks the athlete to type the record ID or the record's database ID in a form the app shows. An app that cannot show forms gets the terminal command instead.".into(),
+        "- A change that cannot be undone, through `erase`, `migrate`, or `repair` with `from_revision`, asks the athlete to type the record ID or the record's database ID in a form the app shows. An app that cannot show forms gets the terminal command instead. For a copy kept on a host, no terminal reaches the record, so such an app is told what works there instead.".into(),
         "- The form for `erase` says how many records and files go, and the form for `repair` says how many records it rebuilds. If that list changes before the change is saved, nothing changes. The app then calls the tool again, and the athlete sees a new form.".into(),
         "- A tool that needs a secret or a sign-in asks the app to open a link: a page on the athlete's computer where they type the secret, or the provider's own sign-in page. The secret never passes through the chat. An app that cannot open links gets the terminal command instead.".into(),
         String::new(),
@@ -442,10 +442,14 @@ fn hosted_note(tool: &ToolSpec) -> Option<String> {
         let why = match tool.path {
             ["migrate"] => ". The host opens a copy only when it is at the version the host uses, and the person who runs the host updates every copy with `ath-host migrate`",
             ["repair"] => ", because the host has no repair. `check` shows whether the copy has a problem, and the athlete then asks the person who runs the host",
-            ["erase"] => ". The athlete erases on the computer whose record `ath host connect` keeps in step with the copy, then runs `ath host sync`. A main app can also erase through the host's API",
             _ => ", because it needs the athlete's computer",
         };
         notes.push(format!("{refuse} when the record is a copy kept on the host{why}."));
+    }
+    // An erase on a copy goes through the host's own erasure (spec section
+    // 15.3, D427).
+    if !refused && tool.path == ["erase"] {
+        notes.push("when the record is a copy kept on the host, it erases through the host's own erasure. Before it erases, the host notes each record the erasure removes, so a restore from an older backup erases those records again. No terminal reaches a copy on the host, so an app that cannot show forms gets no command to run there, and is told what works instead.".to_string());
     }
     (!notes.is_empty()).then(|| notes.join(" "))
 }
