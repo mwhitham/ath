@@ -105,7 +105,7 @@ An agent on your computer can also run `ath` commands in your training folder wi
           It signs your computer in and keeps a link open whenever you are logged in. Chat works only while your computer is on and awake.
 
           On Windows, the link runs in a terminal window titled "Athletic Standard link". Keep it open: closing it stops the link until you log in again or run `ath mcp link` again.
-        - **A copy on the host.** Run `ath host connect` as [Keep a copy in step](/developers/host/keep-a-copy-in-step) shows. Chat works at any time. The two copies do not update each other by themselves: run `ath host sync` on your computer to send your new data to the host and to get back what the chat saved or erased.
+        - **A copy on the host.** Run `ath host connect` as [Keep a copy in step](/developers/host/keep-a-copy-in-step) shows. Chat works at any time. The two copies do not update each other by themselves. Run `ath host sync` on your computer to send your new data to the host, and to get back what the chat saved or erased.
       </Step>
       <Step title="Approve Claude for your record">
         In a chat, choose the **+** button, then **Connectors**, and turn the connector on. Ask a question about your record. The first time, Claude shows a link to the host's approval page.
@@ -137,7 +137,7 @@ An agent on your computer can also run `ath` commands in your training folder wi
           It signs your computer in and keeps a link open whenever you are logged in. Chat works only while your computer is on and awake.
 
           On Windows, the link runs in a terminal window titled "Athletic Standard link". Keep it open: closing it stops the link until you log in again or run `ath mcp link` again.
-        - **A copy on the host.** Run `ath host connect` as [Keep a copy in step](/developers/host/keep-a-copy-in-step) shows. Chat works at any time. The two copies do not update each other by themselves: run `ath host sync` on your computer to send your new data to the host and to get back what the chat saved or erased.
+        - **A copy on the host.** Run `ath host connect` as [Keep a copy in step](/developers/host/keep-a-copy-in-step) shows. Chat works at any time. The two copies do not update each other by themselves. Run `ath host sync` on your computer to send your new data to the host, and to get back what the chat saved or erased.
       </Step>
       <Step title="Approve ChatGPT for your record">
         Start a new chat, type `@`, and choose the plugin. Ask a question about your record. The first time, ChatGPT shows a link to the host's approval page. Choose what ChatGPT may see, approve, and ask again.
@@ -182,7 +182,7 @@ On Windows, closing the "Athletic Standard link" window stops the link. In your 
 erase cannot be undone, so the athlete confirms it by typing the record ID in a form, and this app cannot show forms. Nothing was erased. This record is the copy on this host, which no terminal reaches, so there is no command to run instead. …
 ```
 
-Erasing asks you to type the record ID in a form, and this app cannot show one. No terminal command reaches the copy on the host. Erase the record from a chat app that can show forms, or from your main app for the host. You can also run `ath erase` on a computer that keeps a copy in step with the host, then run `ath host sync`.
+Erasing asks you to type the record ID in a form, and this app cannot show one. No terminal command reaches the copy on the host. Erase the record from a chat app that can show forms and that you approved with full access. Or use a main app for the host: an app that gets your whole record there. [What a coach or app sees](/guides/share/what-a-coach-or-app-sees) explains main apps. You can also run `ath erase` on a computer that keeps a copy in step with the host, then run `ath host sync`.
 
 **`… is for the record's owner, so only an app with full access …`.** The tool is for the record's owner, and the access you chose for this app leaves it out. Read only leaves out every tool that changes the record, and chosen data leaves out every tool for the record's owner. The message names the access the tool needs:
 
@@ -190,6 +190,8 @@ Erasing asks you to type the record ID in a form, and this app cannot show one. 
 - An app with full access or read only can use a tool that only reads, such as `check`.
 
 For an app on your computer, run `ath mcp access` with the app's name, as the message shows. For a hosted connector, open the host's account page and withdraw the app. Then ask in the chat again, and choose the access the message names.
+
+A tool that no access can use where your record is gets its own message instead. One example is `pull` on the copy on the host, which needs your computer. The message says where the tool works.
 
 ## Next steps
 

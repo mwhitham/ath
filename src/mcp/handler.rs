@@ -107,6 +107,16 @@ pub trait Backend: Send + Sync + 'static {
         std::future::ready(Ok(None))
     }
 
+    /// The refusal for a tool that never runs where this backend's record is,
+    /// with any access, such as `pull` on a copy on a host. It comes before
+    /// the access refusal, so an app is never sent to ask for more access for
+    /// a tool that no access can use here (D428). `None` when the
+    /// tool runs here.
+    fn refused_here(&self, tool: &ToolSpec) -> Option<String> {
+        let _ = tool;
+        None
+    }
+
     /// The refusal for an app that cannot show the form a change needs, when
     /// no terminal reaches the record, as for a copy on a host
     /// (D427). `None` gives the terminal command.
@@ -180,6 +190,19 @@ impl<B: Backend> Handler<B> {
             let mode = if tool.kind == Kind::Save { Mode::Save } else { Mode::Run };
             (tool, inputs, mode)
         };
+        // What no access can use where the record is gets its own refusal
+        // first: a secret or a sign-in through a hosted connector, and a tool
+        // that does not run on the record's home (D428).
+        if self.hosted && tool.person.is_some() {
+            return Ok(refusal(format!(
+                "{} needs a secret or a sign-in on the athlete's computer, which a hosted connector never handles. The athlete can run `ath {}` on the computer instead.",
+                tool.name(),
+                tool.path.join(" ")
+            )));
+        }
+        if let Some(refused) = self.backend.refused_here(tool) {
+            return Ok(refusal(refused));
+        }
         let listed = if mode == Mode::Preview { access::allows_preview(&self.access) } else { true };
         if !listed || !access::allows(&self.access, tool) {
             let refused = access::not_allowed(&tool.name(), self.app.as_deref(), self.hosted);
@@ -194,13 +217,6 @@ impl<B: Backend> Handler<B> {
                 )));
             }
             return Ok(refusal(refused));
-        }
-        if self.hosted && tool.person.is_some() {
-            return Ok(refusal(format!(
-                "{} needs a secret or a sign-in on the athlete's computer, which a hosted connector never handles. The athlete can run `ath {}` on the computer instead.",
-                tool.name(),
-                tool.path.join(" ")
-            )));
         }
         let client = context.client_info();
         let agent = self.app.clone().or_else(|| client.as_ref().map(|client| client.name.clone()));

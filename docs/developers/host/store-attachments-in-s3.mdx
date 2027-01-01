@@ -102,7 +102,7 @@ Railway buckets and Supabase Storage keep no earlier versions of a file. A delet
 - **Where files go.** Each file is stored at `<athlete ID>/attachments/<stored name>`. The athlete ID is the host's name for the athlete's whole record, `ath_` and 32 characters. The stored name holds the ID of the attachment record, so two files never share an address.
 - **Signed requests.** The host signs each request to the bucket with the key. Each signature works for 5 minutes.
 - **Adding a file.** The host stores the file at its final address, then saves the record that names it.
-- **Erasing a file.** When an athlete erases an attachment, the host removes the file after it saves the erasure.
+- **Erasing a file.** When an athlete erases an attachment, the host removes the file from the bucket after it saves the erasure. This holds for an erasure that `ath host sync` brings from a computer too. The host finds the file by its stored name, so this works when its working copy holds no copy of the file. When the bucket does not answer, the file stays, and the host tries again when it next starts. A chat app that erased the attachment on the host's copy tells the athlete that the file is not removed yet.
 - **Files nobody names.** If saving the record fails after the upload, the file stays in the bucket with no record naming it. The host has no cleanup job for such files yet.
 
 To check that it works, add a photo to a report through an app. Then list the bucket: a new file appears under the athlete ID.

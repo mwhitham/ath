@@ -449,7 +449,7 @@ fn hosted_note(tool: &ToolSpec) -> Option<String> {
     // An erase on a copy goes through the host's own erasure (spec section
     // 15.3, D427).
     if !refused && tool.path == ["erase"] {
-        notes.push("when the record is a copy kept on the host, it erases through the host's own erasure. Before it erases, the host notes each record the erasure removes, so a restore from an older backup erases those records again. No terminal reaches a copy on the host, so an app that cannot show forms gets no command to run there, and is told what works instead.".to_string());
+        notes.push("when the record is a copy kept on the host, it erases through the host's own erasure. Before it erases, the host notes each record the erasure removes, so a restore from an older backup erases those records again. No terminal reaches a copy on the host. So an app that cannot show forms gets no command to run there, and is told what works instead.".to_string());
     }
     (!notes.is_empty()).then(|| notes.join(" "))
 }

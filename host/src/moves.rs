@@ -2,8 +2,10 @@
 //!
 //! The owner's app drives the move:
 //!
-//! 1. On the source, `move/freeze` stops writes and returns the transfer ID and the
-//!    SHA-256 of the final package manifest.
+//! 1. On the source, `move/freeze` stops writes, raises the access epoch so a
+//!    write that began before it saves before the final package or not at
+//!    all, and returns the transfer ID and the SHA-256 of the final package
+//!    manifest.
 //! 2. The app downloads the package from the source, creates an `incoming` record on
 //!    the destination, and uploads the package there. The destination keeps it
 //!    staged: it accepts no other write and shows nothing to coaches.
@@ -69,6 +71,15 @@ pub(crate) async fn freeze(
         || !state.directory.set_athlete_state(&id, "active", "frozen").await.map_err(internal)?
     {
         return Err(ApiError::moving());
+    }
+    // Every write reads the access epoch before the state. A write
+    // that checked the state before the freeze, such as an erasure whose
+    // form waited, read the epoch before it too. Raising it makes that write
+    // fail unless it saved already, so the package below is the final one
+    // (D262, D428).
+    if let Err(error) = state.storage.raise_access_epoch(&id).await {
+        let _ = state.directory.set_athlete_state(&id, "frozen", "active").await;
+        return Err(error);
     }
     // Nothing writes now, so this package is the final one.
     let (_, digest) = match export_zip(&state, &id).await {

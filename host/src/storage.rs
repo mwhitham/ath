@@ -280,15 +280,23 @@ impl Storage {
                                 &captured.changeset,
                                 &statements,
                             )
-                            .await?;
-                        for name in before.difference(&after) {
-                            remote.objects.delete(&ObjectStore::key(resource_id, name)).await?;
-                        }
-                        Ok::<(), ApiError>(())
+                            .await
                     }
                     .await;
                     match outcome {
-                        Ok(()) => return Ok(captured.value),
+                        Ok(()) => {
+                            // The write is saved, so a photo the bucket keeps
+                            // after it is logged, not a failed write. An
+                            // erasure removes each file it lists again, by its
+                            // stored name, and a host that starts tries again
+                            // (D428).
+                            for name in before.difference(&after) {
+                                if let Err(error) = remote.objects.delete(&ObjectStore::key(resource_id, name)).await {
+                                    crate::error::log("removing a photo a saved write removed", error);
+                                }
+                            }
+                            return Ok(captured.value);
+                        }
                         Err(error) => {
                             // The photos sent before the commit stay in the bucket
                             // only when their records reached the server.
@@ -305,6 +313,81 @@ impl Storage {
                     }
                 }
                 Err(ApiError::stale("The record kept changing; try again"))
+            }
+        }
+    }
+
+    /// The host's own path to the record's file: the record in directory mode,
+    /// the working copy in remote mode. A result for a chat app leaves it out.
+    pub fn record_file(&self, resource_id: &str) -> PathBuf {
+        self.database(resource_id)
+    }
+
+    /// Remove the files of erased attachments by their stored names: from the
+    /// bucket in remote mode, where a working copy holds no photo until an
+    /// export asks for it, and from the record's folder in directory mode,
+    /// where the library notes a removal it could not finish. An erased
+    /// attachment has no record left, so nothing else finds its file
+    /// (D428). The answer says, for each name, whether its file
+    /// is gone now. A failure is logged.
+    pub async fn remove_erased_files(&self, resource_id: &str, names: &[String]) -> Vec<bool> {
+        if names.is_empty() {
+            return Vec::new();
+        }
+        if checked(resource_id).is_err() || names.iter().any(|name| name.contains(['/', '\\']) || name.starts_with('.'))
+        {
+            return vec![false; names.len()];
+        }
+        match &self.mode {
+            Mode::Remote(remote) => {
+                let mut removed = Vec::with_capacity(names.len());
+                for name in names {
+                    match remote.objects.delete(&ObjectStore::key(resource_id, name)).await {
+                        Ok(()) => removed.push(true),
+                        Err(error) => {
+                            crate::error::log("removing an erased photo from the bucket", error);
+                            removed.push(false);
+                        }
+                    }
+                }
+                removed
+            }
+            Mode::Directory => {
+                let _guard = self.lock(resource_id).await;
+                // A deletion that began removes the record's whole folder.
+                if self.refuse_deleted(resource_id).is_err() {
+                    return vec![true; names.len()];
+                }
+                let path = self.database(resource_id);
+                let count = names.len();
+                let names = names.to_vec();
+                let removed = blocking(move || {
+                    let mut store = Store::open(&path, OpenOptions::default())?;
+                    // The library's own notes of a removal it could not
+                    // finish, as the next `ath` command on a computer does.
+                    if let Err(error) = athleticstandard::package::resume_pending_file_operations(&mut store) {
+                        crate::error::log("finishing a record's file removals", error);
+                    }
+                    let folder = path.parent().expect("record folder").join("attachments");
+                    Ok(names
+                        .iter()
+                        .map(|name| {
+                            let file = folder.join(name);
+                            match athleticstandard::files::durable::remove_file_if_present(&file) {
+                                Ok(_) => true,
+                                Err(error) => {
+                                    crate::error::log("removing an erased file", error);
+                                    false
+                                }
+                            }
+                        })
+                        .collect::<Vec<_>>())
+                })
+                .await;
+                removed.unwrap_or_else(|error| {
+                    crate::error::log("removing erased files", error.message);
+                    vec![false; count]
+                })
             }
         }
     }

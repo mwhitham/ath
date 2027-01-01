@@ -184,6 +184,7 @@ What a restore does:
 
 - It restores the package into a new folder, then swaps it in. The replaced record stays beside it as `athletes/<athlete id>.replaced-<time>/` until you remove it.
 - It applies again every erasure ever noted for that athlete, oldest first. The host notes each erasure in the directory before it applies it, so a record erased after the backup stays erased.
+- An erasure can stop before the host can tell whether it erased anything. The restore then erases only the records the athlete confirmed. A record in the backup may be at an older revision than the one the athlete saw, and it is still erased. A record stays if it changed after the athlete confirmed, or if a new record depends on it. Each confirmed record that it depends on stays too, and the host's log says how many records stayed.
 - It raises the record's access counter, `access_epoch`, so a coach write that started before the restore cannot finish after it.
 - It changes no other athlete. Grants live in the directory, so a restore neither brings back a revoked grant nor removes a newer one.
 
@@ -202,7 +203,7 @@ UPDATE erasure_intents SET completed_at = NULL
 WHERE resource_id = 'ath_0123456789abcdef0123456789abcdef';
 ```
 
-Then start one host, and wait for its log line `finished N erasure(s) that an earlier run did not complete`, before you start the others.
+Then start one host, and wait for its log line `finished N erasure(s) that an earlier run did not complete`, before you start the others. Another copy of the host may still be making an erasure that is less than half an hour old. So the host finishes such an erasure half an hour after it was noted, and the log line comes then.
 
 This procedure follows from the code. The project has not run it against a real libSQL server.
 

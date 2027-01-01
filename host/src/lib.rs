@@ -84,7 +84,9 @@ pub async fn state(config: Config) -> Result<Arc<AppState>, String> {
 
 /// The state of a host that is starting to serve: working copies and leftover
 /// staging from the last process are removed, and unfinished erasures are
-/// finished before it serves (D264, D268). The trial restores of a backup
+/// finished before it serves (D264, D268). With libSQL storage, an erasure
+/// noted in the last half hour may belong to another host process that still
+/// runs, so it is finished once that time has passed. The trial restores of a backup
 /// that runs now stay (D421). Unfinished deletions are finished
 /// in a task of their own, so the host serves at once, even when a bucket or
 /// a libSQL server that a deletion needs does not answer (D401). Nobody can
@@ -94,9 +96,14 @@ pub async fn state(config: Config) -> Result<Arc<AppState>, String> {
 pub async fn start(config: Config) -> Result<Arc<AppState>, String> {
     let state = state(config).await?;
     state.storage.clear_at_start();
-    let finished = backup::finish_erasures(&state).await.map_err(|error| error.to_string())?;
+    let (finished, waiting) = backup::finish_free_erasures(&state).await.map_err(|error| error.to_string())?;
     if finished > 0 {
         eprintln!("ath-host: finished {finished} erasure(s) that an earlier run did not complete");
+    }
+    // With libSQL storage, another host process may still be making a young
+    // erasure, so it is finished once its lease ends (D428).
+    if let Some(wait) = waiting {
+        tokio::spawn(backup::finish_erasures_later(state.clone(), wait));
     }
     let finishing = state.clone();
     tokio::spawn(async move {

@@ -123,8 +123,8 @@ CREATE TABLE IF NOT EXISTS transfers (
 /// shape, app approvals, service grants, the access log, guardians, notices, and
 /// review dates (D339–D347). Step 3 is 3.3.0's: computer links, chat app
 /// approvals and consents, and page sign-ins for the hosted connector (spec
-/// section 16), and when each app first used its record, for apps the athlete
-/// approves before their first use.
+/// section 16), when each app first used its record, for apps the athlete
+/// approves before their first use, and the list each erasure note names.
 pub const DIRECTORY_STEP: i64 = 3;
 
 const STEP_2: &str = "
@@ -223,9 +223,22 @@ UPDATE app_connections SET main = 1, approved_at = connected_at;
 /// (D407). `unlinked_by` says why a row is unlinked: `page` for an unlink on
 /// the account page, `deletion` for a deleted record, whose row stays unlinked
 /// (D408).
+///
+/// An erasure note names the erasure it belongs to, `erasure_id`, the
+/// revision of its record on the list the athlete confirmed,
+/// `record_revision`, and for a photo or other attached file its stored name,
+/// `stored_name`. `erased_at` is when the host saw the record gone. A note
+/// stays unfinished while the record's file is still to be removed. So a host
+/// that starts finishes an erasure only as the athlete confirmed it, and
+/// removes a file it could not remove before (D428).
 const STEP_3: &str = "
 ALTER TABLE app_connections ADD COLUMN first_used_at TEXT;
 UPDATE app_connections SET first_used_at = connected_at;
+ALTER TABLE erasure_intents ADD COLUMN erasure_id TEXT;
+ALTER TABLE erasure_intents ADD COLUMN record_revision INTEGER;
+ALTER TABLE erasure_intents ADD COLUMN stored_name TEXT;
+ALTER TABLE erasure_intents ADD COLUMN erased_at TEXT;
+UPDATE erasure_intents SET erased_at = completed_at;
 CREATE TABLE IF NOT EXISTS computer_links (
   link_id TEXT PRIMARY KEY,
   principal_id TEXT NOT NULL REFERENCES principals (principal_id),
@@ -560,10 +573,10 @@ pub fn new_code() -> String {
     format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple())
 }
 
-/// The most erasure notes one statement writes. A note takes two values, and
-/// three are shared, so a statement stays under 999 values, the limit that
+/// The most erasure notes one statement writes. A note takes four values, and
+/// four are shared, so a statement stays under 999 values, the limit that
 /// SQLite before version 3.32 sets.
-const NOTES_PER_STATEMENT: usize = 400;
+const NOTES_PER_STATEMENT: usize = 200;
 
 /// `count` numbered SQL values from `first`: `?2, ?3, ?4`.
 fn numbered(first: usize, count: usize) -> String {
@@ -1586,34 +1599,73 @@ impl Directory {
     /// they are erased. An erasure of one record removes the records that
     /// depend on it too, so each gets its own note: a restore from an older
     /// backup then erases a record that came to depend on the first only after
-    /// that backup (D264, D427). One statement notes up to
-    /// `NOTES_PER_STATEMENT` records, because a source can have thousands of
-    /// dependents, and on a libSQL directory each statement is a round trip
-    /// while every other write waits.
+    /// that backup (D264, D427). Each note names the erasure, with an ID the
+    /// notes share, and the revision the athlete confirmed, so a host that
+    /// starts erases no more than that list (D428). One
+    /// statement notes up to `NOTES_PER_STATEMENT` records, because a source
+    /// can have thousands of dependents, and on a libSQL directory each
+    /// statement is a round trip while every other write waits. The answer is
+    /// the erasure's ID and the ID of each note, in the order of `records`.
     pub async fn record_erasure_intents(
         &self,
         resource_id: &str,
-        record_ids: &[String],
+        records: &[NotedRecord],
+        reason_code: &str,
+    ) -> DbResult<(String, Vec<String>)> {
+        let erasure_id = format!("erasure_{}", uuid::Uuid::new_v4().simple());
+        let intents = self.note_erasures(resource_id, records, reason_code, Some(&erasure_id)).await?;
+        Ok((erasure_id, intents))
+    }
+
+    /// Note the erasures that a computer sent with `ath host sync`, before
+    /// the merge makes them. A note names no erasure, so a host that starts,
+    /// or a restore, applies it again at any revision, as the computer erased
+    /// the record (D264). It names the stored name of an attached file, so
+    /// the host removes that file by its name after the merge, from the bucket
+    /// too (D428). The answer is the ID of each note, in the
+    /// order of `records`.
+    pub async fn record_synced_erasure_intents(
+        &self,
+        resource_id: &str,
+        records: &[NotedRecord],
         reason_code: &str,
     ) -> DbResult<Vec<String>> {
-        let intents: Vec<String> =
-            record_ids.iter().map(|_| format!("erase_{}", uuid::Uuid::new_v4().simple())).collect();
+        self.note_erasures(resource_id, records, reason_code, None).await
+    }
+
+    async fn note_erasures(
+        &self,
+        resource_id: &str,
+        records: &[NotedRecord],
+        reason_code: &str,
+        erasure_id: Option<&str>,
+    ) -> DbResult<Vec<String>> {
+        let intents: Vec<String> = records.iter().map(|_| format!("erase_{}", uuid::Uuid::new_v4().simple())).collect();
         if intents.is_empty() {
             return Ok(intents);
         }
         let requested_at = now();
         let mut transaction = self.db.transaction().await?;
-        for (chunk, ids) in intents.chunks(NOTES_PER_STATEMENT).zip(record_ids.chunks(NOTES_PER_STATEMENT)) {
-            // ?1 to ?3 are the same for every row; each row adds its note and
-            // its record.
-            let rows: Vec<String> =
-                (0..chunk.len()).map(|row| format!("(?{}, ?1, ?{}, ?2, ?3)", 4 + 2 * row, 5 + 2 * row)).collect();
-            let mut params = vec![t(resource_id), t(reason_code), t(&requested_at)];
-            for (intent_id, record_id) in chunk.iter().zip(ids) {
-                params.extend([t(intent_id), t(record_id)]);
+        for (chunk, noted) in intents.chunks(NOTES_PER_STATEMENT).zip(records.chunks(NOTES_PER_STATEMENT)) {
+            // ?1 to ?4 are the same for every row; each row adds its note, its
+            // record, the revision, and the stored name of a file.
+            let rows: Vec<String> = (0..chunk.len())
+                .map(|row| {
+                    let at = 5 + 4 * row;
+                    format!("(?{at}, ?1, ?{}, ?2, ?3, ?4, ?{}, ?{})", at + 1, at + 2, at + 3)
+                })
+                .collect();
+            let mut params = vec![t(resource_id), t(reason_code), t(&requested_at), opt(erasure_id)];
+            for (intent_id, record) in chunk.iter().zip(noted) {
+                params.extend([
+                    t(intent_id),
+                    t(&record.record_id),
+                    SqlValue::Integer(record.revision as i64),
+                    opt(record.stored_name.as_deref()),
+                ]);
             }
             let sql = format!(
-                "INSERT INTO erasure_intents (intent_id, resource_id, record_id, reason_code, requested_at) VALUES {}",
+                "INSERT INTO erasure_intents (intent_id, resource_id, record_id, reason_code, requested_at, erasure_id, record_revision, stored_name) VALUES {}",
                 rows.join(", ")
             );
             transaction.execute(&sql, params).await?;
@@ -1625,7 +1677,8 @@ impl Directory {
     pub async fn complete_erasure_intent(&self, intent_id: &str) -> DbResult<()> {
         self.db
             .execute(
-                "UPDATE erasure_intents SET completed_at = ?2 WHERE intent_id = ?1 AND completed_at IS NULL",
+                "UPDATE erasure_intents SET completed_at = ?2, erased_at = COALESCE(erased_at, ?2)
+                 WHERE intent_id = ?1 AND completed_at IS NULL",
                 vec![t(intent_id), t(&now())],
             )
             .await?;
@@ -1633,19 +1686,35 @@ impl Directory {
     }
 
     /// Complete these notes, in one transaction, up to `NOTES_PER_STATEMENT`
-    /// in each statement.
+    /// in each statement. Each record is gone, and so is its file.
     pub async fn complete_erasure_intents(&self, intent_ids: &[String]) -> DbResult<()> {
+        self.set_erasure_intents(
+            intent_ids,
+            "completed_at = ?1, erased_at = COALESCE(erased_at, ?1)",
+            "completed_at IS NULL",
+        )
+        .await
+    }
+
+    /// Note that these records are gone while their files are still to be
+    /// removed. The notes stay unfinished, so a host that starts removes the
+    /// files, and a note is never taken back once its record is gone.
+    pub async fn mark_erased(&self, intent_ids: &[String]) -> DbResult<()> {
+        self.set_erasure_intents(intent_ids, "erased_at = COALESCE(erased_at, ?1)", "completed_at IS NULL").await
+    }
+
+    async fn set_erasure_intents(&self, intent_ids: &[String], set: &str, only: &str) -> DbResult<()> {
         if intent_ids.is_empty() {
             return Ok(());
         }
-        let completed_at = now();
+        let at = now();
         let mut transaction = self.db.transaction().await?;
         for chunk in intent_ids.chunks(NOTES_PER_STATEMENT) {
             let sql = format!(
-                "UPDATE erasure_intents SET completed_at = ?1 WHERE completed_at IS NULL AND intent_id IN ({})",
+                "UPDATE erasure_intents SET {set} WHERE {only} AND intent_id IN ({})",
                 numbered(2, chunk.len())
             );
-            let mut params = vec![t(&completed_at)];
+            let mut params = vec![t(&at)];
             params.extend(chunk.iter().map(|intent_id| t(intent_id)));
             transaction.execute(&sql, params).await?;
         }
@@ -1654,7 +1723,8 @@ impl Directory {
 
     /// Take back the notes of an erasure that erased nothing, in one
     /// transaction, so neither a host that starts nor a restore erases what
-    /// the athlete was told stayed. Only an unfinished note is taken back.
+    /// the athlete was told stayed. Only an unfinished note is taken back,
+    /// and never one whose record the host saw gone.
     pub async fn withdraw_erasure_intents(&self, intent_ids: &[String]) -> DbResult<()> {
         if intent_ids.is_empty() {
             return Ok(());
@@ -1662,7 +1732,7 @@ impl Directory {
         let mut transaction = self.db.transaction().await?;
         for chunk in intent_ids.chunks(NOTES_PER_STATEMENT) {
             let sql = format!(
-                "DELETE FROM erasure_intents WHERE completed_at IS NULL AND intent_id IN ({})",
+                "DELETE FROM erasure_intents WHERE completed_at IS NULL AND erased_at IS NULL AND intent_id IN ({})",
                 numbered(1, chunk.len())
             );
             transaction.execute(&sql, chunk.iter().map(|intent_id| t(intent_id)).collect()).await?;
@@ -1698,6 +1768,88 @@ impl Directory {
             .await?;
         Ok(rows.iter().map(|row| (get_text(row, 0), get_text(row, 1), get_text(row, 2), get_text(row, 3))).collect())
     }
+
+    /// Every unfinished erasure note, with what it names, oldest first. A
+    /// note of a record that is being deleted is left out, as above.
+    pub async fn unfinished_erasure_notes(&self) -> DbResult<Vec<ErasureNote>> {
+        let rows = self
+            .db
+            .query(
+                &format!(
+                    "SELECT {NOTE_COLUMNS} FROM erasure_intents
+                     WHERE completed_at IS NULL
+                       AND NOT EXISTS (SELECT 1 FROM deletion_requests AS deleting WHERE deleting.athlete_id = erasure_intents.resource_id)
+                     ORDER BY requested_at, intent_id"
+                ),
+                Vec::new(),
+            )
+            .await?;
+        Ok(rows.iter().map(erasure_note).collect())
+    }
+
+    /// Every erasure note of one athlete, finished or not, oldest first, for a
+    /// restore.
+    pub async fn erasure_notes(&self, resource_id: &str) -> DbResult<Vec<ErasureNote>> {
+        let rows = self
+            .db
+            .query(
+                &format!(
+                    "SELECT {NOTE_COLUMNS} FROM erasure_intents WHERE resource_id = ?1 ORDER BY requested_at, intent_id"
+                ),
+                vec![t(resource_id)],
+            )
+            .await?;
+        Ok(rows.iter().map(erasure_note).collect())
+    }
+}
+
+const NOTE_COLUMNS: &str = "intent_id, resource_id, record_id, reason_code, erasure_id, record_revision, stored_name, erased_at, requested_at, completed_at";
+
+fn erasure_note(row: &Row) -> ErasureNote {
+    ErasureNote {
+        intent_id: get_text(row, 0),
+        resource_id: get_text(row, 1),
+        record_id: get_text(row, 2),
+        reason_code: get_text(row, 3),
+        erasure_id: get_opt(row, 4),
+        revision: row.get(5).and_then(crate::db::integer).map(|revision| revision as u64),
+        stored_name: get_opt(row, 6),
+        erased_at: get_opt(row, 7),
+        requested_at: get_text(row, 8),
+        completed_at: get_opt(row, 9),
+    }
+}
+
+/// One record an erasure notes before it erases: its ID, its revision on the
+/// list the athlete confirmed, and the stored name of its file when it is an
+/// attachment (D428).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotedRecord {
+    pub record_id: String,
+    pub revision: u64,
+    pub stored_name: Option<String>,
+}
+
+/// One erasure note, as the directory keeps it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ErasureNote {
+    pub intent_id: String,
+    pub resource_id: String,
+    pub record_id: String,
+    pub reason_code: String,
+    /// Shared by the notes of one erasure. `None` for a note a host wrote
+    /// before 3.3.0, and for the note of an erasure a computer sent with
+    /// `ath host sync`.
+    pub erasure_id: Option<String>,
+    /// The record's revision on the list the athlete confirmed.
+    pub revision: Option<u64>,
+    /// For an attachment, the stored name of its file.
+    pub stored_name: Option<String>,
+    /// When the host saw the record gone. An operator who restores a libSQL
+    /// database clears only `completed_at`, so this stays.
+    pub erased_at: Option<String>,
+    pub requested_at: String,
+    pub completed_at: Option<String>,
 }
 
 impl Directory {

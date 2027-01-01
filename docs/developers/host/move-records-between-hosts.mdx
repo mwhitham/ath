@@ -55,7 +55,7 @@ async function move(hostUrl, token, path, body) {
     }
     ```
 
-    The source stops taking writes. A write now gets `409 host_moving`. Reads still work, so coaches can still read.
+    The source stops taking writes. A write now gets `409 host_moving`. A write that began before the freeze either saves before the final package is made, so the package holds it, or saves nothing. An erasure whose form was still open in a chat saves nothing. Reads still work, so coaches can still read.
 
     `manifest_digest` is the fingerprint of the final package. Sending `freeze` again returns the same transfer.
   </Step>

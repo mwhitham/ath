@@ -841,6 +841,16 @@ impl Backend for Answering {
         Ok(Some(executed))
     }
 
+    /// A tool that does not run on the copy on this host is refused as such,
+    /// before any access check, because no access can use it there
+    /// (D428).
+    fn refused_here(&self, tool: &athleticstandard::mcp::catalog::ToolSpec) -> Option<String> {
+        match &self.home {
+            Home::Copy(_) => (!copy::runs_on_copy(tool)).then(|| copy::refusal(tool)),
+            Home::Computer(_) => None,
+        }
+    }
+
     /// No terminal reaches the copy on this host, so an app without forms is
     /// told what works there instead of a command (D427).
     fn without_forms(&self, tool: &athleticstandard::mcp::catalog::ToolSpec) -> Option<String> {
@@ -918,7 +928,10 @@ impl Backend for Answering {
                 let asked = call.clone();
                 let (executed, note) = copy.execute(call, access, compare).await?;
                 self.answered();
-                self.touched(&asked, Some(&executed), note.is_some());
+                // A repeat's result says so. A note can also say that an
+                // erasure left a file, which is still a change.
+                let repeat = executed.value.as_ref().is_some_and(|value| value.get("repeat").is_some());
+                self.touched(&asked, Some(&executed), repeat);
                 *self.note.lock().expect("the note") = note;
                 executed
             }

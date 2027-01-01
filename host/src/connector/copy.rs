@@ -92,10 +92,11 @@ const MIGRATE_ON_COPY: &str = "migrate does not run on the copy of the record on
 const REPAIR_ON_COPY: &str = "repair does not run on the copy of the record on this host, and the host has no repair of its own. Run `check` on this copy: if it finds a problem, ask the person who runs this host. A repair on the athlete's computer changes only the file there, because it saves no new version for `ath host sync` to send. The athlete repairs that file with `ath repair` on the computer, or links the computer with `ath mcp link` so chat reaches it while it is on.";
 
 /// An erase on the copy needs the record ID typed in the form, and no
-/// terminal reaches the copy. An app that can show forms erases here, a main
-/// app erases through the host API, and an erasure on a computer kept in step
-/// travels in the packages of `ath host sync`.
-const ERASE_WITHOUT_FORMS: &str = "erase cannot be undone, so the athlete confirms it by typing the record ID in a form, and this app cannot show forms. Nothing was erased. This record is the copy on this host, which no terminal reaches, so there is no command to run instead. The athlete can erase it here from an app that can show forms, or from a main app for this record on the host, through the host's API. Or the athlete runs `ath erase` on a computer whose record `ath host connect` keeps in step with this copy, then `ath host sync`, which erases it here too.";
+/// terminal reaches the copy. An app that can show forms, and that the
+/// athlete approved with full access, erases here. A main app erases through
+/// the host API, and an erasure on a computer kept in step travels in the
+/// packages of `ath host sync`.
+const ERASE_WITHOUT_FORMS: &str = "erase cannot be undone, so the athlete confirms it by typing the record ID in a form, and this app cannot show forms. Nothing was erased. This record is the copy on this host, which no terminal reaches, so there is no command to run instead. The athlete can erase it here from a chat app that can show forms and that the athlete approved with full access. Or the athlete can use a main app for this record on the host, which gets the whole record and erases through the host's API. Or the athlete runs `ath erase` on a computer whose record `ath host connect` keeps in step with this copy, then `ath host sync`, which erases it here too.";
 
 /// Erasing is for the record's owner, so only an app with full access
 /// erases (D343, D427).
@@ -206,16 +207,25 @@ impl HostCopy {
         }
         let erasure = Erasure { record_id, expected_revision, reason, confirmed_list: Some(confirmed_list) };
         match crate::api::erase_listed(state, id, epoch, erasure).await {
+            // The records are gone, so the answer says so, and the receipt is
+            // kept, even when a file is still to be removed
+            // (D428).
             Ok(erased) => {
                 let value = object(vec![
-                    ("erased_record_ids", json::to_value(&erased.erased_record_ids)),
-                    ("erased_attachment_count", Value::from(erased.erased_attachment_count)),
-                    ("database_revision", Value::from(erased.database_revision)),
+                    ("erased_record_ids", json::to_value(&erased.result.erased_record_ids)),
+                    ("erased_attachment_count", Value::from(erased.result.erased_attachment_count)),
+                    ("database_revision", Value::from(erased.result.database_revision)),
                 ]);
                 self.keep_receipt(&receipts.now, &value).await;
-                Ok((done(shown, value), None))
+                Ok((done(shown, value), files_left(erased.files_left)))
             }
-            Err(ErasureStopped::Library(error)) => Ok((stopped(shown, &error.to_string()), None)),
+            // The library's words can name the copy's file, which is the
+            // host's own path, so it is taken out.
+            Err(ErasureStopped::Library(error)) => {
+                let path = state.storage.record_file(id);
+                Ok((scrubbed(stopped(shown, &error.to_string()), &path), None))
+            }
+            Err(ErasureStopped::Host(error)) if error.code == "host_moving" => Err(MOVING.to_string()),
             Err(ErasureStopped::Host(error)) => Err(error.message),
         }
     }
@@ -323,6 +333,13 @@ impl HostCopy {
         if !super::still_approved(state, &self.principal_id, &self.client_id, &self.database_id, &access).await? {
             return Err(super::APPROVAL_CHANGED.to_string());
         }
+        // A move freezes the record and then raises the epoch. The state this
+        // copy was found in is read again after the epoch, so a save that
+        // read the epoch before the freeze fails on it, and one that read it
+        // after sees the freeze (D428).
+        if !still_active(state, id).await? {
+            return Err(MOVING.to_string());
+        }
         let receipts = receipts(&state.receipt_key, &self.principal_id, &self.client_id, &call, None);
         state
             .storage
@@ -332,6 +349,22 @@ impl HostCopy {
             .await
             .map_err(|error| error.message)
     }
+}
+
+/// True while the record is active, as the directory has it now.
+async fn still_active(state: &Shared, id: &str) -> Result<bool, String> {
+    let athlete = state.directory.athlete(id).await.map_err(|error| error.to_string())?;
+    Ok(athlete.is_some_and(|athlete| athlete.state == "active"))
+}
+
+/// The sentence for the summary when an erasure's records are gone and some
+/// of its files are not removed yet. The library's own sentence names the next
+/// `ath` command, which never runs on a copy on the host.
+fn files_left(count: usize) -> Option<String> {
+    (count > 0).then(|| {
+        let files = if count == 1 { "1 file".to_string() } else { format!("{count} files") };
+        format!("The records are erased for good, but {files} could not be removed from the host yet. The host tries again when it next starts.")
+    })
 }
 
 /// A result without the host's own path to the copy: the `file` a preview

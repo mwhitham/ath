@@ -908,6 +908,9 @@ async fn merge_folder(
     folder: &std::path::Path,
 ) -> ApiResult<shapes::MergeResult> {
     // Erasures are noted in the directory before they are made (section 10.4).
+    // The merge erases each record a marker names with every record that
+    // depends on it here, so each of those gets a note, with the stored name
+    // of its file (D428).
     let package = folder.to_path_buf();
     let to_erase = state
         .storage
@@ -919,24 +922,40 @@ async fn merge_folder(
                 ));
             }
             owner_may_send(store, &loaded)?;
-            let mut erasures = Vec::new();
+            let mut erasures: Vec<(crate::directory::NotedRecord, ErasureReasonCode)> = Vec::new();
+            let mut seen = std::collections::BTreeSet::new();
             for marker in loaded.erasure_markers {
-                if store.get_record(&marker.record_id)?.is_some() {
-                    erasures.push((marker.record_id, marker.reason_code));
+                // A record that depends on one listed already is on its list.
+                if seen.contains(&marker.record_id) {
+                    continue;
+                }
+                let Some(record) = store.get_record(&marker.record_id)? else { continue };
+                let listed = preview_erasure(store, &marker.record_id, record.current_revision)?;
+                for noted in noted_records(&listed) {
+                    if seen.insert(noted.record_id.clone()) {
+                        erasures.push((noted, marker.reason_code));
+                    }
                 }
             }
             Ok(erasures)
         })
         .await?;
+    let mut noted = Vec::new();
     let mut intents = Vec::new();
-    for (record_id, reason) in &to_erase {
-        intents.push(
+    let mut reasons: Vec<ErasureReasonCode> = to_erase.iter().map(|(_, reason)| *reason).collect();
+    reasons.sort();
+    reasons.dedup();
+    for reason in reasons {
+        let records: Vec<crate::directory::NotedRecord> =
+            to_erase.iter().filter(|(_, with)| *with == reason).map(|(record, _)| record.clone()).collect();
+        intents.extend(
             state
                 .directory
-                .record_erasure_intent(id, record_id, reason.as_str())
+                .record_synced_erasure_intents(id, &records, reason.as_str())
                 .await
                 .map_err(|e| ApiError::internal("directory", e))?,
         );
+        noted.extend(records);
     }
     let package = folder.to_path_buf();
     let result = state
@@ -959,10 +978,78 @@ async fn merge_folder(
             })
         })
         .await?;
-    for intent in &intents {
-        state.directory.complete_erasure_intent(intent).await.map_err(|e| ApiError::internal("directory", e))?;
-    }
+    synced_erasures_done(state, id, &noted, &intents).await;
     Ok(result)
+}
+
+/// After a merge: the notes of the records it erased are completed, once
+/// each file is removed by its stored name. With libSQL storage, the working
+/// copy holds no photo until an export asks for it, so the host removes each
+/// one from the bucket by that name. A note whose file stays is marked erased
+/// and stays unfinished, so a host that starts removes the file. A noted
+/// record that the merge left, because it no longer depended on an erased
+/// one, gets its note taken back. The merge is saved, so a failure here is
+/// logged, and its notes wait for the next start (D264,
+/// D428).
+async fn synced_erasures_done(state: &AppState, id: &str, noted: &[crate::directory::NotedRecord], intents: &[String]) {
+    if noted.is_empty() {
+        return;
+    }
+    let wanted: Vec<String> = noted.iter().map(|record| record.record_id.clone()).collect();
+    let present = state
+        .storage
+        .read(id, move |store| {
+            wanted
+                .iter()
+                .map(|record_id| Ok(store.get_record(record_id)?.is_some()))
+                .collect::<athleticstandard::Result<Vec<_>>>()
+        })
+        .await;
+    let present = match present {
+        Ok(present) => present,
+        Err(error) => {
+            crate::error::log(
+                "reading a record after a synced erasure; its notes wait for the next start",
+                error.message,
+            );
+            return;
+        }
+    };
+    let mut kept = Vec::new();
+    let mut complete = Vec::new();
+    let mut files = Vec::new();
+    for ((record, intent), present) in noted.iter().zip(intents).zip(present) {
+        match (present, &record.stored_name) {
+            (true, _) => kept.push(intent.clone()),
+            (false, Some(name)) => files.push((intent.clone(), name.clone())),
+            (false, None) => complete.push(intent.clone()),
+        }
+    }
+    let names: Vec<String> = files.iter().map(|(_, name)| name.clone()).collect();
+    let gone = state.storage.remove_erased_files(id, &names).await;
+    let mut waiting = Vec::new();
+    for ((intent, _), gone) in files.into_iter().zip(gone) {
+        if gone {
+            complete.push(intent)
+        } else {
+            waiting.push(intent)
+        }
+    }
+    if let Err(error) = state.directory.complete_erasure_intents(&complete).await {
+        crate::error::log("completing the notes of a synced erasure", error);
+    }
+    if let Err(error) = state.directory.mark_erased(&waiting).await {
+        crate::error::log("noting synced erasures whose files stay", error);
+    }
+    if let Err(error) = state.directory.withdraw_erasure_intents(&kept).await {
+        crate::error::log("taking back the notes of records a merge left", error);
+    }
+    if !waiting.is_empty() {
+        crate::error::log(
+            "removing the files of a synced erasure",
+            format!("{} file(s) stay; the host tries again when it next starts", waiting.len()),
+        );
+    }
 }
 
 pub(crate) async fn export(
@@ -1214,7 +1301,7 @@ pub(crate) async fn erase(
         confirmed_list: None,
     };
     match erase_listed(&state, &id, epoch, erasure).await {
-        Ok(erased) => Ok(Json(shapes::DatabaseRevision { database_revision: erased.database_revision })),
+        Ok(erased) => Ok(Json(shapes::DatabaseRevision { database_revision: erased.result.database_revision })),
         Err(ErasureStopped::Library(error)) => Err(error.into()),
         Err(ErasureStopped::Host(error)) => Err(error),
     }
@@ -1233,39 +1320,84 @@ pub struct Erasure {
     pub confirmed_list: Option<String>,
 }
 
-/// Why the host's erasure stopped.
+/// Why the host's erasure stopped. Either way, nothing was erased, or the
+/// host could not tell (D428).
 #[derive(Debug)]
 pub enum ErasureStopped {
-    /// The library refused or failed, with its own words: a revision that is
-    /// not current, a list that changed, a record that is gone, or a file it
-    /// could not remove.
+    /// The library refused, with its own words: a revision that is not
+    /// current, a list that changed, or a record that is gone. Or a changed
+    /// access epoch or a commit conflict stopped the write before it saved.
+    /// Nothing was erased.
     Library(athleticstandard::Error),
-    /// The host could not read or write the record or its directory.
+    /// The host could not read or write the record or its directory, or the
+    /// record is moving to another host.
     Host(ApiError),
 }
 
+/// A finished erasure: what `ath erase` reports, and how many of its files
+/// the host could not remove yet. The records are gone either way. The host
+/// tries a file again when it next starts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Erased {
+    pub result: ErasureResult,
+    pub files_left: usize,
+}
+
+/// How long after its notes an erasure may still make its write. A host that
+/// starts with libSQL storage leaves a younger note alone for
+/// [`ERASURE_LEASE`], because another running host process may own it. The
+/// erasure that owns it never writes after this window, so the two never
+/// erase the same list at once (D428).
+pub const ERASURE_WINDOW: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// How long a host that starts with libSQL storage leaves an unfinished
+/// erasure note of another process alone. It is longer than
+/// [`ERASURE_WINDOW`] and the commit after it.
+pub const ERASURE_LEASE: std::time::Duration = std::time::Duration::from_secs(1800);
+
+/// How often, and how many times, the host tries again to finish an erasure
+/// whose record it could not read after its write.
+const ERASURE_RETRY_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+const ERASURE_RETRIES: usize = 20;
+
 /// The host's erasure of one record and every record that depends on it (D107,
-/// D264, D427). The host API's erasure and a chat app's `erase` on
-/// a copy both run it.
+/// D264, D427, D428). The host API's erasure and a chat app's
+/// `erase` on a copy both run it.
 ///
-/// It lists what goes first. With `confirmed_list`, that list must be the one
-/// the athlete confirmed. Then it notes an erasure intent in the directory for
-/// each record on the list, so a host that starts finishes an erasure that
-/// stopped, and `ath-host restore` erases each of them again after it restores
-/// an older backup. A record that came to depend on the first one only after
-/// that backup is erased again too, because it has its own note. The erasure
-/// then runs in one write, under the access epoch, and erases only that list:
-/// it erases nothing when the list changed. After it, each note of a record
-/// that is gone is completed. An erasure that stopped takes back the note of
-/// each record that is still there, so no later start or restore erases what
-/// the athlete was told stays.
-pub async fn erase_listed(
-    state: &AppState,
-    id: &str,
-    epoch: u64,
-    erasure: Erasure,
-) -> Result<ErasureResult, ErasureStopped> {
+/// It refuses a record that is not active, such as one frozen for a move
+/// while a form waited. It lists what goes first. With `confirmed_list`, that
+/// list must be the one the athlete confirmed. Then it notes an erasure intent
+/// in the directory for each record on the list, with the revision listed and
+/// the stored name of each file, so a host that starts finishes an erasure
+/// that stopped, and `ath-host restore` erases each of them again after it
+/// restores an older backup. A record that came to depend on the first one
+/// only after that backup is erased again too, because it has its own note.
+/// The erasure then runs in one write, under the access epoch, and erases only
+/// that list: it erases nothing when the list changed.
+///
+/// After it, the host removes each listed file by its stored name, from the
+/// bucket too, and completes each note. A note whose file stays unremoved
+/// stays unfinished, so a host that starts tries again. A write that erased
+/// nothing takes back every note at once. That includes a write that a
+/// changed access epoch or a commit conflict stopped, in either storage.
+/// When the host cannot tell whether
+/// the write erased the records, it reads the record: it completes the notes
+/// of records that are gone and takes back the rest. When it cannot read the
+/// record either, the notes stay, and the host finishes them later, only as
+/// the athlete confirmed them.
+pub async fn erase_listed(state: &Shared, id: &str, epoch: u64, erasure: Erasure) -> Result<Erased, ErasureStopped> {
     let Erasure { record_id, expected_revision, reason, confirmed_list } = erasure;
+    // A move freezes the record and raises its access epoch. A form may have
+    // waited for minutes, so the record's state is read again here.
+    let athlete = state
+        .directory
+        .athlete(id)
+        .await
+        .map_err(|error| ErasureStopped::Host(ApiError::internal("directory", error)))?
+        .ok_or_else(|| ErasureStopped::Host(ApiError::not_found()))?;
+    if athlete.state != "active" {
+        return Err(ErasureStopped::Host(ApiError::moving()));
+    }
     let root = record_id.clone();
     let listed = state
         .storage
@@ -1278,46 +1410,300 @@ pub async fn erase_listed(
     if confirmed_list.is_some_and(|confirmed| confirmed != code) {
         return Err(ErasureStopped::Library(list_changed(&listed, true)));
     }
-    let records: Vec<String> = listed.records.iter().map(|record| record.record_id.clone()).collect();
-    let intents = state
+    let noted = noted_records(&listed);
+    let (erasure_id, intents) = state
         .directory
-        .record_erasure_intents(id, &records, reason.as_str())
+        .record_erasure_intents(id, &noted, reason.as_str())
         .await
         .map_err(|error| ErasureStopped::Host(ApiError::internal("directory", error)))?;
+    let began = std::time::Instant::now();
+    let request = ListedErasure { record_id, expected_revision, code, confirmed, reason };
     let written = state
         .storage
         .write(id, Some(epoch), move |store, epoch| {
-            let erased = (|| {
-                same_epoch(store, epoch)?;
-                let fresh = preview_erasure(store, &record_id, expected_revision)?;
-                if erasure_code(&fresh) != code {
-                    return Err(list_changed(&fresh, confirmed));
-                }
-                erase_record(store, &fresh, reason, None)
-            })();
-            // The library's own refusal goes back in its words. In remote
-            // mode an erasure whose file removal failed still reaches the
-            // server, because its records are erased.
-            Ok(erased)
+            if began.elapsed() > ERASURE_WINDOW {
+                return Ok(Wrote::Refused(athleticstandard::Error::stale(
+                    "The record was busy for too long, so nothing was erased. Try again",
+                )));
+            }
+            erase_if_unchanged(store, epoch, &request)
         })
         .await;
     match written {
-        Ok(Ok(erased)) => {
-            if let Err(error) = state.directory.complete_erasure_intents(&intents).await {
-                // The record is erased. A host that starts completes the notes.
-                crate::error::log("completing erasure notes", error);
+        Ok(Wrote::Refused(error)) => {
+            // Nothing was erased, for certain, so no later start or restore
+            // may erase it.
+            if let Err(error) = state.directory.withdraw_erasure_intents(&intents).await {
+                crate::error::log("taking back erasure notes", error);
             }
-            Ok(erased)
-        }
-        Ok(Err(error)) => {
-            settle_erasure(state, id, &records, &intents).await;
             Err(ErasureStopped::Library(error))
         }
-        Err(error) => {
-            settle_erasure(state, id, &records, &intents).await;
-            Err(ErasureStopped::Host(error))
+        Ok(Wrote::Erased(result)) => Ok(files_removed(state, id, &noted, &intents, result, Files::Removed).await),
+        Ok(Wrote::FilesLeft { result, stayed }) => {
+            Ok(files_removed(state, id, &noted, &intents, result, Files::Left(stayed)).await)
+        }
+        // With libSQL storage, a changed access epoch or a commit conflict
+        // stops the write before the server saves any row. Nothing was
+        // erased, for certain, so this is the refusal that folder storage
+        // gives, and the record is not read again.
+        Err(error) if error.code == "stale" => {
+            if let Err(error) = state.directory.withdraw_erasure_intents(&intents).await {
+                crate::error::log("taking back erasure notes", error);
+            }
+            Err(ErasureStopped::Library(athleticstandard::Error::stale(error.message)))
+        }
+        Err(error) => match settle_erasure(state, id, &noted, &intents).await {
+            Settled::Gone(database_revision) => {
+                let result = ErasureResult {
+                    erased_record_ids: noted.iter().map(|record| record.record_id.clone()).collect(),
+                    erased_attachment_count: 0,
+                    database_revision,
+                };
+                Ok(files_removed(state, id, &noted, &intents, result, Files::Unknown).await)
+            }
+            Settled::Kept => Err(ErasureStopped::Host(error)),
+            Settled::Unknown => {
+                let (retry, resource_id) = (state.clone(), id.to_string());
+                tokio::spawn(async move {
+                    for _ in 0..ERASURE_RETRIES {
+                        tokio::time::sleep(ERASURE_RETRY_WAIT).await;
+                        if crate::backup::finish_erasure(&retry, &resource_id, &erasure_id).await.is_ok() {
+                            return;
+                        }
+                    }
+                });
+                Err(ErasureStopped::Host(ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", UNKNOWN_ERASURE)))
+            }
+        },
+    }
+}
+
+/// The answer when the host cannot tell whether an erasure erased the
+/// records.
+const UNKNOWN_ERASURE: &str = "The host could not tell whether the records were erased, because it could not read the record after the erasure. When it can read the record again, it erases the confirmed records. A record stays if it changed or a new record depends on it, and so does each confirmed record it depends on. Nothing the athlete did not confirm is erased. Try again later to see what is left";
+
+/// What the erasure's write erases: the record, the revision the caller saw,
+/// the code of the list it noted, whether the athlete confirmed that list in
+/// a form, and why.
+#[derive(Debug, Clone)]
+pub struct ListedErasure {
+    pub record_id: String,
+    pub expected_revision: u64,
+    pub code: String,
+    pub confirmed: bool,
+    pub reason: ErasureReasonCode,
+}
+
+/// What the erasure's write did.
+#[derive(Debug)]
+pub enum Wrote {
+    /// The records and their files are gone.
+    Erased(ErasureResult),
+    /// The records are gone, and a file could not be removed. The count is
+    /// of the files that were removed. `stayed` names each file that was
+    /// there before the erasure and is there still, by its stored name.
+    FilesLeft { result: ErasureResult, stayed: Vec<String> },
+    /// Nothing was erased, for this reason.
+    Refused(athleticstandard::Error),
+}
+
+/// The step of the host's erasure that changes the record: it checks the
+/// access epoch, lists what goes again, and erases only when that list is the
+/// one noted. A record that came to depend on the first after the notes were
+/// written makes it erase nothing, because the athlete never saw it
+/// (D403).
+pub fn erase_if_unchanged(
+    store: &mut Store,
+    epoch: Option<u64>,
+    erasure: &ListedErasure,
+) -> athleticstandard::Result<Wrote> {
+    if let Err(error) = same_epoch(store, epoch) {
+        return Ok(Wrote::Refused(error));
+    }
+    let fresh = match preview_erasure(store, &erasure.record_id, erasure.expected_revision) {
+        Ok(fresh) => fresh,
+        Err(error) => return Ok(Wrote::Refused(error)),
+    };
+    if erasure_code(&fresh) != erasure.code {
+        return Ok(Wrote::Refused(list_changed(&fresh, erasure.confirmed)));
+    }
+    match erase_record(store, &fresh, erasure.reason, None) {
+        Ok(erased) => Ok(Wrote::Erased(erased)),
+        // The library erases the records before it removes their files. A
+        // file it could not remove leaves the records erased, and its own
+        // note of the removal in the record.
+        Err(error) if store.get_record(&erasure.record_id)?.is_some() => Ok(Wrote::Refused(error)),
+        Err(_) => {
+            let present: Vec<&std::path::Path> = fresh
+                .attachments
+                .iter()
+                .filter(|file| file.present)
+                .map(|file| std::path::Path::new(&file.path))
+                .collect();
+            let removed = present.iter().filter(|path| !path.exists()).count();
+            let stayed = present
+                .iter()
+                .filter(|path| path.exists())
+                .filter_map(|path| path.file_name())
+                .map(|name| name.to_string_lossy().into_owned())
+                .collect();
+            Ok(Wrote::FilesLeft {
+                result: ErasureResult {
+                    erased_record_ids: fresh.records.iter().map(|record| record.record_id.clone()).collect(),
+                    erased_attachment_count: removed,
+                    database_revision: store.database_revision()?,
+                },
+                stayed,
+            })
         }
     }
+}
+
+/// What the notes name: each record on the list with its revision, and the
+/// stored name of each attached file.
+fn noted_records(listed: &ErasurePreview) -> Vec<crate::directory::NotedRecord> {
+    listed
+        .records
+        .iter()
+        .map(|record| crate::directory::NotedRecord {
+            record_id: record.record_id.clone(),
+            revision: record.current_revision,
+            stored_name: listed
+                .attachments
+                .iter()
+                .find(|file| file.record_id == record.record_id)
+                .and_then(|file| std::path::Path::new(&file.path).file_name())
+                .map(|name| name.to_string_lossy().into_owned()),
+        })
+        .collect()
+}
+
+/// What the host knows of an erasure's files when its records are gone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Files {
+    /// The library removed every file it found, and counted them.
+    Removed,
+    /// The library could not remove a file. Its count is of the files it
+    /// removed. This names, by stored name, each file that stayed.
+    Left(Vec<String>),
+    /// The host does not know what the write removed.
+    Unknown,
+}
+
+/// How many of an erasure's files are removed, once the host has tried each
+/// listed file again by its stored name: `names`, with whether each is gone
+/// now. `counted` is the library's count. In remote mode the files are in
+/// the bucket, whatever the working copy held, so the count is of the files
+/// removed there.
+fn files_counted(remote: bool, files: &Files, counted: usize, names: &[String], gone: &[bool]) -> usize {
+    match files {
+        _ if remote => gone.iter().filter(|gone| **gone).count(),
+        Files::Unknown => gone.iter().filter(|gone| **gone).count(),
+        Files::Removed => counted,
+        // The library's count, and each file that stayed and is gone now.
+        Files::Left(stayed) => {
+            counted + names.iter().zip(gone).filter(|(name, gone)| **gone && stayed.contains(name)).count()
+        }
+    }
+}
+
+/// After the records are gone: remove each listed file by its stored name,
+/// and complete each note whose file is gone. A note whose file stays is
+/// marked erased and stays unfinished, so a host that starts tries again. In
+/// remote mode the files are in the bucket, whatever the working copy held,
+/// so the count is of the files removed there (D428).
+async fn files_removed(
+    state: &AppState,
+    id: &str,
+    noted: &[crate::directory::NotedRecord],
+    intents: &[String],
+    mut result: ErasureResult,
+    files: Files,
+) -> Erased {
+    let attached: Vec<(usize, String)> = noted
+        .iter()
+        .enumerate()
+        .filter_map(|(index, record)| record.stored_name.clone().map(|name| (index, name)))
+        .collect();
+    let names: Vec<String> = attached.iter().map(|(_, name)| name.clone()).collect();
+    let remote = state.storage.is_remote();
+    let gone = if remote || files != Files::Removed {
+        state.storage.remove_erased_files(id, &names).await
+    } else {
+        vec![true; names.len()]
+    };
+    result.erased_attachment_count = files_counted(remote, &files, result.erased_attachment_count, &names, &gone);
+    let left: Vec<usize> =
+        attached.iter().zip(&gone).filter(|(_, gone)| !**gone).map(|((index, _), _)| *index).collect();
+    let mut waiting = Vec::new();
+    let mut done = Vec::new();
+    for (index, intent) in intents.iter().enumerate() {
+        if left.contains(&index) {
+            waiting.push(intent.clone())
+        } else {
+            done.push(intent.clone())
+        }
+    }
+    if let Err(error) = state.directory.complete_erasure_intents(&done).await {
+        // The record is erased. A host that starts completes the notes.
+        crate::error::log("completing erasure notes", error);
+    }
+    if let Err(error) = state.directory.mark_erased(&waiting).await {
+        crate::error::log("noting erased records whose files stay", error);
+    }
+    Erased { result, files_left: waiting.len() }
+}
+
+/// What the host found after a write whose outcome it cannot tell.
+enum Settled {
+    /// Every listed record is gone, at this database revision.
+    Gone(u64),
+    /// At least one listed record is still there. Its note is taken back.
+    Kept,
+    /// The host could not read the record. The notes stay.
+    Unknown,
+}
+
+/// After a write whose outcome the host cannot tell: read which listed
+/// records are gone. When every one is gone, the erasure is done. When some
+/// are still there, the note of each record still there is taken back and the
+/// note of each record that is gone is completed. When the record cannot be
+/// read, the notes stay unfinished, and the host finishes them later, only as
+/// the athlete confirmed them (D264, D428).
+async fn settle_erasure(
+    state: &AppState,
+    id: &str,
+    noted: &[crate::directory::NotedRecord],
+    intents: &[String],
+) -> Settled {
+    let wanted: Vec<String> = noted.iter().map(|record| record.record_id.clone()).collect();
+    let present = state
+        .storage
+        .read(id, move |store| {
+            let present = wanted
+                .iter()
+                .map(|record_id| Ok(store.get_record(record_id)?.is_some()))
+                .collect::<athleticstandard::Result<Vec<_>>>()?;
+            Ok((present, store.database_revision()?))
+        })
+        .await;
+    let Ok((present, revision)) = present else {
+        crate::error::log("reading a record after an erasure stopped", "the erasure notes stay unfinished");
+        return Settled::Unknown;
+    };
+    if present.iter().all(|present| !present) {
+        return Settled::Gone(revision);
+    }
+    let (kept, gone): (Vec<_>, Vec<_>) = intents.iter().cloned().zip(present).partition(|(_, present)| *present);
+    let kept: Vec<String> = kept.into_iter().map(|(intent, _)| intent).collect();
+    let gone: Vec<String> = gone.into_iter().map(|(intent, _)| intent).collect();
+    if let Err(error) = state.directory.withdraw_erasure_intents(&kept).await {
+        crate::error::log("taking back erasure notes", error);
+    }
+    if let Err(error) = state.directory.complete_erasure_intents(&gone).await {
+        crate::error::log("completing erasure notes", error);
+    }
+    Settled::Kept
 }
 
 /// The code of what an erasure removes: each record with its revision, and
@@ -1339,33 +1725,6 @@ fn list_changed(now: &ErasurePreview, confirmed: bool) -> athleticstandard::Erro
     } else {
         format!("The records that depend on this record changed while it was being erased, so nothing was erased. It now lists {counts}. Try again")
     })
-}
-
-/// After an erasure that stopped: complete the note of each listed record that
-/// is gone, and take back the note of each that is still there. When the
-/// record cannot be read, the notes stay unfinished, and the next start
-/// finishes them, as after a stop (D264).
-async fn settle_erasure(state: &AppState, id: &str, records: &[String], intents: &[String]) {
-    let wanted = records.to_vec();
-    let present = state
-        .storage
-        .read(id, move |store| {
-            wanted.iter().map(|record_id| Ok(store.get_record(record_id)?.is_some())).collect::<Result<Vec<_>, _>>()
-        })
-        .await;
-    let Ok(present) = present else {
-        crate::error::log("reading a record after an erasure stopped", "the erasure notes stay unfinished");
-        return;
-    };
-    let (kept, gone): (Vec<_>, Vec<_>) = intents.iter().cloned().zip(present).partition(|(_, present)| *present);
-    let kept: Vec<String> = kept.into_iter().map(|(intent, _)| intent).collect();
-    let gone: Vec<String> = gone.into_iter().map(|(intent, _)| intent).collect();
-    if let Err(error) = state.directory.withdraw_erasure_intents(&kept).await {
-        crate::error::log("taking back erasure notes", error);
-    }
-    if let Err(error) = state.directory.complete_erasure_intents(&gone).await {
-        crate::error::log("completing erasure notes", error);
-    }
 }
 
 /// Apply an erasure again: after a failure, or after a restore from an older backup
@@ -1607,14 +1966,17 @@ fn staged_changes(folder: &std::path::Path, actor: RecordActor) -> athleticstand
 
 /// Commit a staged write: every record and its readings in one change, once.
 /// A repeat with the same key gets the first answer, even after the staged
-/// pieces are gone.
+/// pieces are gone. The commit reads the access epoch before the record's
+/// state and writes under it, as every other owner write does, so a commit
+/// that waits while a move freezes the record saves nothing (D267,
+/// D428).
 pub(crate) async fn commit_staged_write(
     State(state): State<Shared>,
     caller: Caller,
     Path((id, write_id)): Path<(String, String)>,
     headers: HeaderMap,
 ) -> ApiResult<(StatusCode, Json<WriteResult>)> {
-    let athlete = owner(&state, &caller, &id).await?;
+    let (athlete, epoch) = owner_write(&state, &caller, &id).await?;
     not_moving(&athlete)?;
     let key = idempotency_key(&headers)?;
     if !valid_write_id(&write_id) {
@@ -1624,7 +1986,7 @@ pub(crate) async fn commit_staged_write(
     let receipt = receipt(&state, &caller, "commit_staged_write", key, write_id.as_bytes());
     let actor = RecordActor::Athlete;
     let staged = folder.clone();
-    let result = write_with_receipt(&state, &id, None, receipt, Vec::new(), move |_| {
+    let result = write_with_receipt(&state, &id, Some(epoch), receipt, Vec::new(), move |_| {
         if !staged.join("request.json").exists() {
             return Err(athleticstandard::Error::not_found("no such staged write"));
         }
@@ -2500,6 +2862,20 @@ pub(crate) async fn add_program(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A file the library could not remove, and that the host's second try
+    /// removed at once, as after a file was locked for a moment, counts as
+    /// removed. Files that were not there count for nothing.
+    #[test]
+    fn a_file_the_second_try_removes_is_counted() {
+        let names = vec!["a.png".to_string(), "b.png".to_string(), "c.png".to_string()];
+        // The library removed a.png. b.png stayed, and the second try
+        // removed it. c.png stayed and stays.
+        let left = Files::Left(vec!["b.png".into(), "c.png".into()]);
+        assert_eq!(files_counted(false, &left, 1, &names, &[true, true, false]), 2);
+        assert_eq!(files_counted(false, &Files::Removed, 3, &names, &[true, true, true]), 3);
+        assert_eq!(files_counted(true, &left, 0, &names, &[true, true, false]), 2, "the bucket's count");
+    }
 
     fn names<T: serde::Serialize + Default>() -> Vec<String> {
         let value = serde_json::to_value(T::default()).unwrap();

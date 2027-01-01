@@ -13,8 +13,10 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use ath_host::api::{ErasureStopped, ListedErasure, Wrote};
 use ath_host::config::{ConnectorConfig, DataService, Operator};
 use ath_host::connector::links::Timing;
+use ath_host::directory::NotedRecord;
 use athleticstandard::mcp::handler::ToolCall;
 use athleticstandard::mcp::link::{self, ComputerMessage, HostMessage, PROTOCOL};
 use athleticstandard::mcp::settings::Access;
@@ -1487,7 +1489,7 @@ fn an_erase_on_the_copy_goes_through_the_host_s_erasure_and_reaches_the_computer
         let photo = Path::new("attachments").join("01890f3e-e7d3-7cc0-88c8-00000000000e.png");
         assert_eq!(preview["structuredContent"]["attachments"][0]["path"], photo.display().to_string(), "{preview}");
         let folder = copy_file(&connected, &id).parent().unwrap().display().to_string();
-        assert!(!preview.to_string().contains(&folder), "{preview}");
+        assert_no_host_folder(&preview, &folder);
 
         let (erased, form, _) = erase_through_form(&mut chat, &inputs);
         assert!(form.contains("9 records and no files"), "modern {modern}: {form}");
@@ -1528,9 +1530,10 @@ fn an_erase_on_the_copy_goes_through_the_host_s_erasure_and_reaches_the_computer
 }
 
 /// A wrong ID in the form, or a list that changed after the form, erases
-/// nothing and leaves no note. The copy also checks the list itself, in the
-/// step that erases, and refuses a call whose ID the athlete did not type
-/// (D378, D403).
+/// nothing and leaves no note. The copy also checks the list itself before it
+/// writes its notes, and refuses a call whose ID the athlete did not type
+/// (D378, D403). The check in the step that erases is tested on its own
+/// below.
 #[test]
 fn a_wrong_id_or_a_changed_list_erases_nothing_on_the_copy() {
     let connected = connector_host();
@@ -1764,8 +1767,8 @@ fn an_app_without_forms_is_told_what_erases_a_copy() {
     for words in [
         "cannot show forms",
         "Nothing was erased",
-        "an app that can show forms",
-        "main app",
+        "a chat app that can show forms and that the athlete approved with full access",
+        "main app for this record on the host, which gets the whole record",
         "`ath erase`",
         "`ath host sync`",
     ] {
@@ -1783,7 +1786,11 @@ fn many_erasure_notes_are_written_completed_and_taken_back() {
     let id = connected.host_copy("athlete-1");
     let directory = &connected.host.state.directory;
     let records: Vec<String> = (0..1201).map(|index| format!("01890f3e-e7d3-7cc0-88c8-{index:012}")).collect();
-    let intents = runtime().block_on(directory.record_erasure_intents(&id, &records, "athlete_request")).unwrap();
+    let noted: Vec<NotedRecord> = records
+        .iter()
+        .map(|record_id| NotedRecord { record_id: record_id.clone(), revision: 1, stored_name: None })
+        .collect();
+    let (_, intents) = runtime().block_on(directory.record_erasure_intents(&id, &noted, "athlete_request")).unwrap();
     assert_eq!(intents.len(), records.len());
     assert_eq!(intents.iter().collect::<BTreeSet<_>>().len(), records.len(), "each note has its own ID");
     let (noted, unfinished) = erasure_notes(&connected, &id);
@@ -1824,6 +1831,33 @@ fn an_erasure_that_stops_after_its_notes_takes_them_back() {
     assert!(copy_holds(&connected, &id, WORKOUT));
 }
 
+/// With libSQL storage, a changed access epoch stops the write before it
+/// runs, so the host knows nothing was erased. The erasure takes back its
+/// notes at once, and answers as the library's refusal does in folder
+/// storage, without reading the record again.
+#[test]
+fn a_changed_epoch_with_libsql_storage_is_a_certain_refusal() {
+    let (connected, _bucket, _) = remote_connector_host();
+    let id = connected.host_copy("athlete-1");
+    let state = &connected.host.state;
+    let epoch = runtime().block_on(state.storage.access_epoch(&id)).unwrap();
+    let erasure = ath_host::api::Erasure {
+        record_id: WORKOUT.into(),
+        expected_revision: 1,
+        reason: athleticstandard::model::ErasureReasonCode::AthleteRequest,
+        confirmed_list: None,
+    };
+    let stopped = runtime().block_on(ath_host::api::erase_listed(state, &id, epoch + 1, erasure));
+    match &stopped {
+        Err(ErasureStopped::Library(error)) => {
+            assert!(error.to_string().contains("Access to this record changed"), "{error}")
+        }
+        other => panic!("not a certain refusal: {other:?}"),
+    }
+    assert!(copy_holds(&connected, &id, WORKOUT), "nothing was erased");
+    assert_eq!(erasure_notes(&connected, &id), (Vec::new(), 0), "the notes are taken back");
+}
+
 /// A host API erasure that is refused erases nothing then, and leaves no note,
 /// so a host that starts erases nothing later. One that works notes each
 /// record it erases, as the copy's erasure does.
@@ -1846,6 +1880,433 @@ fn a_refused_host_api_erasure_leaves_no_note_for_a_host_start() {
     assert!(!copy_holds(&connected, &id, WORKOUT));
     let (noted, unfinished) = erasure_notes(&connected, &id);
     assert_eq!((noted.len(), unfinished), (9, 0), "{noted:?}");
+}
+
+/// The nutrition entry of the demo record, and the stored name of the photo
+/// attached to it.
+const NUTRITION: &str = "01890f3e-e7d3-7cc0-88c8-00000000000f";
+const NUTRITION_PHOTO: &str = "01890f3e-e7d3-7cc0-88c8-00000000000e.png";
+
+/// No text in `value` holds the host's own folder, in the form the system
+/// writes it or in the form JSON text writes it, where each backslash of a
+/// Windows path is doubled.
+fn assert_no_host_folder(value: &Value, folder: &str) {
+    fn strings(value: &Value, found: &mut Vec<String>) {
+        match value {
+            Value::String(text) => found.push(text.clone()),
+            Value::Array(items) => items.iter().for_each(|item| strings(item, found)),
+            Value::Object(map) => map.values().for_each(|item| strings(item, found)),
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    strings(value, &mut found);
+    for text in found {
+        assert!(!text.contains(folder), "the host's folder shows in {text}");
+    }
+    let escaped = serde_json::to_string(folder).unwrap();
+    let escaped = &escaped[1..escaped.len() - 1];
+    assert!(!value.to_string().contains(escaped), "the host's folder shows in {value}");
+}
+
+/// A form can wait minutes for the athlete on MCP 2025-11-25. When the owner's
+/// main app freezes the record for a move meanwhile, the erasure is refused
+/// and notes nothing, though the connector found the copy active. The freeze
+/// raises the access epoch, so a save that read the epoch before it fails too.
+/// The host API's erasure checks the same.
+#[test]
+fn an_erasure_whose_form_waited_is_refused_when_the_record_freezes_for_a_move() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let state = &connected.host.state;
+    let _chat = forms_chat(&connected, false, WORKOUT);
+    let inputs = json!({ "record_id": WORKOUT, "revision": 1 });
+    // The connector found the copy while it was active, and showed the form.
+    let copy = copy_home(&connected, &id);
+    let before = runtime().block_on(state.storage.access_epoch(&id)).unwrap();
+
+    let owner = connected.api_token("athlete-1", ATHLETE_APP);
+    let freeze = format!("{}/v1/athletes/{id}/move/freeze", connected.host.url);
+    let frozen = call("POST", &freeze, &owner, Some(json!({ "destination": "https://destination.test" })), None);
+    assert_eq!(frozen.status, 200, "{}", frozen.json);
+    assert!(runtime().block_on(state.storage.access_epoch(&id)).unwrap() > before, "the freeze raises the epoch");
+
+    let erased = runtime().block_on(copy.execute(
+        erase_call(&inputs, Some(WORKOUT), demo_erase_list(&inputs)),
+        Access::Full,
+        None,
+    ));
+    assert!(erased.as_ref().is_err_and(|said| said.contains("moving to another host")), "{erased:?}");
+    assert!(copy_holds(&connected, &id, WORKOUT), "nothing was erased");
+    assert_eq!(erasure_notes(&connected, &id), (Vec::new(), 0), "no note");
+
+    let entry = ToolCall {
+        tool: "log".into(),
+        inputs: json!({ "entry": "sore quads 4/5" }).as_object().cloned().unwrap(),
+        mode: athleticstandard::mcp::run::Mode::Save,
+        confirmation: None,
+        confirmed_list: None,
+        agent: Some("probe-chat".into()),
+        agent_version: None,
+        files: Vec::new(),
+    };
+    let reports = connected.copy_records(&id, RecordType::AthleteReport).len();
+    let logged = runtime().block_on(copy.execute(entry, Access::Full, None));
+    assert!(logged.as_ref().is_err_and(|said| said.contains("moving to another host")), "{logged:?}");
+    assert_eq!(connected.copy_records(&id, RecordType::AthleteReport).len(), reports, "nothing was saved");
+
+    let erasure = ath_host::api::Erasure {
+        record_id: WORKOUT.into(),
+        expected_revision: 1,
+        reason: athleticstandard::model::ErasureReasonCode::AthleteRequest,
+        confirmed_list: None,
+    };
+    let stopped = runtime().block_on(ath_host::api::erase_listed(state, &id, before, erasure));
+    assert!(matches!(&stopped, Err(ErasureStopped::Host(error)) if error.code == "host_moving"), "{stopped:?}");
+    assert!(copy_holds(&connected, &id, WORKOUT));
+    assert_eq!(erasure_notes(&connected, &id), (Vec::new(), 0), "no note");
+}
+
+/// With libSQL storage, the working copy holds no photo until an export asks
+/// for one, as after a restart. An erasure still removes each photo it lists
+/// from the bucket, by its stored name, and counts it.
+#[test]
+fn an_erased_photo_leaves_the_bucket_when_the_working_copy_holds_no_photo() {
+    let (connected, bucket, _) = remote_connector_host();
+    let id = connected.host_copy("athlete-1");
+    let key = format!("{id}/attachments/{NUTRITION_PHOTO}");
+    assert!(bucket.objects.lock().unwrap().contains_key(&key), "the photo is in the bucket");
+    let _chat = forms_chat(&connected, false, NUTRITION);
+    runtime().block_on(connected.host.state.storage.discard_working_copy(&id));
+
+    let inputs = json!({ "record_id": NUTRITION, "revision": 1 });
+    let copy = copy_home(&connected, &id);
+    let call = erase_call(&inputs, Some(NUTRITION), demo_erase_list(&inputs));
+    let (erased, note) = runtime().block_on(copy.execute(call, Access::Full, None)).unwrap();
+    assert_eq!(erased.ran.status, 0, "{erased:?}");
+    assert!(note.is_none(), "{note:?}");
+    let value = erased.value.unwrap();
+    assert_eq!(value["erased_attachment_count"], 1, "the form said 1 file: {value}");
+    assert!(!bucket.objects.lock().unwrap().contains_key(&key), "the photo left the bucket");
+    assert!(!copy_holds(&connected, &id, NUTRITION));
+    assert_eq!(erasure_notes(&connected, &id).1, 0, "each note is completed");
+}
+
+/// With libSQL storage, an erasure that a computer sends with `ath host sync`
+/// removes the erased photo from the bucket too, by its stored name, though
+/// the working copy holds no photo. Its note names the stored name, and is
+/// completed once the photo is gone.
+#[test]
+fn a_synced_erasure_removes_the_photo_from_the_bucket_when_the_working_copy_holds_no_photo() {
+    use athleticstandard::runtime::host_sync::{self, Host as SyncClient};
+    let (connected, bucket, _) = remote_connector_host();
+    let id = connected.host_copy("athlete-1");
+    let key = format!("{id}/attachments/{NUTRITION_PHOTO}");
+    assert!(bucket.objects.lock().unwrap().contains_key(&key), "the photo is in the bucket");
+    let owner = connected.api_token("athlete-1", ATHLETE_APP);
+    let laptop = temporary("ath-host-synced-erasure-").join("athlete.ath.sqlite");
+    let client = SyncClient::new(&connected.host.url, &owner);
+    host_sync::connect(&client, None, &laptop, None, None).unwrap();
+
+    // The athlete erases the nutrition entry on the computer, with its photo.
+    let mut store = athleticstandard::store::Store::open(&laptop, Default::default()).unwrap();
+    let preview = athleticstandard::package::preview_erasure(&store, NUTRITION, 1).unwrap();
+    assert_eq!(preview.attachments.len(), 1, "{preview:?}");
+    let reason = athleticstandard::model::ErasureReasonCode::AthleteRequest;
+    athleticstandard::package::erase_record(&mut store, &preview, reason, None).unwrap();
+    drop(store);
+
+    // As after a restart, the working copy holds no photo.
+    runtime().block_on(connected.host.state.storage.discard_working_copy(&id));
+    host_sync::sync(&client, &laptop).unwrap();
+    assert!(!copy_holds(&connected, &id, NUTRITION), "the entry is erased on the copy");
+    assert!(!bucket.objects.lock().unwrap().contains_key(&key), "the photo left the bucket");
+    let notes = runtime().block_on(connected.host.state.directory.erasure_notes(&id)).unwrap();
+    let photo = notes
+        .iter()
+        .find(|note| note.stored_name.as_deref() == Some(NUTRITION_PHOTO))
+        .unwrap_or_else(|| panic!("no note names the photo: {notes:?}"));
+    assert!(photo.completed_at.is_some(), "{photo:?}");
+    assert_eq!(erasure_notes(&connected, &id).1, 0, "each note is completed");
+}
+
+/// An erasure whose records are gone but whose photo cannot be removed says
+/// that the records are erased, with the result `ath erase` reports, and that
+/// the host tries the file again. Its receipt is kept, so a retry gets the
+/// first result, and the audit log keeps a change. The photo's note stays
+/// unfinished, and a host that starts removes the file.
+#[cfg(unix)]
+#[test]
+fn an_erasure_whose_photo_stays_says_the_records_are_gone_and_the_host_removes_it_later() {
+    use std::os::unix::fs::PermissionsExt;
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let mut chat = forms_chat(&connected, false, NUTRITION);
+    let folder = copy_file(&connected, &id).parent().unwrap().join("attachments");
+    let photo = folder.join(NUTRITION_PHOTO);
+    assert!(photo.exists());
+    // A folder nobody may change: the photo in it cannot be removed.
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let inputs = json!({ "record_id": NUTRITION, "revision": 1 });
+    let (erased, _, _) = erase_through_form(&mut chat, &inputs);
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+    assert_eq!(erased["isError"], false, "{erased}");
+    let said = text(&erased);
+    assert!(said.contains("The records are erased for good, but 1 file could not be removed"), "{said}");
+    assert!(said.contains("The host tries again when it next starts"), "{said}");
+    assert!(!said.contains("ath command"), "{said}");
+    let shown = &erased["structuredContent"];
+    assert!(erased_ids(shown).contains(&NUTRITION.to_string()), "{shown}");
+    assert!(shown["database_revision"].is_u64(), "{shown}");
+    assert!(!copy_holds(&connected, &id, NUTRITION), "the records are gone");
+    assert!(photo.exists(), "the photo stayed");
+    let principal = connected.principal("athlete-1");
+    let events = runtime().block_on(connected.host.state.directory.audit_of(&principal)).unwrap();
+    assert!(
+        events.iter().any(|event| event.tool.as_deref() == Some("erase") && event.action == "change"),
+        "{events:?}"
+    );
+    assert_eq!(erasure_notes(&connected, &id).1, 1, "the photo's note waits for its file");
+
+    let repeated = chat.call("erase", inputs);
+    assert_eq!(repeated["isError"], false, "{repeated}");
+    assert!(text(&repeated).contains("repeats"), "{repeated}");
+
+    runtime().block_on(ath_host::backup::finish_erasures(&connected.host.state)).unwrap();
+    assert!(!photo.exists(), "a host that starts removes the photo");
+    assert_eq!(erasure_notes(&connected, &id).1, 0, "and completes its note");
+}
+
+/// The step that erases lists what goes again, and erases nothing when a
+/// record came to depend on the one named after the notes were written. It
+/// is the only check of that change, because the library's erasure compares
+/// with the list it is given. Both the confirmed wording and the host API's
+/// wording say nothing was erased and name the new count.
+#[test]
+fn the_step_that_erases_erases_nothing_when_the_list_changed_after_the_notes() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let file = copy_file(&connected, &id);
+    let mut store = athleticstandard::store::Store::open(&file, Default::default()).unwrap();
+    let noted = athleticstandard::package::preview_erasure(&store, WORKOUT, 1).unwrap();
+    let code = ath_host::api::erasure_code(&noted);
+    // After the notes, a recording of the workout arrives.
+    add_workout_recording(&file);
+    for (confirmed, words) in [
+        (true, "changed after the preview, so nothing was erased"),
+        (false, "changed while it was being erased, so nothing was erased"),
+    ] {
+        let erasure = ListedErasure {
+            record_id: WORKOUT.into(),
+            expected_revision: 1,
+            code: code.clone(),
+            confirmed,
+            reason: athleticstandard::model::ErasureReasonCode::AthleteRequest,
+        };
+        match ath_host::api::erase_if_unchanged(&mut store, None, &erasure).unwrap() {
+            Wrote::Refused(error) => {
+                let said = error.to_string();
+                assert!(said.contains(words), "{said}");
+                assert!(said.contains("It now lists 10 records and no files"), "{said}");
+            }
+            other => panic!("the changed list was erased: {other:?}"),
+        }
+        assert!(store.get_record(WORKOUT).unwrap().is_some(), "nothing was erased");
+    }
+}
+
+/// The notes of an erasure that stopped name the list the athlete confirmed.
+/// When a record came to depend on the workout before the host starts again,
+/// the host erases each noted record whose own list is still within what the
+/// athlete confirmed, and leaves the workout and the new record: erasing the
+/// workout would erase a record the athlete never saw. A list that did not
+/// change is erased whole.
+#[test]
+fn a_host_that_starts_erases_no_more_than_the_athlete_confirmed() {
+    let connected = connector_host();
+    let state = &connected.host.state;
+    let note_workout = |id: &str| {
+        let listed = runtime()
+            .block_on(state.storage.read(id, |store| athleticstandard::package::preview_erasure(store, WORKOUT, 1)))
+            .unwrap();
+        let noted: Vec<NotedRecord> = listed
+            .records
+            .iter()
+            .map(|record| NotedRecord {
+                record_id: record.record_id.clone(),
+                revision: record.current_revision,
+                stored_name: None,
+            })
+            .collect();
+        // The host stopped after it wrote the notes and before its write.
+        runtime().block_on(state.directory.record_erasure_intents(id, &noted, "athlete_request")).unwrap();
+        listed.records.into_iter().map(|record| record.record_id).collect::<Vec<_>>()
+    };
+    let changed = connected.host_copy("athlete-1");
+    let listed = note_workout(&changed);
+    let unchanged = connected.host_copy("athlete-1");
+    note_workout(&unchanged);
+    add_workout_recording(&copy_file(&connected, &changed));
+    let recording = "01890f3e-e7d3-7cc0-88c8-0000000000a1";
+
+    runtime().block_on(ath_host::backup::finish_erasures(state)).unwrap();
+    assert!(copy_holds(&connected, &changed, WORKOUT), "the workout stays, with the record that came later");
+    assert!(copy_holds(&connected, &changed, recording), "the recording the athlete never saw stays");
+    let left: Vec<&String> = listed.iter().filter(|record| copy_holds(&connected, &changed, record)).collect();
+    assert_eq!(left, vec![&WORKOUT.to_string()], "every other confirmed record is erased");
+    for record in &listed {
+        assert!(!copy_holds(&connected, &unchanged, record), "{record} is erased where nothing changed");
+    }
+    assert_eq!(erasure_notes(&connected, &changed).1 + erasure_notes(&connected, &unchanged).1, 0, "no note waits");
+    let noted = erasure_notes(&connected, &changed).0;
+    assert!(!noted.contains(&WORKOUT.to_string()), "the note of the workout that stays is taken back: {noted:?}");
+}
+
+/// An erasure whose outcome the host could not tell may in fact have erased
+/// the records. A restore then puts back a backup made before the athlete
+/// confirmed the erasure, with the workout at an older revision. The restore
+/// erases the workout and the records that depend on it again, because each
+/// is at or below the revision the athlete confirmed, and no record the
+/// athlete did not see depends on it.
+#[test]
+fn a_restore_erases_a_record_the_athlete_confirmed_at_a_later_revision() {
+    let connected = connector_host();
+    let state = &connected.host.state;
+    let id = connected.host_copy("athlete-1");
+    let output = temporary("ath-host-backups-");
+    let backed_up = runtime().block_on(ath_host::backup::backup_all(state, &output)).unwrap();
+    let zip = std::fs::read(&backed_up[0].file).unwrap();
+
+    // After the backup, the athlete corrects the workout to revision 2.
+    let mut chat = forms_chat(&connected, false, WORKOUT);
+    let shown = chat.call("records_show", json!({ "record_id": WORKOUT }));
+    let mut data = shown["structuredContent"]["record"]["data"].clone();
+    data["activity_type"] = json!("Rowing");
+    let corrected = chat.call("correct", json!({ "record_id": WORKOUT, "revision": 1, "data": data }));
+    assert_eq!(corrected["isError"], false, "{corrected}");
+
+    // The athlete confirms the list at revision 2. The erasure erases it, and
+    // the host cannot read the record after, so the notes stay unfinished.
+    let listed = runtime()
+        .block_on(state.storage.read(&id, |store| athleticstandard::package::preview_erasure(store, WORKOUT, 2)))
+        .unwrap();
+    let noted: Vec<NotedRecord> = listed
+        .records
+        .iter()
+        .map(|record| NotedRecord {
+            record_id: record.record_id.clone(),
+            revision: record.current_revision,
+            stored_name: None,
+        })
+        .collect();
+    runtime().block_on(state.directory.record_erasure_intents(&id, &noted, "athlete_request")).unwrap();
+    let reason = athleticstandard::model::ErasureReasonCode::AthleteRequest;
+    runtime()
+        .block_on(
+            state.storage.write(&id, None, move |store, _| {
+                athleticstandard::package::erase_record(store, &listed, reason, None)
+            }),
+        )
+        .unwrap();
+
+    runtime().block_on(ath_host::backup::restore_athlete(state, &id, &zip)).unwrap();
+    for record in &noted {
+        assert!(!copy_holds(&connected, &id, &record.record_id), "{} stays erased after the restore", record.record_id);
+    }
+    assert_eq!(erasure_notes(&connected, &id).1, 0, "no note waits");
+    assert!(copy_holds(&connected, &id, "01890f3e-e7d3-7cc0-88c8-000000000018"), "the goal was not erased");
+}
+
+/// With libSQL storage, several host processes can run at once. A host that
+/// starts leaves a young erasure note alone, because a process that still
+/// runs may be making that erasure. Once the note is older than the lease, a
+/// start finishes it.
+#[test]
+fn a_host_that_starts_leaves_a_young_erasure_of_another_process_alone() {
+    let (connected, _bucket, _) = remote_connector_host();
+    let state = &connected.host.state;
+    let id = connected.host_copy("athlete-1");
+    let listed = runtime()
+        .block_on(state.storage.read(&id, |store| athleticstandard::package::preview_erasure(store, WORKOUT, 1)))
+        .unwrap();
+    let noted: Vec<NotedRecord> = listed
+        .records
+        .iter()
+        .map(|record| NotedRecord {
+            record_id: record.record_id.clone(),
+            revision: record.current_revision,
+            stored_name: None,
+        })
+        .collect();
+    // Another process wrote these notes and is making its write now.
+    runtime().block_on(state.directory.record_erasure_intents(&id, &noted, "athlete_request")).unwrap();
+    assert_eq!(runtime().block_on(ath_host::backup::finish_erasures(state)).unwrap(), 0);
+    assert!(copy_holds(&connected, &id, WORKOUT), "the running erasure is left alone");
+    assert_eq!(erasure_notes(&connected, &id).1, noted.len());
+
+    // Long after, nothing runs that erasure any more.
+    let aged = state.directory.db().execute(
+        "UPDATE erasure_intents SET requested_at = '2026-01-01T00:00:00.000Z' WHERE resource_id = ?1",
+        vec![athleticstandard::store::replica::SqlValue::Text(id.clone())],
+    );
+    runtime().block_on(aged).unwrap();
+    assert_eq!(runtime().block_on(ath_host::backup::finish_erasures(state)).unwrap(), noted.len());
+    assert!(!copy_holds(&connected, &id, WORKOUT), "a later start finishes it");
+    assert_eq!(erasure_notes(&connected, &id).1, 0);
+}
+
+/// Through a hosted connector, a tool that no access can use where the record
+/// is gets the refusal that is true there, not one that sends the athlete to
+/// approve the app again with full access.
+#[test]
+fn a_tool_no_access_can_use_on_the_copy_is_not_sent_to_full_access() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    approve(
+        &approval_link(&chat.call("stats", json!({}))),
+        "athlete-1",
+        &[("level", "choose"), ("share", "completed_workouts"), ("changes", "yes")],
+    );
+    for (tool, inputs, words) in [
+        ("pull", json!({ "provider": "whoop" }), "needs the athlete's computer"),
+        ("key_set", json!({ "gateway": "anthropic" }), "secret or a sign-in"),
+    ] {
+        let refused = chat.call(tool, inputs);
+        assert_eq!(refused["isError"], true, "{tool}: {refused}");
+        let said = text(&refused);
+        assert!(said.contains(words), "{tool}: {said}");
+        assert!(!said.contains("full access"), "{tool}: {said}");
+    }
+    // A tool that runs on the copy still names the access it needs.
+    let erase = chat.call("erase", json!({ "record_id": WORKOUT, "revision": 1 }));
+    assert!(text(&erase).contains("only an app with full access can use it"), "{erase}");
+    assert!(copy_holds(&connected, &id, WORKOUT));
+}
+
+/// A refusal from the library in the erase save can name the copy's file. The
+/// answer leaves out the host's own folder, as every other answer on a copy
+/// does.
+#[test]
+fn a_refused_erase_on_the_copy_shows_no_host_folder() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let _chat = forms_chat(&connected, false, NUTRITION);
+    let folder = copy_file(&connected, &id).parent().unwrap().to_path_buf();
+    // The photo is no longer a regular file when the save lists what goes.
+    let photo = folder.join("attachments").join(NUTRITION_PHOTO);
+    std::fs::remove_file(&photo).unwrap();
+    std::fs::create_dir(&photo).unwrap();
+    let inputs = json!({ "record_id": NUTRITION, "revision": 1 });
+    let copy = copy_home(&connected, &id);
+    let call = erase_call(&inputs, Some(NUTRITION), demo_erase_list(&inputs));
+    let (stopped, _) = runtime().block_on(copy.execute(call, Access::Full, None)).unwrap();
+    assert_eq!(stopped.ran.status, 1, "{stopped:?}");
+    assert!(stopped.ran.stderr.contains("not a regular file"), "{stopped:?}");
+    assert!(stopped.ran.stderr.contains(&Path::new("attachments").join(NUTRITION_PHOTO).display().to_string()));
+    assert!(!stopped.ran.stderr.contains(&folder.display().to_string()), "{stopped:?}");
+    assert!(copy_holds(&connected, &id, NUTRITION));
 }
 
 /// The same save with the same inputs within 10 to 20 minutes counts once

@@ -21,6 +21,7 @@ use sha2::{Digest, Sha256};
 
 use crate::api::{erase_again, AppState};
 use crate::config::{Config, StorageConfig};
+use crate::directory::ErasureNote;
 use crate::error::{ApiError, ApiResult};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -707,39 +708,305 @@ pub async fn restore_athlete(state: &AppState, athlete_id: &str, zip: &[u8]) -> 
     let result = state.storage.replace_from_package(athlete_id, &folder).await;
     let _ = std::fs::remove_dir_all(&folder);
     result?;
-    for (intent, record_id, reason) in
-        state.directory.erasure_intents(athlete_id).await.map_err(|error| ApiError::internal("directory", error))?
-    {
-        erase_again(state, athlete_id, &record_id, &reason).await?;
+    let notes =
+        state.directory.erasure_notes(athlete_id).await.map_err(|error| ApiError::internal("directory", error))?;
+    // A note whose erasure the host saw through is applied again, at any
+    // revision (D264). The notes of an erasure that the host could not tell
+    // whether it made are finished only as the athlete confirmed them. The
+    // backup is older than the erasure, so a noted record may be at an older
+    // revision there, which the athlete's confirmation covers
+    // (D428).
+    let (unknown, done): (Vec<ErasureNote>, Vec<ErasureNote>) =
+        notes.into_iter().partition(|note| note.completed_at.is_none() && unknown_outcome(note));
+    for note in &done {
+        erase_again(state, athlete_id, &note.record_id, &note.reason_code).await?;
+        if let Some(name) = &note.stored_name {
+            state.storage.remove_erased_files(athlete_id, std::slice::from_ref(name)).await;
+        }
         state
             .directory
-            .complete_erasure_intent(&intent)
+            .complete_erasure_intent(&note.intent_id)
             .await
             .map_err(|error| ApiError::internal("directory", error))?;
+    }
+    for erasure in by_erasure(unknown) {
+        finish_listed(state, athlete_id, &erasure, Revisions::AtOrBelow).await?;
     }
     state.storage.raise_access_epoch(athlete_id).await?;
     state.storage.read(athlete_id, |store| store.database_revision()).await
 }
 
-/// Finish erasures that were requested but not completed, as the host does when it
-/// starts (D264).
-pub async fn finish_erasures(state: &AppState) -> ApiResult<usize> {
-    let unfinished =
-        state.directory.unfinished_erasure_intents().await.map_err(|error| ApiError::internal("directory", error))?;
-    for (intent, athlete_id, record_id, reason) in &unfinished {
-        erase_again(state, athlete_id, record_id, reason).await?;
-        state
-            .directory
-            .complete_erasure_intent(intent)
-            .await
-            .map_err(|error| ApiError::internal("directory", error))?;
+/// True for the note of an erasure the host could not tell whether it made:
+/// it names its erasure, and the host never saw its record gone.
+fn unknown_outcome(note: &ErasureNote) -> bool {
+    note.erasure_id.is_some() && note.erased_at.is_none()
+}
+
+/// The notes of each erasure together, in the order they were written. A note
+/// that names no erasure, written before 3.3.0 or by a sync, is an erasure of
+/// its own.
+fn by_erasure(notes: Vec<ErasureNote>) -> Vec<Vec<ErasureNote>> {
+    let mut erasures: Vec<Vec<ErasureNote>> = Vec::new();
+    for note in notes {
+        let same = |erasure: &&mut Vec<ErasureNote>| {
+            note.erasure_id.is_some()
+                && erasure[0].erasure_id == note.erasure_id
+                && erasure[0].resource_id == note.resource_id
+        };
+        match erasures.iter_mut().find(same) {
+            Some(erasure) => erasure.push(note),
+            None => erasures.push(vec![note]),
+        }
     }
-    Ok(unfinished.len())
+    erasures
+}
+
+/// Finish erasures that were requested but not completed, as the host does when it
+/// starts (D264). Each erasure is finished only as the athlete confirmed it
+/// (D428):
+///
+/// - A note whose record the host saw gone is applied again, at any revision,
+///   and the stored file it names is removed. So a file the host could not
+///   remove before goes now, and an operator who marks notes unfinished after a
+///   provider's restore gets each erasure applied again.
+/// - A note of an erasure the host could not tell whether it made erases its
+///   record only when that record, and every record that depends on it now,
+///   is on the confirmed list at the revision the athlete confirmed. So a
+///   record that changed, or that a new record depends on, stays, and so
+///   does every noted record that it depends on. The other confirmed records
+///   are erased. The host never erases a record the athlete did not see in
+///   that list. The note of each record that stays is taken back, and the
+///   log says how many stayed. After a restore, an older revision than the
+///   one confirmed is covered too.
+/// - A note written before 3.3.0, or by a sync that erases what a computer
+///   erased, names only its record, and is applied at any revision, as before.
+///
+/// With libSQL storage, several host processes can run at once. A note
+/// younger than [`crate::api::ERASURE_LEASE`] may belong to an erasure that
+/// another process is still making, so it is left for later.
+pub async fn finish_erasures(state: &AppState) -> ApiResult<usize> {
+    Ok(finish_free_erasures(state).await?.0)
+}
+
+/// [`finish_erasures`], with how long until the next note that another
+/// process may own is free. `None` when no note waits.
+pub async fn finish_free_erasures(state: &AppState) -> ApiResult<(usize, Option<std::time::Duration>)> {
+    let notes =
+        state.directory.unfinished_erasure_notes().await.map_err(|error| ApiError::internal("directory", error))?;
+    let now = chrono::Utc::now();
+    let lease = chrono::Duration::from_std(crate::api::ERASURE_LEASE).unwrap_or_else(|_| chrono::Duration::zero());
+    let mut finished = 0;
+    let mut wait: Option<std::time::Duration> = None;
+    for erasure in by_erasure(notes) {
+        if state.storage.is_remote() {
+            let youngest = erasure
+                .iter()
+                .filter_map(|note| chrono::DateTime::parse_from_rfc3339(&note.requested_at).ok())
+                .map(|at| at.with_timezone(&chrono::Utc))
+                .max();
+            let free_at = youngest.map(|at| at + lease);
+            if let Some(free_at) = free_at.filter(|free_at| *free_at > now) {
+                let left = (free_at - now).to_std().unwrap_or_default();
+                wait = Some(wait.map_or(left, |wait| wait.min(left)));
+                continue;
+            }
+        }
+        let resource_id = erasure[0].resource_id.clone();
+        finished += finish_listed(state, &resource_id, &erasure, Revisions::Exact).await?;
+    }
+    Ok((finished, wait))
+}
+
+/// Finish the erasures that wait for their lease, once it ends. A host with
+/// libSQL storage runs this after it starts.
+pub async fn finish_erasures_later(state: std::sync::Arc<AppState>, mut wait: std::time::Duration) {
+    loop {
+        tokio::time::sleep(wait + std::time::Duration::from_secs(1)).await;
+        match finish_free_erasures(&state).await {
+            Ok((finished, next)) => {
+                if finished > 0 {
+                    eprintln!("ath-host: finished {finished} erasure(s) that an earlier run did not complete");
+                }
+                match next {
+                    Some(next) => wait = next,
+                    None => return,
+                }
+            }
+            Err(error) => {
+                crate::error::log("finishing erasures", error.message);
+                wait = crate::api::ERASURE_LEASE;
+            }
+        }
+    }
+}
+
+/// Finish one erasure whose record this process could not read after its
+/// write. `Ok` once nothing of it is left to finish.
+pub async fn finish_erasure(state: &AppState, resource_id: &str, erasure_id: &str) -> ApiResult<()> {
+    let notes =
+        state.directory.unfinished_erasure_notes().await.map_err(|error| ApiError::internal("directory", error))?;
+    let erasure: Vec<ErasureNote> = notes
+        .into_iter()
+        .filter(|note| note.resource_id == resource_id && note.erasure_id.as_deref() == Some(erasure_id))
+        .collect();
+    if !erasure.is_empty() {
+        finish_listed(state, resource_id, &erasure, Revisions::Exact).await?;
+    }
+    let left =
+        state.directory.unfinished_erasure_notes().await.map_err(|error| ApiError::internal("directory", error))?;
+    if left.iter().any(|note| note.resource_id == resource_id && note.erasure_id.as_deref() == Some(erasure_id)) {
+        return Err(ApiError::internal("finishing an erasure", "a file is still to be removed"));
+    }
+    Ok(())
+}
+
+/// Which revisions of a noted record the athlete's confirmation covers.
+#[derive(Clone, Copy)]
+enum Revisions {
+    /// Only the revision the athlete confirmed: at a start, and in a retry.
+    Exact,
+    /// That revision or an older one: after a restore, which puts back a
+    /// backup made before the erasure. A newer revision still keeps the
+    /// record, because the athlete never saw it.
+    AtOrBelow,
+}
+
+impl Revisions {
+    fn covers(self, confirmed: Option<&u64>, now: u64) -> bool {
+        match (self, confirmed) {
+            (Revisions::Exact, Some(confirmed)) => now == *confirmed,
+            (Revisions::AtOrBelow, Some(confirmed)) => now <= *confirmed,
+            (_, None) => false,
+        }
+    }
+}
+
+/// Finish the unfinished notes of one erasure, as [`finish_erasures`] says.
+/// The answer is how many notes were finished or taken back.
+async fn finish_listed(
+    state: &AppState,
+    resource_id: &str,
+    notes: &[ErasureNote],
+    revisions: Revisions,
+) -> ApiResult<usize> {
+    let internal = |error| ApiError::internal("directory", error);
+    // A record frozen for a move takes no change, so its package stays the
+    // one the move checks. Its notes wait.
+    let athlete = state.directory.athlete(resource_id).await.map_err(internal)?;
+    if athlete.as_ref().is_some_and(|athlete| crate::api::not_moving(athlete).is_err()) {
+        eprintln!("ath-host: an unfinished erasure waits, because its record is moving to another host");
+        return Ok(0);
+    }
+    // A note of an erasure the host saw through, or that names only its
+    // record, is applied again at any revision.
+    let (unknown, again): (Vec<&ErasureNote>, Vec<&ErasureNote>) = notes.iter().partition(|note| unknown_outcome(note));
+    for note in &again {
+        erase_again(state, resource_id, &note.record_id, &note.reason_code).await?;
+    }
+    if !unknown.is_empty() {
+        let reason: athleticstandard::model::ErasureReasonCode =
+            serde_json::from_value(serde_json::Value::String(unknown[0].reason_code.clone()))
+                .map_err(|_| ApiError::invalid(format!("Unknown erasure reason: {}", unknown[0].reason_code)))?;
+        // Each record on the list the athlete confirmed, at its revision.
+        let confirmed: std::collections::BTreeMap<String, u64> =
+            notes.iter().filter_map(|note| note.revision.map(|revision| (note.record_id.clone(), revision))).collect();
+        let roots: Vec<String> = unknown.iter().map(|note| note.record_id.clone()).collect();
+        state
+            .storage
+            .write(resource_id, None, move |store, _| erase_within(store, &roots, &confirmed, revisions, reason))
+            .await?;
+    }
+    // Which noted records are gone now.
+    let wanted: Vec<String> = notes.iter().map(|note| note.record_id.clone()).collect();
+    let present = state
+        .storage
+        .read(resource_id, move |store| {
+            wanted.iter().map(|record_id| Ok(store.get_record(record_id)?.is_some())).collect::<Result<Vec<_>, _>>()
+        })
+        .await?;
+    let mut complete = Vec::new();
+    let mut erased = Vec::new();
+    let mut kept = Vec::new();
+    let mut names = Vec::new();
+    for (note, present) in notes.iter().zip(present) {
+        match (present, &note.stored_name) {
+            (true, _) => kept.push(note.intent_id.clone()),
+            (false, Some(name)) => names.push((note.intent_id.clone(), name.clone())),
+            (false, None) => complete.push(note.intent_id.clone()),
+        }
+    }
+    let gone = state
+        .storage
+        .remove_erased_files(resource_id, &names.iter().map(|(_, name)| name.clone()).collect::<Vec<_>>())
+        .await;
+    for ((intent, _), gone) in names.into_iter().zip(gone) {
+        if gone {
+            complete.push(intent)
+        } else {
+            erased.push(intent)
+        }
+    }
+    state.directory.complete_erasure_intents(&complete).await.map_err(internal)?;
+    state.directory.mark_erased(&erased).await.map_err(internal)?;
+    if !kept.is_empty() {
+        // Only a note of an erasure the host could not tell whether it made
+        // can name a record that stays: every other note was applied above.
+        state.directory.withdraw_erasure_intents(&kept).await.map_err(internal)?;
+        eprintln!(
+            "ath-host: an unfinished erasure left {} record(s), because the records that depend on them, or their revisions, changed after the athlete confirmed it; nothing the athlete did not confirm was erased, and the athlete can erase them again",
+            kept.len()
+        );
+    }
+    Ok(complete.len() + kept.len())
+}
+
+/// Erase each of `roots` that is still there, when it and every record that
+/// depends on it now are on the confirmed list, at a revision the
+/// confirmation covers. A record whose list reaches past that stays, and so
+/// does every noted record that depends on it.
+fn erase_within(
+    store: &mut Store,
+    roots: &[String],
+    confirmed: &std::collections::BTreeMap<String, u64>,
+    revisions: Revisions,
+    reason: athleticstandard::model::ErasureReasonCode,
+) -> athleticstandard::Result<()> {
+    for root in roots {
+        let Some(current) = store.get_record(root)? else { continue };
+        let preview = athleticstandard::package::preview_erasure(store, root, current.current_revision)?;
+        let within = preview
+            .records
+            .iter()
+            .all(|record| revisions.covers(confirmed.get(&record.record_id), record.current_revision));
+        if !within {
+            continue;
+        }
+        match athleticstandard::package::erase_record(store, &preview, reason, None) {
+            Ok(_) => {}
+            // The records are erased, and a file is left: the note names it.
+            Err(_) if store.get_record(root)?.is_none() => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A start and a retry erase a noted record only at the revision the
+    /// athlete confirmed. A restore also erases it at an older revision,
+    /// which its backup may hold, and never at a newer one.
+    #[test]
+    fn a_restore_covers_older_revisions_and_never_newer_ones() {
+        assert!(Revisions::Exact.covers(Some(&2), 2));
+        assert!(!Revisions::Exact.covers(Some(&2), 1));
+        assert!(Revisions::AtOrBelow.covers(Some(&2), 1));
+        assert!(Revisions::AtOrBelow.covers(Some(&2), 2));
+        assert!(!Revisions::AtOrBelow.covers(Some(&2), 3), "a newer revision stays");
+        assert!(!Revisions::AtOrBelow.covers(None, 1), "a record the athlete did not confirm stays");
+    }
 
     fn folder() -> PathBuf {
         let folder = std::env::temp_dir().join(format!("ath-host-keep-{}", uuid::Uuid::new_v4().simple()));
