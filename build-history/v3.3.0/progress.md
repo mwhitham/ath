@@ -1,7 +1,7 @@
 # v3.3.0 progress
 
 Status: **in progress; not released.** The plan is [spec.md](spec.md), and the
-decisions are D370–D426 in [decisions.md](decisions.md).
+decisions are D370–D427 in [decisions.md](decisions.md).
 
 ## Part A. Profile fields and food targets
 
@@ -1229,6 +1229,58 @@ the container image for both platforms, and the archive checks.
 - **`a_good_copy_on_a_windows_network_share_is_good` (`host/src/backup.rs`): passed on
   Windows.** It reaches a good directory copy as `\\localhost\C$\…`, so the four-slash
   address in D423 works on Windows.
+
+## Erase on a copy on the host
+
+The maintainer chose that a chat app can erase on a copy of the record kept on the
+host. This replaces D424's refusal of `erase` on a copy, and keeps its refusals of
+`migrate` and `repair`. A review read the change, and its four findings were fixed.
+
+- **Through a hosted connector, `erase` was refused on a copy, so a record that lives
+  only on the host could not be erased from a chat: built (D427).** A chat app with
+  full access erases on the copy after the athlete types the record ID in the form.
+  The save goes through the host's own erasure, which the host API's erasure route now
+  uses too. Tests:
+  `an_erase_on_the_copy_goes_through_the_host_s_erasure_and_reaches_the_computer`,
+  `a_wrong_id_or_a_changed_list_erases_nothing_on_the_copy`,
+  `a_chat_app_with_chosen_data_is_told_that_erase_needs_full_access`,
+  `a_repeated_erase_on_the_copy_returns_the_first_result`,
+  `a_restore_after_an_erase_on_the_copy_erases_each_record_again`,
+  `an_app_without_forms_is_told_what_erases_a_copy`,
+  `an_erasure_that_stops_after_its_notes_takes_them_back`, and
+  `every_tool_on_the_copy_on_the_host_over_https`, whose sweep now erases on the
+  copy. The D424 test is now
+  `a_migration_and_a_repair_on_the_copy_say_what_works_instead`.
+- **The host API's erasure saved its note before it checked the revision, and kept
+  the note when it refused: fixed (D427).** The next host start then erased the
+  record, though the answer said nothing was erased. It also noted only the record
+  named, so a restore from an older backup could bring back a record linked to it
+  after that backup. It now reads the list first, notes each record on it, and takes
+  back the notes of an erasure that erased nothing. Test:
+  `a_refused_host_api_erasure_leaves_no_note_for_a_host_start`.
+- **The refusal of an owner tool said that only an app with full access can use it,
+  also for owner tools that only read, such as `check`: fixed (D427).** For those it
+  now says full access or read-only access. Test:
+  `an_owner_tool_s_refusal_names_the_access_that_has_it`.
+- **An erase's repeat was not tied to its copy, so the same call on another copy of
+  the same person got the first copy's result and erased nothing: fixed (D427).** The
+  receipt's key now holds the copy's athlete ID. Test:
+  `a_repeated_erase_matches_only_the_copy_it_was_made_on`.
+- **The erasure notes were written one statement per record while the directory's
+  write lock was held: fixed (D427).** They are now written up to 400 in each
+  statement. Test: `many_erasure_notes_are_written_completed_and_taken_back`. Not run
+  on a libSQL server, because none is installed here.
+- **One sentence in the tools overview was hard to read: fixed.** No test, because
+  only text changed.
+
+- **Open:** the libSQL qualification test was not run, because no libSQL server is
+  installed here.
+- Checks on macOS: `cargo fmt --check` and
+  `cargo clippy --workspace --all-targets -- -D warnings` clean;
+  `cargo test --workspace`: 1,592 passed, 0 failed, 18 ignored; the run left no
+  folder straight in the temporary folder; the npm typecheck and tests: 112 passed,
+  2 skipped; Vale found no errors on the 3 changed docs pages, and Mintlify found no
+  build errors or broken links.
 
 ## Part B, step 6 review
 

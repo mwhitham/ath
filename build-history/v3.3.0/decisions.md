@@ -3380,3 +3380,143 @@ Rejected alternatives:
   the save after the printing would not run.
 - Change the archive test to read all of `ath`'s output first. Rejected as the only
   fix because athletes and agents pipe `ath` into `head` and `grep -q` too.
+
+## D427. A chat app with full access erases on a copy on the host, through the host's own erasure
+
+Through a hosted connector, `erase` runs on a copy of the record kept on the host:
+
+- It takes a chat app the athlete approved with full access, and the record ID the
+  athlete typed in the form the app shows (D378). The ID and the code of the list
+  come only from the connector's form, never from the app's inputs. A call to the
+  copy without them erases nothing, so the model can never confirm an erasure.
+- The preview runs `ath erase --json` on the copy in the host's read path, as the
+  other tools on a copy do. So the form names the same list and the same counts as on
+  a computer (D403). The path of an attached file starts at the record's folder,
+  because the host's own path never shows (D384).
+- The save goes through the host's own erasure, which the host API's erasure route
+  uses too. It lists what goes, and erases nothing when that list is not the one the
+  athlete confirmed. It then notes an erasure intent in the directory for each record
+  on the list, not only for the record named. The notes go in one transaction, with
+  up to 400 in each statement, because a source record can have thousands of
+  dependents, and on a libSQL directory each statement is a round trip while every
+  other write on the host waits. It erases them in one write under the
+  access epoch (D262), and erases nothing when the list changed meanwhile. Then it
+  completes each note. A host that starts finishes an erasure that stopped, and
+  `ath-host restore` erases each record again after it restores an older backup
+  (D264).
+- An erasure that stops takes back the note of each record that is still there, and
+  completes the note of each record that is gone. When the host cannot read the
+  record then, the notes stay unfinished, and the next start finishes them. This
+  holds for the host API's erasure too, so a refused request, such as one with a
+  revision that is not current, leaves no note.
+- A chat app with chosen data, or read only, is refused, and the refusal starts "erase
+  is for the record's owner, so only an app with full access can use it." It then
+  says how to change the app's access, as before. Every owner tool that the access
+  leaves out gets such a first sentence, and it names the access that lists the tool.
+  Read only lists the owner tools that only read, such as `check`, so for those the
+  sentence says "only an app with full access or read-only access can use it".
+- A repeat of the same erase, from the same app with the same inputs within 10 to 20
+  minutes, returns the first result and erases nothing (D389). The host answers it
+  before any preview or form, because the preview of an erased record fails. The
+  library's erasure keeps no receipt in the record, so the directory keeps the
+  erase's result. Its receipt key holds the copy's athlete ID beside the app and the
+  inputs, and a kept result answers only on the copy it names. Two copies of one
+  person's record can hold the same record IDs, so the same inputs on another copy
+  are another erasure, with its own form. The row names the copy's athlete ID, so
+  deleting the copy deletes it. It holds the erased record IDs, which the notes hold
+  too, and no values.
+- The result has the shape `ath erase` reports on a computer: `erased_record_ids`,
+  `erased_attachment_count`, and `database_revision`. A repeat adds
+  `repeat.first_saved_at` and an empty `repeat.changed_since`, as the other repeats
+  on a copy do.
+- An erasure records no actor in the record. Each erased record leaves only a marker
+  with its ID, the time, and the reason (D107). So D416's rule has no author to name.
+  The audit log entry names the chat app by its client ID, with the action `change`,
+  as for the other saves on a copy, and a repeat is logged as a read. Chat calls write
+  no access log rows, as before.
+- The record's change log carries an erasure entry for each record, as after the host
+  API's erasure. So a computer whose record `ath host connect` keeps in step erases
+  the record, and every record that depends on it, on its next `ath host sync`.
+- An app that cannot show forms gets no terminal command for a copy, because no
+  terminal reaches it. The refusal names what works: an app that can show forms, a
+  main app through the host API, or `ath erase` on a computer kept in step, then
+  `ath host sync`.
+
+The reasons:
+
+- A record can live only on the host, such as one a phone app made with
+  `POST /v1/athletes`. Under D424, chat could not erase it at all. The athlete then
+  needed a main app or a computer kept in step, and may have neither.
+- D424 rejected running `erase` on the copy from the chat because a tool on the copy
+  ran the command through the copy's write path, which saves no erasure intent, so a
+  restore from an older backup would bring back what the athlete erased. The save now
+  goes through the host's own erasure, which saves the intents first. That reason no
+  longer holds.
+- An erasure removes every record that depends on the one named (D107). A restore
+  from an older backup brings back each record as that backup held it. A record that
+  came to depend on the named one only after the backup, such as a report linked to
+  the workout later, comes back without that link. Erasing the named record again
+  then leaves it, with its data. Its own note erases it.
+- The host API's erasure noted the erasure before it checked the revision, and kept
+  the note when it refused. The next start then erased the record at whatever
+  revision it had, though the answer had said nothing was erased. The chat path would
+  have done the same with a list that changed. Taking back the notes of an erasure
+  that erased nothing keeps the answer true.
+- One function serves the host API's route and the connector, so the two cannot
+  drift apart.
+
+How it relates to D343: D343 limits the host API's erasure to a main app, the app
+that holds the whole record. The connector's route needs a chat app the athlete
+approved with full access, which reaches the whole record too. It also needs the
+record ID typed in a form that the model cannot answer. A chat app with full access
+already reaches `erase` on a linked computer (D424), so this gives no access a new
+reach. A chat app is not a main app, and it still cannot use the host API's erasure
+route.
+
+This changes D424's `erase` bullet and its rejected alternative "Run `erase` on the
+copy from the chat, as `delete` runs there". It keeps D424's rules for `migrate` and
+`repair`. It extends D264: the host notes each record an erasure removes, and takes
+back the notes of an erasure that erased nothing. It extends D389 to `erase` on a
+copy, with the receipt in the directory. It extends D418 and spec section 12.5: an app
+that cannot show forms gets the terminal command, except for an erase on a copy on a
+host. It changes spec sections 12.5, 13.1, 15.3, and 15.4, and the hosted notes on the
+generated tool pages for `erase` and the tools overview.
+
+Rejected alternatives:
+
+- Keep the refusal of D424. Rejected because a record only on the host could not be
+  erased from chat, and the athlete may have no main app and no computer kept in step.
+- Run `ath erase` on the copy through the copy's write path, as `delete` runs there.
+  Rejected for D424's reason: it saves no erasure intent, so a restore would bring
+  back what the athlete erased.
+- Note only the record named, as the host API's erasure did. Rejected because a
+  restore from an older backup could bring back a record that came to depend on the
+  named one after that backup.
+- Show that erasing the named record again erases the same list. Rejected because it
+  does not hold: the backup can hold a dependent without its link to the named record.
+- Keep the receipt in the record, as the other saves on a copy do. Rejected because
+  the library's erasure runs its own transaction and takes no receipt. Adding one
+  changes the erasure of every caller, on a computer, in a sync, and through the host
+  API. The directory already keeps the host's own receipts and the erasure notes.
+- Find the repeat only in the save, after the preview. Rejected because the preview of
+  an erased record fails with "Record was already erased", so a retry after a lost
+  reply would get an error, not the first result.
+- Print a terminal command for an app that cannot show forms. Rejected because no
+  terminal reaches the copy on the host. A command without `--file` would run on
+  whatever record is in the athlete's folder, which may not be this one.
+- Key the erase's receipt only by the app and the inputs, as the other saves on a
+  copy do. Rejected because their receipts sit inside the record, so they match only
+  there. This one sits in the directory, so the same inputs on another copy would get
+  the first copy's result, which says the records are gone, and erase nothing.
+- Say "only an app with full access" for every owner tool that the access leaves
+  out. Rejected because read only lists the owner tools that only read, such as
+  `check`. Naming only full access would point the athlete to more access than the
+  tool needs.
+- Note each record in its own statement. Rejected because on a libSQL directory each
+  statement is a round trip while the directory's write lock is held, so an erasure
+  with thousands of dependents would make every other write on the host wait.
+- Let a chat app with chosen data erase a record it can see. Rejected because an
+  erasure removes every record that depends on it, including kinds of data the app
+  may not see, and erasing is an owner action (spec section 13.1).
+- Leave the notes of an erasure that stopped. Rejected because the next start would
+  then erase records the athlete was told stayed, at whatever revision they had then.

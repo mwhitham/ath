@@ -1,7 +1,7 @@
 # Athletic Standard 3.3.0 — profile fields, food targets, and an MCP connector built into `ath`
 
 Status: **in progress; not released.** The profile fields are built. The connector is
-built. The decisions are D370–D426 in [decisions.md](decisions.md). Progress is in
+built. The decisions are D370–D427 in [decisions.md](decisions.md). Progress is in
 [progress.md](progress.md).
 
 Version 3.3.0 does two things in one release (D375):
@@ -347,8 +347,10 @@ permanently: 9 records and no files. This cannot be undone." The form for `repai
 says how many records it rebuilds. The change runs only when the athlete accepts
 and the typed ID matches. Declining, cancelling, or a wrong ID changes nothing. An
 app that cannot show forms gets a refusal that gives the exact terminal command
-instead. The connector builds it from the command's words: the inputs, `--file` with
-the record's path when the record is on the athlete's computer, and the ID. Without
+instead. No terminal reaches a copy on a host, so for `erase` on a copy that refusal
+names what works there (section 15.3, D427). The connector builds the command from
+the command's words: the inputs, `--file` with the record's path when the record is
+on the athlete's computer, and the ID. Without
 that path, as through a hosted connector, the refusal also says to run the command in
 the folder that holds the record, and to add `--file` with the file's path when the
 record's file is not named `athlete.ath.sqlite` (D425). Each word is quoted
@@ -491,6 +493,12 @@ list is the same on every connection.
   actions are not listed: keys, provider connections, pulls, schedules, host
   commands, a complete export, imports, erasure, migration, repair, skills, models,
   and updates.
+
+A refusal of an owner action says the action is for the record's owner and names the
+access that lists it: full access for an action that changes something, such as
+erasure, and full access or read only for one that only reads, such as `check`. It
+then says how to change the app's access. Naming only full access for a read would
+point the athlete to more access than the tool needs.
 
 With chosen data:
 
@@ -830,15 +838,27 @@ the same command code, through the host's own write path, so retries do not writ
 twice and the athlete's computer receives the changes on its next `ath host sync`.
 Commands that need the athlete's computer are refused with a plain message: provider
 connections, pulls, schedules, keys, skills, models, imports from files, exports to a
-folder, and updates. `migrate`, `repair`, and `erase` are refused on the copy too,
-and each refusal says what is true for a copy and the route that works
-(D424). The host opens a copy only at its own SQL step, and the operator
-updates every copy with `ath-host migrate`. The host has no repair, and a repair on a
-computer saves no revision for `ath host sync` to send. An erase reaches the copy
-through `ath host sync` from a computer that `ath host connect` keeps in step with it,
-or from a main app through the host API. Both save an erasure intent first, which a
-tool on the copy would not, so a restore from an older backup erases the record again
-(D264). `grade` runs on the copy.
+folder, and updates. `migrate` and `repair` are refused on the copy too, and each
+refusal says what is true for a copy and the route that works (D424). The host opens
+a copy only at its own SQL step, and the operator updates every copy with `ath-host
+migrate`. The host has no repair, and a repair on a computer saves no revision for
+`ath host sync` to send. `grade` runs on the copy.
+
+`erase` runs on the copy for a chat app the athlete approved with full access, with
+the record ID the athlete typed in the form (D427). Its preview runs
+`ath erase --json` on the copy, so the form names the same list and counts as on a
+computer. Its save goes through the host's own erasure, which the host API's erasure
+uses too. That erasure refuses when the list is not the one the athlete confirmed. It
+notes an erasure intent in the directory for each record on the list, erases them in
+one write under the access epoch, and then completes each note. A host that starts
+finishes an erasure that stopped, and `ath-host restore` erases each record again
+after it restores an older backup (D264). An erasure that stops takes back the note of
+each record still there. The result has the shape `ath erase` reports. A repeat of the
+same call returns that result from a receipt the directory keeps, and a computer kept
+in step gets the erasure on its next `ath host sync`. An app that cannot show forms is
+told what works, because no terminal reaches the copy: an app that can show forms, a
+main app through the host API, or `ath erase` on a computer kept in step, then `ath
+host sync`.
 
 MCP has no retry key, so the same save with the same inputs from the same app within
 10 to 20 minutes counts as one request (D389). The repeat says so: its summary gives
@@ -923,6 +943,12 @@ features (D382):
   read counts stay, because they hold no values (D391, D413). A coach who deletes
   their account loses their name and account row, and their reads stay under their
   principal ID.
+- **Erasure:** an erasure removes a record, every record that depends on it, and
+  their history for good (D107). A main app erases through the host API. A chat app
+  the athlete approved with full access erases on a copy, after the athlete types the
+  record ID in the app's form. Both note an erasure intent for each record before they
+  erase, so a restore from an older backup erases those records again. A refused or
+  stopped erasure takes back the notes of the records it left (D264, D427).
 - **Export:** the athlete downloads everything the host holds about them, from
   `/account/export`: a zip with the package of each copy of their records on the
   host, in any state, and `directory.json`, the host's rows about them, with the
