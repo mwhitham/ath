@@ -28,8 +28,8 @@ use super::common::{calendar_date, database_id, iana_time_zone, record_id, utc_t
 use super::record::{current_record_variant, data_schema, revision_variant, RecordClass};
 use super::schema::{Check, Field, Kind, SchemaRef, StringFormat};
 use crate::mdx::{
-    anchor, escape_cell, escape_text, fits_table, frontmatter, generated_note, name_list, name_table, sentence,
-    without_decision_numbers, Page, DESCRIPTION_LIMIT,
+    anchor, escape_cell, escape_text, fits_table, frontmatter, frontmatter_with_sidebar, generated_note, name_list,
+    name_table, sentence, without_decision_numbers, Page, DESCRIPTION_LIMIT,
 };
 
 /// The folder the pages are written to, from the repository root.
@@ -165,8 +165,10 @@ pub fn record_types_by_class() -> Vec<(RecordClass, Vec<RecordType>)> {
 /// The text of `index.mdx`.
 fn index_page() -> String {
     let count = RecordType::ALL.len();
-    let mut out = frontmatter(
+    // "Overview" in the menu: the group above it is already "Record types".
+    let mut out = frontmatter_with_sidebar(
         "Record types",
+        "Overview",
         "Every Athletic Standard record type, grouped by class: measured data, athlete reports, authored work, and reference records.",
         &[
             "record types".to_string(),
@@ -355,12 +357,12 @@ fn shared_objects_page(shared: &[SchemaRef]) -> String {
 fn record_type_description(record_type: RecordType) -> String {
     let article = if record_type.as_str().starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
     let long = format!(
-        "What {article} {record_type} record holds, its class, and every field of its data, with each field's type and whether it is required."
+        "What {article} {record_type} record holds, which kind of record it is, and every field of its data, with each field's type and whether it is required."
     );
     if long.chars().count() <= DESCRIPTION_LIMIT {
         long
     } else {
-        format!("What {article} {record_type} record holds, and every field of its data.")
+        format!("What {article} {record_type} record holds, which kind of record it is, and every field of its data.")
     }
 }
 
@@ -840,7 +842,12 @@ fn type_label(schema: SchemaRef, shared: &[SchemaRef], notes: &mut Vec<String>) 
                 add_note(notes, values_note(options));
                 format!("list of names, each one of {}", options.len())
             }
-            _ => format!("list of {}", type_label(items, shared, notes)),
+            // An object without a name is described by its fields, which
+            // follow it with `[]` names.
+            _ => match type_label(items, shared, notes).as_str() {
+                "object" => "list of objects".into(),
+                label => format!("list of {label}"),
+            },
         },
         Kind::Record { value, .. } => format!("object of named values, each {}", type_label(value, shared, notes)),
         Kind::Union(options) if options.iter().all(|option| matches!(option.kind, Kind::Literal(_))) => {

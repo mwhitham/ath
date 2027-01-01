@@ -1,6 +1,6 @@
 ---
 title: "planned_session"
-description: "What a planned_session record holds, its class, and every field of its data, with each field's type and whether it is required."
+description: "What a planned_session record holds, which kind of record it is, and every field of its data, with each field's type and whether it is required."
 keywords: ["planned_session", "planned session record", "authored work", "record fields"]
 ---
 
@@ -36,7 +36,7 @@ These are the fields of the record's `data`. Every record also has the [fields a
   The kind of activity planned, as free text.
 </ResponseField>
 
-<ResponseField name="blocks" type="list of object" required>
+<ResponseField name="blocks" type="list of objects" required>
   The parts of the session in order, such as a warm-up and the main work.
 </ResponseField>
 

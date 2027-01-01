@@ -25,7 +25,7 @@ Ask for the fewest [data categories](/reference/help/glossary#d) your app needs,
 
 - **`detail`** is `status` (only whether data exists, and when it last arrived), `summary` (one value per day or per session), or `detail` (every reading).
 - **`operations`** are `read`, `add`, `change`, and `delete`. An app with `add` writes records for the athlete in that category.
-- **`window_start`** and **`window_end`** are the first and last days the app may see. Without either, the host sets the start to 90 days before the approval, and the window takes in everything new.
+- **`window_start`** and **`window_end`** are the first and last days the app may see and write. Without either, the host sets the start to 90 days before the approval, and the window takes in everything new. An app with `add` or `change` writes only records dated inside its window, so ask for a `window_start` early enough for any older records it adds.
 
 Each category also has a sharing level, which the athlete sees. A restricted category, such as `sleep_timeline` or `location`, needs the athlete's extra confirmation. A private category, such as `menstrual_cycle`, is never offered to an app.
 

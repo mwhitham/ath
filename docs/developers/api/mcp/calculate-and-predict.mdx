@@ -1,0 +1,111 @@
+---
+title: "MCP tools to calculate and predict"
+sidebarTitle: "Calculate and predict"
+description: "The MCP tools to calculate and predict: what each one does, its inputs, its hints, and which access levels list it."
+keywords: ["MCP tools", "apply", "calculate", "predict", "grade", "backtest", "share"]
+---
+
+{/* Generated from `src/mcp/catalog.rs` and `src/cli/spec.rs` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files. */}
+
+These tools run the `ath` commands in the "Calculate and predict" group of [the command reference](/cli/index). [MCP tools](/developers/api/mcp/index) explains the kinds of tool, the hints, the preview, and the access levels.
+
+## `apply`
+
+**Run a calculation skill.** Run one calculation skill, such as `heart-rate-zones`, on your data; a calculation skill is an installed file that describes one calculation. Call the preview tool first with the same inputs, and show the athlete what will be saved. Then call this tool to save it. Returns what was saved.
+
+- Runs: [`ath apply`](/cli/apply)
+- Kind: save
+- Hints: changes something and stays inside the record and this computer
+- Access levels that list it: full access
+- Through a hosted connector: refused when the record is a copy kept on the host, because it needs the athlete's computer.
+
+**Inputs**
+
+- `calculation`: Text. Required. The name of the calculation skill, such as `heart-rate-zones`.
+- `record`: Text. The ID of the one record to calculate from; a threshold calculation, such as `critical-power`, reads many workouts and takes none.
+- `set`: Names and their values. Settings for a threshold calculation, each a name and its value, such as `sport` with the value `cycling`.
+
+## `calculate`
+
+**Calculate over a time range.** Run a built-in calculation on your readings, such as a baseline or a trend; it changes nothing in your record. Returns the command's full result as JSON.
+
+- Runs: [`ath calculate`](/cli/calculate)
+- Kind: read
+- Hints: read only, safe to repeat, and stays inside the record and this computer
+- Access levels that list it: full access, read only, and chosen data
+
+**Inputs**
+
+- `operation`: One of `summary`, `baseline`, `trend`, `coverage`, `compare-sources`, `correlation`, `workout-drift`, `provider-period-summary`. Required. The calculation to run.
+- `quantity`: Text. Required. What to calculate on: a measured quantity such as `hrv_rmssd`, a provider score such as recovery, or a summary type.
+- `record_kind`: One of `measurement`, `provider-score`, `provider-summary`, `session-summary`. The kind of data to read. Default: `measurement`.
+- `period_type`: One of `whoop_physiological_cycle`, `oura_activity_day`, `oura_sleep_day`, `oura_calendar_day`, `oura_day_unspecified`, `apple_activity_summary_day`. The provider's own period; needed when `operation` is `provider-period-summary`.
+- `source`: Text. Use one source only: the device or app the readings came from; the `stats` tool lists the source IDs.
+- `compare_source`: Text. The second source, when `operation` is `compare-sources` or `correlation`.
+- `other_quantity`: Text. The second quantity, when `operation` is `correlation`.
+- `session`: Text. The ID of the workout session, when `operation` is `workout-drift`.
+- `from`: Text. The first day to read, such as `2026-01-31`, or an exact UTC time.
+- `to`: Text. The last day to read, such as `2026-01-31`, or an exact UTC time.
+- `timezone`: Text. The time zone that decides where each day starts, such as `America/Chicago`; without it, the one in your athlete profile.
+- `group`: One of `none`, `day`, `week`, `month`. How to group the results. Default: `none`.
+
+## `predict`
+
+**Predict a benchmark score.** Predict your next result on a benchmark, a named workout such as Fran, with an AI model. Call the preview tool first with the same inputs: it returns the evidence as JSON, needs no model or key, and saves nothing, so the AI app can predict from it. Then call this tool to have the AI model predict and save the prediction. Returns what was saved.
+
+- Runs: [`ath predict`](/cli/predict)
+- Kind: save
+- Hints: changes something and reaches other services
+- Access levels that list it: full access
+- Through a hosted connector: refused when the record is a copy kept on the host, because it needs the athlete's computer.
+
+**Inputs**
+
+- `benchmark`: Text. Required. The benchmark to predict, such as fran; the `stats` tool lists them all.
+- `model`: Text. The AI model to use this time; the `models` tool lists them.
+- `gateway`: One of `vercel`, `openrouter`. The AI gateway to use, when you saved keys for both.
+- `as_of`: Text. Predict as of an earlier day, such as `2026-01-31`, or an exact UTC time; `ath` hides everything after it.
+- `timezone`: Text. The time zone for an `as_of` day, such as `America/Chicago`.
+
+## `grade`
+
+**Grade a prediction.** Score a saved prediction against a benchmark result you logged; a result inside the predicted range is a hit. Call the preview tool first with the same inputs, and show the athlete what will be saved. Then call this tool to save it. Returns what was saved.
+
+- Runs: [`ath grade`](/cli/grade)
+- Kind: save
+- Hints: changes something and stays inside the record and this computer
+- Access levels that list it: full access
+
+**Inputs**
+
+- `prediction_id`: Text. Required. The ID of the prediction.
+- `result`: Text. Required. The ID of the benchmark result to grade it against.
+- `calculation_version`: Text. The version of the grading method. Default: `prediction-grade-v1`.
+
+## `backtest`
+
+**Test predictions on past results.** Test AI models on your past results, each predicting results you already have; writes a report file and leaves your record as it is. Returns the command's result.
+
+- Runs: [`ath backtest`](/cli/backtest)
+- Kind: direct
+- Hints: changes something and reaches other services
+- Access levels that list it: full access
+- Through a hosted connector: refused when the record is a copy kept on the host, because it needs the athlete's computer.
+
+**Inputs**
+
+- `model`: A list, each item text. The AI models to test; name more than one to compare them.
+- `all`: True or false. Test every model that the `models` tool lists; the run starts at once without asking, and each model call is charged to the athlete's gateway key, so first tell the athlete how many models the `models` tool lists.
+- `gateway`: One of `vercel`, `openrouter`. The AI gateway to use, when you saved keys for both.
+
+## `share`
+
+**Name the newest backtest report.** Not built yet; for now, it shows where your newest backtest report is. Returns the command's full result as JSON.
+
+- Runs: [`ath share`](/cli/share)
+- Kind: read
+- Hints: read only, safe to repeat, and stays inside the record and this computer
+- Access levels that list it: full access and read only
+- Through a hosted connector: refused when the record is a copy kept on the host, because it needs the athlete's computer.
+
+It takes no inputs.

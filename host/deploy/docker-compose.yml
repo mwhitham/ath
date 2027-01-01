@@ -1,0 +1,62 @@
+# ath-host on one virtual machine, behind Caddy, which adds HTTPS. The steps are
+# at https://ath.fit/docs/developers/host/run-with-docker.
+#
+# Before the first start, write the host's address in ath-host.json and in
+# Caddyfile, and the sign-in provider's issuer in ath-host.json.
+name: ath-host
+
+services:
+  ath-host:
+    # The released image, for linux/amd64 and linux/arm64. To run exactly the
+    # checked image, add the digest from ath-host-image.json on the release:
+    # ghcr.io/mwhitham/ath-host:3.3.0@sha256:<digest>
+    image: ghcr.io/mwhitham/ath-host:3.3.0
+    command: ["serve", "--config", "/config/ath-host.json"]
+    restart: unless-stopped
+    volumes:
+      # The records. Only the host's own user in the image can read this volume.
+      - ath-host-data:/data
+      # The settings hold no secrets. They name the environment variables that
+      # hold them.
+      - ./ath-host.json:/config/ath-host.json:ro
+      # Backups that `ath-host backup` writes, outside the records volume.
+      - ./backups:/backups
+    # Secrets that ath-host.json names, such as a libSQL token, go in this file.
+    # env_file: ath-host.env
+    # Docker stops the host with SIGTERM. The host then takes no new connections,
+    # finishes the requests it has, and exits. Docker ends it at once if it is
+    # still running after this time.
+    stop_grace_period: 30s
+    healthcheck:
+      # /v1/health answers without a sign-in while the host runs. The image holds no HTTP
+      # client, so bash sends the request and checks for status 200.
+      test:
+        - CMD
+        - bash
+        - -c
+        - exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /v1/health HTTP/1.0\r\n\r\n' >&3 && head -n 1 <&3 | grep -q ' 200 '
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Caddy's certificates. Keeping them means a restart does not ask for new ones.
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      ath-host:
+        condition: service_healthy
+
+volumes:
+  ath-host-data:
+  caddy-data:
+  caddy-config:

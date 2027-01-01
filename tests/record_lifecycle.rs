@@ -147,7 +147,7 @@ fn revisions_for(record_type: RecordType, demo: &Value) -> (Value, Value) {
             &["blocks"],
             json!({ "block_type": "cooldown", "title": "Easy row", "planned_duration_s": 600 }),
         ),
-        IntensityReference | CalculationResult => {
+        IntensityReference | CalculationResult | NutritionTarget => {
             base["authorship"]["evidence"] = json!([
                 { "record_id": POINT_ID, "revision": 1 },
                 { "record_id": "01890f3e-e7d3-7cc0-88c8-00000000000a", "revision": 1 },
@@ -290,6 +290,11 @@ fn revisions_for(record_type: RecordType, demo: &Value) -> (Value, Value) {
         CalculationResult => {
             corrected["note"] = json!("Saved again with a note.");
             keep_first(&mut corrected, &["results"]);
+            keep_first(&mut corrected, &["authorship", "evidence"]);
+        }
+        NutritionTarget => {
+            corrected["amount"] = value(150.0);
+            corrected["effective_date"] = json!("2026-08-18");
             keep_first(&mut corrected, &["authorship", "evidence"]);
         }
     }
@@ -786,7 +791,7 @@ fn lifecycle(record_type: RecordType, creates: &[Value]) {
 
 #[test]
 fn every_record_type_lives_through_correction_export_restore_merge_deletion_and_erasure() {
-    assert_eq!(RecordType::ALL.len(), 29, "the model lists 29 record types");
+    assert_eq!(RecordType::ALL.len(), 30, "the model lists 30 record types");
     let creates = demo_creates();
     let demo_types: BTreeSet<&str> = creates.iter().map(|create| create["record_type"].as_str().unwrap()).collect();
     let model_types: BTreeSet<&str> = RecordType::ALL.iter().map(|record_type| record_type.as_str()).collect();

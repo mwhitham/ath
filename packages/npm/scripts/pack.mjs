@@ -21,8 +21,10 @@
  *      <dir>/win32-x64/ath.exe     from windows-latest  (x86_64-pc-windows-msvc)
  *
  *    File modes do not matter. Artifact downloads drop them, and the packed
- *    copies get mode 0755. --native <target>=<file> names one file and wins
- *    over --native-dir for that target.
+ *    copies get mode 0755. When this script runs on Windows, npm packs every
+ *    file as 0644. The Windows program needs no executable bit, so only a
+ *    macOS or Linux program must be packed on macOS or Linux. --native
+ *    <target>=<file> names one file and wins over --native-dir for that target.
  * 2. The WebAssembly core (D312), built at the repository root with
  *    `cargo build -p athleticstandard-wasm --target wasm32-unknown-unknown
  *    --release --locked` and checked by `tests/wasm_gate.rs`, given with
@@ -356,7 +358,11 @@ async function main() {
         problems.push(`the tarball has no native/${item.target}/${item.executable}`);
         continue;
       }
-      if ((entry.mode & 0o111) === 0) problems.push(`${path} is not executable (mode ${entry.mode.toString(8)})`);
+      // Windows has no executable bit, and npm on Windows packs every file
+      // as 0644, so the check applies only to the macOS and Linux programs.
+      if (!item.target.startsWith("win32-") && (entry.mode & 0o111) === 0) {
+        problems.push(`${path} is not executable (mode ${entry.mode.toString(8)})`);
+      }
       item.packedSha256 = sha256(entry.data);
       if (item.packedSha256 !== item.sha256) problems.push(`${path} differs from ${item.input}`);
     }

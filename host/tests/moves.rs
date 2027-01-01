@@ -223,6 +223,62 @@ fn a_restore_from_an_older_backup_keeps_later_erasures() {
     assert!(epoch_after > epoch_before, "a restore raises the access epoch");
 }
 
+/// A staged write's commit reads the access epoch before the record's state,
+/// as every other owner write does. So a commit that is still waiting for
+/// the record when the owner's app freezes it for a move saves nothing, and
+/// the final package stays the one the move checks.
+#[test]
+fn a_staged_commit_that_waits_through_a_freeze_saves_nothing() {
+    use std::sync::mpsc;
+    use std::time::Duration;
+    let jwks = key_server();
+    let host = directory_host_at("https://source.test", &jwks);
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = create(&host, &owner, json!({}));
+    let started = call(
+        "POST",
+        &url(&host, &id, "/staged-writes"),
+        &owner,
+        Some(json!({ "records": [{ "record_type": "athlete_report", "data": report("Staged before the move.") }] })),
+        None,
+    );
+    assert_eq!(started.status, 201, "{}", started.json);
+    let commit = url(&host, &id, &format!("/staged-writes/{}/commit", started.json["write_id"].as_str().unwrap()));
+
+    // Something else holds the record, so both requests below wait for it.
+    let (release, released) = mpsc::channel::<()>();
+    let (holding, held) = mpsc::channel::<()>();
+    let state = host.state.clone();
+    let holder_id = id.clone();
+    let holder = std::thread::spawn(move || {
+        runtime()
+            .block_on(state.storage.read(&holder_id, move |_| {
+                holding.send(()).unwrap();
+                released.recv().unwrap();
+                Ok(())
+            }))
+            .unwrap()
+    });
+    held.recv().unwrap();
+    let committer = owner.clone();
+    let committing = std::thread::spawn(move || call("POST", &commit, &committer, None, Some("commit-1")));
+    std::thread::sleep(Duration::from_millis(500));
+    let freeze = url(&host, &id, "/move/freeze");
+    let freezer = owner.clone();
+    let freezing = std::thread::spawn(move || {
+        call("POST", &freeze, &freezer, Some(json!({ "destination": "https://destination.test" })), None)
+    });
+    std::thread::sleep(Duration::from_millis(500));
+    release.send(()).unwrap();
+    holder.join().unwrap();
+
+    let committed = committing.join().unwrap();
+    let frozen = freezing.join().unwrap();
+    assert_eq!(frozen.status, 200, "{}", frozen.json);
+    assert_eq!(committed.status, 409, "{}", committed.json);
+    assert!(reports(&host, &id).is_empty(), "nothing was saved after the freeze");
+}
+
 #[test]
 fn an_unfinished_erasure_is_finished_on_start() {
     let jwks = key_server();

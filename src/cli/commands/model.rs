@@ -17,7 +17,7 @@ use crate::model::time;
 use crate::prediction::backtest::{
     render_backtest, run_backtest, write_backtest_report, BacktestOptions, BacktestOutput,
 };
-use crate::prediction::predict::{request_prediction, write_prediction};
+use crate::prediction::predict::{request_prediction, write_prediction, PredictionAgent};
 use crate::prediction::prediction_evidence;
 use crate::runtime::gateway::GatewayClient;
 use crate::runtime::keyring::{
@@ -75,7 +75,7 @@ pub fn key_status(context: &mut Context<'_>, args: &Args) -> CommandResult {
 /// `ath key set <gateway>`: hidden input, saved in the password store.
 pub fn key_set(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let account = KeyAccount::for_key_set(required_argument(args, "gateway"))?;
-    if !context.io.terminal.stdin {
+    if !context.io.terminal.stdin && context.services.person.is_none() {
         return Err(refuse(no_terminal_message()));
     }
     let secret = context.ask_secret(&account.prompt()).map_err(Error::from)?;
@@ -124,12 +124,20 @@ pub fn predict(context: &mut Context<'_>, args: &Args) -> CommandResult {
         let requested = requested_gateway(args)?;
         let client = connect(context, requested)?;
         let resolved = resolve_model(&client, path, args.value("model"))?;
-        let preview = request_prediction(&evidence, &client, &resolved.model, &time::now_utc())?;
+        let agent = match args.value("agent") {
+            Some(name) => PredictionAgent { name: name.to_string(), version: context.services.agent_version.clone() },
+            None => PredictionAgent::terminal(),
+        };
+        let preview = request_prediction(&evidence, &client, &resolved.model, &time::now_utc(), &agent)?;
         context.say_json(&json::to_value(&preview))?;
         if !proceed(context, flags, "Save this prediction?")? {
             return Ok(());
         }
         let written = write_prediction(store, &preview)?;
+        let mut saved = crate::json::Map::new();
+        saved.insert("prediction".into(), written.record.to_value());
+        saved.insert("database_revision".into(), crate::json::Value::from(written.database_revision));
+        context.report(crate::json::Value::Object(saved));
         context.say(&format!(
             "saved prediction {} at database revision {}",
             written.record.record_id, written.database_revision

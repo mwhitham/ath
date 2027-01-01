@@ -39,6 +39,7 @@ Each page is one of four types. Pick the type before you write, and use its temp
 
 - The first two sentences say what the reader will be able to do, and what they need first. Link each thing they need to its own page.
 - A how-to page runs in this order: before you start, the steps, check that it worked, what can go wrong, and what to do next.
+- In what can go wrong, start each entry with the message the reader sees, in bold. When the message is longer than one line on a phone, start with a short summary in bold, then give the exact message in a `text wrap` code block, so it wraps on a phone and a reader can still search for it.
 - Number the steps. Give each step one action.
 - Keep one topic per page. Move long detail to a reference page and link to it.
 
@@ -133,10 +134,11 @@ Some pages are written by a program from the code, so they cannot drift from wha
 - `docs/reference/format/record-types/*.mdx`: from the record model in `core/src/model/`.
 - `docs/reference/format/data-categories/*.mdx`: from the category table in `core/src/access/`.
 - `docs/reference/providers/sync.mdx`: from the provider table in `connect/src/providers.rs`.
+- `docs/developers/api/mcp/*.mdx`, the MCP tools: from the tool list in `src/mcp/catalog.rs` and the command table.
 - `docs/api/host-api.json`: from the host operations in `host/src/operations.rs`.
 - `docs/developers/api/javascript/*.mdx`: from the TypeScript declarations and doc comments in `packages/npm/src/`, through `npm run docs` in `packages/npm`.
 
-Each command page also shows a hand-written notes file from `docs/snippets/cli/`. Edit that file to change what a command page says about what the command does or what can go wrong.
+Each command page also shows two hand-written notes files. `docs/snippets/cli/<name>.mdx` says what the command does, near the top of the page. `docs/snippets/cli/what-can-go-wrong/<name>.mdx` lists what can go wrong, at the end of the page, after every subcommand. Edit those files to change what a command page says.
 
 ## Checks
 

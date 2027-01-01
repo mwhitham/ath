@@ -1,6 +1,6 @@
 [package]
 name = "athleticstandard-host"
-version = "3.2.1"
+version = "3.3.0"
 edition = "2021"
 rust-version = "1.95"
 description = "ath-host: an optional program that serves many athletes' Athletic Standard records over HTTPS"
@@ -17,7 +17,12 @@ path = "src/lib.rs"
 
 [dependencies]
 athleticstandard = { path = "..", features = ["changesets"] }
-axum = "0.8.9"
+axum = { version = "0.8.9", features = ["ws"] }
+# The hosted MCP connector at `/mcp` (spec section 15.1). It is the same
+# library the `ath mcp serve` connector uses, with its HTTP server.
+rmcp = { version = "3.17", default-features = false, features = ["server", "transport-streamable-http-server", "elicitation", "request-state"] }
+# Ends a chat app's event stream when the host stops.
+futures-util = { version = "0.3.31", default-features = false }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
 libsql = { version = "0.10.0", default-features = false, features = ["remote", "tls"] }
@@ -33,9 +38,22 @@ uuid = { version = "1.29.3", features = ["v4", "v7"] }
 zip = "9"
 
 [dev-dependencies]
+# A linked computer's WebSocket in the connector tests (spec section 18).
+tokio-tungstenite = "0.29.0"
+futures-util = { version = "0.3.31", default-features = false, features = ["sink"] }
 jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
 rusqlite = { version = "0.42", features = ["bundled"] }
 ureq = { version = "2.12", features = ["json"] }
+# A real MCP client calling `/mcp` over HTTPS (spec section 18): the client
+# side of the library the connector uses, through reqwest. The test makes its
+# own certificate with rcgen and serves the host behind TLS with tokio-rustls.
+# Everything uses rustls with ring, as ureq already does, so no other
+# cryptography library is built.
+rmcp = { version = "3.17", default-features = false, features = ["client", "transport-streamable-http-client-reqwest", "reqwest-tls-no-provider", "elicitation"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rcgen = "0.14"
 
 [lints.rust]
 # The core's model macros mark a type for the phone bindings only when the core

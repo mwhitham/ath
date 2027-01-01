@@ -46,7 +46,8 @@ pub fn cli_reference() -> String {
         .into_iter()
         .map(|(path, command)| HelpEntry {
             path: format!("ath {}", path.join(" ")),
-            summary: command.description.to_string(),
+            // The summary is Markdown, so the words an agent types are code.
+            summary: super::pages::code_text(command.description, &[]),
             help: render(&path, HELP_WIDTH).trim_end().to_string(),
         })
         .collect();

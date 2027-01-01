@@ -93,6 +93,57 @@ need, raise `authorship.content_version` by one, update `authored_at`, and updat
 | `superseded` | Replaced by a newer record. |
 | `cancelled` | Dropped before it ran. |
 
+## The athlete's equipment and schedule
+
+Equipment, the training schedule, and food needs are the athlete's own words. They
+live on the athlete profile, not in a coaching note, so any app the athlete shares
+them with can read them. They are not advice: write exactly what the athlete said.
+
+Read the profile, change only what the athlete told you, and save it with
+`ath correct` after the athlete approves the preview:
+
+```sh
+ath records list --type athlete_profile --limit 10000 --json
+ath correct <profile-id> --revision <current-revision> --data '<complete profile data>' --json
+ath correct <profile-id> --revision <current-revision> --data '<complete profile data>' --yes
+```
+
+Keep every field the profile already has. A profile with the three parts:
+
+```json ath-record-example
+[
+  {
+    "record_type": "athlete_profile",
+    "data": {
+      "display_units": "metric",
+      "equipment": [
+        { "name": "pull-up bar", "place": "home" },
+        { "name": "dumbbells", "detail": "pairs from 5 to 22.5 kg", "place": "home" },
+        { "name": "full CrossFit gym", "place": "gym" }
+      ],
+      "training_schedule": {
+        "days_per_week": 5,
+        "session_duration_s": 3600,
+        "preferred_days": ["monday", "tuesday", "thursday", "friday", "saturday"],
+        "note": "Classes Monday, Tuesday, and Thursday at 6 am"
+      },
+      "nutrition": {
+        "diets": ["vegetarian"],
+        "foods_avoided": ["mushrooms"]
+      }
+    }
+  }
+]
+```
+
+`place` is `home`, `gym`, `work`, or `outdoors`. Never write an address or a gym's
+name. Food allergies and intolerances go in `nutrition.food_allergies` and
+`nutrition.food_intolerances`; they are private health information, so ask only
+when the athlete raises food, and tell the athlete that apps will not see them.
+
+Never set a calorie or nutrient target. A `nutrition_target` records one that the
+athlete or their coach set. Its author is the athlete or the coach, never you.
+
 ## Goals and a custom benchmark
 
 A goal that is a benchmark names the definition and the target score. A score is

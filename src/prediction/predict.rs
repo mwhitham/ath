@@ -16,6 +16,23 @@ use crate::store::{Changes, NewRecord, Store};
 /// The agent name the terminal prediction path writes under.
 pub const TERMINAL_AGENT: &str = "ath-terminal";
 
+/// The AI agent that asks for a prediction, which the saved record names as
+/// its author. Through the connector it is the AI app and its version (spec
+/// section 12.8); typed at a terminal it is [`TERMINAL_AGENT`] at this
+/// version of `ath`. The model that made the prediction is named apart.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PredictionAgent {
+    pub name: String,
+    pub version: Option<String>,
+}
+
+impl PredictionAgent {
+    /// `ath predict` typed at a terminal.
+    pub fn terminal() -> Self {
+        PredictionAgent { name: TERMINAL_AGENT.into(), version: Some(SOFTWARE_VERSION.into()) }
+    }
+}
+
 pub const PREDICT_SYSTEM_PROMPT: &str =
     "Return only JSON with predicted_score, optional predicted_range, confidence, and reasoning. \
 Use the benchmark score fields duration_s, reps, or weight_kg. Do not add medical advice.";
@@ -82,10 +99,11 @@ pub fn prediction_data(
     model: &str,
     reply: Map<String, Value>,
     authored_at: &str,
+    agent: &PredictionAgent,
 ) -> Result<PredictionData> {
     let author = AuthoredRecordAuthor::Agent {
-        agent: TERMINAL_AGENT.into(),
-        agent_version: Some(SOFTWARE_VERSION.into()),
+        agent: agent.name.clone(),
+        agent_version: agent.version.clone(),
         model: model.into(),
         model_version: None,
     };
@@ -116,12 +134,13 @@ pub fn request_prediction(
     client: &dyn ModelClient,
     model: &str,
     authored_at: &str,
+    agent: &PredictionAgent,
 ) -> Result<PredictionPreview> {
     let user = evidence.model_text();
     let response =
         client.complete(&PromptRequest { model, system: PREDICT_SYSTEM_PROMPT, user: &user, response_shape: None })?;
     let reply = parse_prediction_response(&response.content)?;
-    let data = prediction_data(evidence, &response.model, reply, authored_at)?;
+    let data = prediction_data(evidence, &response.model, reply, authored_at, agent)?;
     let RecordData::BenchmarkDefinition(definition) = &evidence.benchmark.data else {
         return Err(Error::other("evidence benchmark is not a benchmark definition"));
     };
@@ -141,9 +160,15 @@ pub struct PredictionWritten {
     pub database_revision: u64,
 }
 
-/// Save a previewed prediction as one record authored by the terminal agent.
+/// Save a previewed prediction as one record, changed by the agent its
+/// authorship names.
 pub fn write_prediction(store: &mut Store, preview: &PredictionPreview) -> Result<PredictionWritten> {
-    let changed_by = RecordActor::Agent { agent: TERMINAL_AGENT.into(), agent_version: Some(SOFTWARE_VERSION.into()) };
+    let changed_by = match &preview.data.authorship.author {
+        AuthoredRecordAuthor::Agent { agent, agent_version, .. } => {
+            RecordActor::Agent { agent: agent.clone(), agent_version: agent_version.clone() }
+        }
+        _ => RecordActor::Agent { agent: TERMINAL_AGENT.into(), agent_version: Some(SOFTWARE_VERSION.into()) },
+    };
     let mut record = NewRecord::new(RecordData::Prediction(preview.data.clone()), changed_by);
     record.created_at = Some(preview.data.authorship.authored_at.clone());
     let applied = store.apply(Changes { creates: vec![record], ..Changes::default() })?;

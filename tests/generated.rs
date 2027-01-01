@@ -32,6 +32,8 @@
 //!     categories, one page per area of categories, where each record field
 //!     goes, and where each quantity and name goes, from the classification
 //!     table in `core/src/access/` (D340).
+//!   - `docs/developers/api/mcp/*.mdx`: the MCP tools, from the tool list in
+//!     `src/mcp/catalog.rs`.
 //!   - `docs/reference/providers/sync.mdx`: which providers sync and why not,
 //!     from the provider table in `connect/src/providers.rs` (D353).
 //!
@@ -183,6 +185,12 @@ fn the_skill_pages_match_the_calculation_skills() {
 fn the_skill_command_reference_matches_the_commands() {
     let reference = cli::help::cli_reference();
     check_text("skills/athletic-standard/references/cli.md", &reference);
+}
+
+#[test]
+fn the_mcp_tool_pages_match_the_tools() {
+    use athleticstandard::mcp::pages::{tool_pages, PAGES_FOLDER};
+    check_pages(PAGES_FOLDER, &tool_pages());
 }
 
 #[test]
@@ -397,7 +405,7 @@ fn the_demo_holds_every_record_type_a_correction_a_deletion_and_an_attachment() 
     let connection = open_read_only(&path);
     let count = |sql: &str| -> i64 { connection.query_row(sql, [], |row| row.get(0)).unwrap() };
     assert_eq!(count("SELECT count(DISTINCT record_type) FROM records"), RecordType::ALL.len() as i64);
-    assert_eq!(count("SELECT count(*) FROM records"), 25 + 5);
+    assert_eq!(count("SELECT count(*) FROM records"), 25 + 5 + 1);
     assert_eq!(count("SELECT count(*) FROM record_revisions WHERE revision = 2"), 1);
     assert_eq!(count("SELECT count(*) FROM record_deletions"), 1);
     assert_eq!(count("SELECT count(*) FROM measurement_samples"), 1);
@@ -418,13 +426,15 @@ fn the_demo_holds_every_record_type_a_correction_a_deletion_and_an_attachment() 
     assert!(result.valid, "{:?}", result.issues);
 }
 
-/// The demo records of the types 3.0.0 adds.
-const ADDED_IN_3_0_0: [&str; 5] = [
+/// The demo records of the types 3.0.0 and 3.3.0 add. The 3.3.0
+/// `nutrition_target` is written in the same batch as the 3.0.0 records.
+const ADDED_AFTER_2_1_0: [&str; 6] = [
     "01890f3e-e7d3-7cc0-88c8-000000000020",
     "01890f3e-e7d3-7cc0-88c8-000000000021",
     "01890f3e-e7d3-7cc0-88c8-000000000022",
     "01890f3e-e7d3-7cc0-88c8-000000000023",
     "01890f3e-e7d3-7cc0-88c8-000000000024",
+    "01890f3e-e7d3-7cc0-88c8-000000000025",
 ];
 
 #[test]
@@ -460,8 +470,8 @@ fn the_demo_keeps_the_records_of_the_2_1_0_demo() {
         }
         for row in new_rows.iter().filter(|row| !old_rows.contains(row)) {
             assert!(
-                ADDED_IN_3_0_0.iter().any(|id| row.contains(id)),
-                "{table} has a row that no 3.0.0 demo record explains: {row}"
+                ADDED_AFTER_2_1_0.iter().any(|id| row.contains(id)),
+                "{table} has a row that no 3.0.0 or 3.3.0 demo record explains: {row}"
             );
         }
         for added in &new_columns[old_columns.len()..] {

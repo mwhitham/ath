@@ -215,7 +215,7 @@ fn a_read_only_open_does_not_migrate_or_change_the_file() {
         cwd: folder.path().to_path_buf(),
         env: BTreeMap::new(),
     };
-    let mut context = Context { io, services: Services::default() };
+    let mut context = Context { io, services: Services::default(), outcome: None };
     let store = context.open_read_only(&path, false).unwrap();
     assert_eq!(store.metadata().sql_schema_version, 4);
     assert!(store.get_record(RESULT).unwrap().is_some());

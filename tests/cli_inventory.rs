@@ -1,6 +1,6 @@
 //! The command line matches the 2.1.0 inventory. Every command's help has the
 //! 2.1.0 usage line, argument names, option flags, and subcommands, plus the
-//! changes listed in the 2.1.1, 2.1.2, 3.0.0, and 3.2.0 `cli-changes.md`
+//! changes listed in the 2.1.1, 2.1.2, 3.0.0, 3.2.0, and 3.3.0 `cli-changes.md`
 //! appendices. Its words are plain English since 3.2.1, and the generated
 //! `references/cli.md` checks them in full (D368). Every parse-only probe
 //! keeps its stdout, stderr, and exit status.

@@ -1,6 +1,6 @@
 [package]
 name = "athleticstandard"
-version = "3.2.1"
+version = "3.3.0"
 edition = "2021"
 rust-version = "1.95"
 description = "Athletic Standard: a local-first SQLite record of an athlete's training and recovery data"
@@ -40,6 +40,15 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock", "s
 chrono-tz = { version = "0.10.4", features = ["case-insensitive"] }
 clap = { version = "4.6.7", features = ["derive", "wrap_help"], optional = true }
 quick-xml = { version = "0.37", optional = true }
+# The MCP connector, `ath mcp` (D376). Only the command line uses it, so phone
+# and WebAssembly builds have no async runtime.
+rmcp = { version = "3.17", default-features = false, features = ["server", "transport-io", "elicitation", "request-state"], optional = true }
+tokio = { version = "1.54", features = ["rt", "macros", "io-std", "sync", "time"], optional = true }
+toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"], optional = true }
+# The WebSocket a linked computer keeps open to a hosted connector, `ath mcp
+# link` (spec section 15.2). TLS checks the host's certificate against the
+# webpki roots, as `ureq` does.
+tungstenite = { version = "0.29", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"], optional = true }
 rusqlite = { version = "0.42", features = ["bundled", "backup"] }
 ryu-js = "1.0.3"
 serde = { version = "1.0.229", features = ["derive"] }
@@ -67,7 +76,7 @@ required-features = ["changesets"]
 default = ["cli"]
 # The sign-in and sync runtime sends and reads JSON with `ureq` and makes
 # random `uuid` values, so the feature turns those on.
-cli = ["dep:athleticstandard-connect", "dep:clap", "dep:flate2", "dep:libc", "dep:quick-xml", "dep:terminal_size", "dep:ureq", "dep:zip", "ureq/json", "uuid/v4"]
+cli = ["dep:athleticstandard-connect", "dep:clap", "dep:flate2", "dep:libc", "dep:quick-xml", "dep:rmcp", "dep:terminal_size", "dep:tokio", "dep:toml_edit", "dep:tungstenite", "dep:ureq", "dep:zip", "ureq/json", "uuid/v4"]
 # Record the rows a write changes and replay them on another copy (D268).
 # Only the host program turns this on.
 changesets = []
@@ -78,3 +87,8 @@ codegen-units = 4
 
 [dev-dependencies]
 tempfile = "3.27.0"
+# A real MCP client for the connector tests (spec section 18): the client side
+# of the library the connector itself uses, starting `ath mcp serve` and
+# talking to it over standard input and output.
+rmcp = { version = "3.17", default-features = false, features = ["client", "transport-child-process", "elicitation"] }
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "process", "io-util", "time"] }

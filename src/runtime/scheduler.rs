@@ -1,4 +1,5 @@
-//! Scheduled pulls through the computer's own scheduler (D356).
+//! Scheduled pulls and login items through the computer's own scheduler (D356,
+//! spec section 15.2).
 //!
 //! `ath sync on <provider>` adds one entry that runs
 //! `ath pull <provider> --yes --file <database>` every few hours:
@@ -13,6 +14,12 @@
 //! The scheduler itself survives restarts and sleep, and the athlete can see
 //! and remove each entry with the system's own tools. `ath` keeps no list of
 //! its own: `ath sync status` reads the entries back from the scheduler.
+//!
+//! `ath mcp link` adds a [`LoginItem`] the same way: a program the scheduler
+//! starts when the athlete logs in, and starts again when it ends with a
+//! failure. It is a launchd agent that runs at load and is kept alive, a
+//! systemd user service wanted by the user's default target, or a Task
+//! Scheduler task with a logon trigger.
 //!
 //! `ATH_SCHEDULER_FOLDER` points the scheduler at a folder instead, where
 //! each entry is a JSON file and no system tool runs. Tests use it, so they
@@ -74,6 +81,35 @@ impl Entry {
         format!("ath pull {} --yes --file {}", self.provider, self.database)
     }
 }
+
+/// A program the scheduler starts when the athlete logs in, and starts again
+/// when it ends with a failure. It stays stopped when it ends on purpose, with
+/// exit status 0.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LoginItem {
+    /// The item's name in the scheduler.
+    pub label: String,
+    /// The words after the program name.
+    pub arguments: Vec<String>,
+    /// What the item does, in the scheduler's own description of it.
+    pub description: String,
+    /// The command that removes the item, for the scheduler's description.
+    pub remove_with: String,
+    /// Settings the program reads from its environment that a login item may
+    /// not be given, such as `XDG_CONFIG_HOME`.
+    #[serde(default)]
+    pub environment: Vec<(String, String)>,
+}
+
+impl LoginItem {
+    /// The command as a person reads it.
+    pub fn command(&self) -> String {
+        format!("ath {}", self.arguments.join(" "))
+    }
+}
+
+/// The end of a refusal about a login item.
+const LOGIN_ITEM_UNCHANGED: &str = "the login item was not changed";
 
 /// The computer's scheduler, or a test folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -209,6 +245,321 @@ impl Scheduler {
         entries.sort_by(|left, right| (&left.provider, &left.database).cmp(&(&right.provider, &right.database)));
         Ok(entries)
     }
+
+    /// The name of a login item's kind on this scheduler, for messages.
+    pub fn login_item_name(&self) -> &'static str {
+        match self {
+            Scheduler::Folder(_) => "the test scheduler folder",
+            Scheduler::Launchd { .. } => "a launchd agent",
+            Scheduler::Systemd { .. } => "a systemd user service",
+            Scheduler::TaskScheduler => "a Task Scheduler task",
+        }
+    }
+
+    /// Add a login item that runs `program` with the item's arguments, and
+    /// start it now. An item with the same label is replaced, and its program
+    /// is stopped first.
+    pub fn add_login_item(&self, item: &LoginItem, program: &Path) -> Result<()> {
+        let _ = self.remove_login_item(&item.label);
+        match self {
+            Scheduler::Folder(folder) => {
+                std::fs::create_dir_all(folder)?;
+                let value = serde_json::json!({
+                    "login_item": item,
+                    "program": program.display().to_string(),
+                    "running": true,
+                    "starts": 1,
+                });
+                std::fs::write(folder.join(format!("{}.json", item.label)), format!("{value:#}\n"))?;
+                Ok(())
+            }
+            Scheduler::Launchd { agents, logs } => {
+                std::fs::create_dir_all(agents)?;
+                std::fs::create_dir_all(logs)?;
+                let plist = agents.join(format!("{}.plist", item.label));
+                let log = logs.join(format!("{}.log", item.label));
+                std::fs::write(&plist, launchd_login_plist(item, program, &log))?;
+                let target = format!("gui/{}", user_id()?);
+                let loaded =
+                    run_for("launchctl", &["bootstrap", &target, &plist.display().to_string()], LOGIN_ITEM_UNCHANGED);
+                if let Err(error) = loaded {
+                    let _ = std::fs::remove_file(&plist);
+                    return Err(error);
+                }
+                Ok(())
+            }
+            Scheduler::Systemd { units } => {
+                std::fs::create_dir_all(units)?;
+                let unit = format!("{}.service", item.label);
+                std::fs::write(units.join(&unit), systemd_login_unit(item, program))?;
+                let started = run_for("systemctl", &["--user", "daemon-reload"], LOGIN_ITEM_UNCHANGED)
+                    .and_then(|_| run_for("systemctl", &["--user", "enable", &unit], LOGIN_ITEM_UNCHANGED))
+                    .and_then(|_| run_for("systemctl", &["--user", "restart", &unit], LOGIN_ITEM_UNCHANGED));
+                if let Err(error) = started {
+                    let _ = run_for("systemctl", &["--user", "disable", &unit], LOGIN_ITEM_UNCHANGED);
+                    let _ = std::fs::remove_file(units.join(&unit));
+                    return Err(error);
+                }
+                Ok(())
+            }
+            Scheduler::TaskScheduler => {
+                let user = match (std::env::var("USERDOMAIN"), std::env::var("USERNAME")) {
+                    (Ok(domain), Ok(name)) if !domain.is_empty() && !name.is_empty() => {
+                        Some(format!("{domain}\\{name}"))
+                    }
+                    (_, Ok(name)) if !name.is_empty() => Some(name),
+                    _ => None,
+                };
+                let file = std::env::temp_dir().join(format!("ath-login-item-{}.xml", uuid::Uuid::now_v7().simple()));
+                std::fs::write(&file, utf16_with_mark(&task_xml(item, program, user.as_deref())))?;
+                let name = format!("{TASK_FOLDER}\\{}", item.label);
+                let path = file.display().to_string();
+                let made = run_for("schtasks", &["/Create", "/TN", &name, "/XML", &path, "/F"], LOGIN_ITEM_UNCHANGED);
+                let _ = std::fs::remove_file(&file);
+                made?;
+                if let Err(error) = run_for("schtasks", &["/Run", "/TN", &name], LOGIN_ITEM_UNCHANGED) {
+                    let _ = run_for("schtasks", &["/Delete", "/TN", &name, "/F"], LOGIN_ITEM_UNCHANGED);
+                    return Err(error);
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// Stop a login item's program and remove the item. An item that is
+    /// already gone is not an error.
+    pub fn remove_login_item(&self, label: &str) -> Result<()> {
+        match self {
+            Scheduler::Folder(folder) => {
+                let _ = std::fs::remove_file(folder.join(format!("{label}.json")));
+                Ok(())
+            }
+            Scheduler::Launchd { agents, .. } => {
+                let plist = agents.join(format!("{label}.plist"));
+                let target = format!("gui/{}/{label}", user_id()?);
+                let _ = run_for("launchctl", &["bootout", &target], LOGIN_ITEM_UNCHANGED);
+                match std::fs::remove_file(&plist) {
+                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
+                    _ => Ok(()),
+                }
+            }
+            Scheduler::Systemd { units } => {
+                let unit = format!("{label}.service");
+                if !units.join(&unit).exists() {
+                    return Ok(());
+                }
+                let _ = run_for("systemctl", &["--user", "disable", "--now", &unit], LOGIN_ITEM_UNCHANGED);
+                std::fs::remove_file(units.join(&unit))?;
+                run_for("systemctl", &["--user", "daemon-reload"], LOGIN_ITEM_UNCHANGED)
+            }
+            Scheduler::TaskScheduler => {
+                if !self.has_login_item(label) {
+                    return Ok(());
+                }
+                let name = format!("{TASK_FOLDER}\\{label}");
+                let _ = run_for("schtasks", &["/End", "/TN", &name], LOGIN_ITEM_UNCHANGED);
+                run_for("schtasks", &["/Delete", "/TN", &name, "/F"], LOGIN_ITEM_UNCHANGED)
+            }
+        }
+    }
+
+    /// Stop a login item's program now, and keep the item, so it starts again
+    /// at the next login or with [`Scheduler::start_login_item`]. An item that
+    /// is not there, or not running, is not an error.
+    pub fn stop_login_item(&self, label: &str) -> Result<()> {
+        match self {
+            Scheduler::Folder(folder) => mark_folder_item(folder, label, |item| item["running"] = false.into()),
+            // launchd forgets the job, and loads its file again at the next login.
+            Scheduler::Launchd { .. } => {
+                let target = format!("gui/{}/{label}", user_id()?);
+                let _ = run_for("launchctl", &["bootout", &target], LOGIN_ITEM_UNCHANGED);
+                Ok(())
+            }
+            Scheduler::Systemd { .. } => {
+                run_for("systemctl", &["--user", "stop", &format!("{label}.service")], LOGIN_ITEM_UNCHANGED)
+            }
+            Scheduler::TaskScheduler => {
+                let _ = run_for("schtasks", &["/End", "/TN", &format!("{TASK_FOLDER}\\{label}")], LOGIN_ITEM_UNCHANGED);
+                Ok(())
+            }
+        }
+    }
+
+    /// Start a login item's program now, as at login.
+    pub fn start_login_item(&self, label: &str) -> Result<()> {
+        match self {
+            Scheduler::Folder(folder) => mark_folder_item(folder, label, |item| {
+                item["running"] = true.into();
+                item["starts"] = (item["starts"].as_u64().unwrap_or(0) + 1).into();
+            }),
+            Scheduler::Launchd { agents, .. } => {
+                let uid = user_id()?;
+                let plist = agents.join(format!("{label}.plist")).display().to_string();
+                // A job launchd still holds is started again; one it forgot is
+                // loaded from its file, which starts it.
+                if run_for("launchctl", &["kickstart", &format!("gui/{uid}/{label}")], LOGIN_ITEM_UNCHANGED).is_ok() {
+                    return Ok(());
+                }
+                run_for("launchctl", &["bootstrap", &format!("gui/{uid}"), &plist], LOGIN_ITEM_UNCHANGED)
+            }
+            Scheduler::Systemd { .. } => {
+                run_for("systemctl", &["--user", "start", &format!("{label}.service")], LOGIN_ITEM_UNCHANGED)
+            }
+            Scheduler::TaskScheduler => {
+                run_for("schtasks", &["/Run", "/TN", &format!("{TASK_FOLDER}\\{label}")], LOGIN_ITEM_UNCHANGED)
+            }
+        }
+    }
+
+    /// Stop a login item's program and start it again, so it runs the program
+    /// file as it is now, such as after an update.
+    pub fn restart_login_item(&self, label: &str) -> Result<()> {
+        match self {
+            Scheduler::Launchd { agents, .. } => {
+                let uid = user_id()?;
+                let target = format!("gui/{uid}/{label}");
+                if run_for("launchctl", &["kickstart", "-k", &target], LOGIN_ITEM_UNCHANGED).is_ok() {
+                    return Ok(());
+                }
+                let plist = agents.join(format!("{label}.plist")).display().to_string();
+                run_for("launchctl", &["bootstrap", &format!("gui/{uid}"), &plist], LOGIN_ITEM_UNCHANGED)
+            }
+            Scheduler::Systemd { .. } => {
+                run_for("systemctl", &["--user", "restart", &format!("{label}.service")], LOGIN_ITEM_UNCHANGED)
+            }
+            Scheduler::Folder(_) | Scheduler::TaskScheduler => {
+                self.stop_login_item(label)?;
+                self.start_login_item(label)
+            }
+        }
+    }
+
+    /// True when the scheduler holds a login item with this label.
+    pub fn has_login_item(&self, label: &str) -> bool {
+        match self {
+            Scheduler::Folder(folder) => folder.join(format!("{label}.json")).is_file(),
+            Scheduler::Launchd { agents, .. } => agents.join(format!("{label}.plist")).is_file(),
+            Scheduler::Systemd { units } => units.join(format!("{label}.service")).is_file(),
+            Scheduler::TaskScheduler => {
+                let mut query = Command::new("schtasks");
+                query.args(["/Query", "/TN", &format!("{TASK_FOLDER}\\{label}")]);
+                super::no_window(&mut query);
+                query.output().is_ok_and(|output| output.status.success())
+            }
+        }
+    }
+}
+
+/// Change a login item in the test folder. An item that is not there is left.
+fn mark_folder_item(folder: &Path, label: &str, change: impl FnOnce(&mut serde_json::Value)) -> Result<()> {
+    let path = folder.join(format!("{label}.json"));
+    let Ok(text) = std::fs::read_to_string(&path) else { return Ok(()) };
+    let mut item: serde_json::Value = serde_json::from_str(&text)
+        .map_err(|error| Error::other(format!("{} is not valid: {error}", path.display())))?;
+    change(&mut item);
+    std::fs::write(&path, format!("{item:#}\n"))?;
+    Ok(())
+}
+
+/// The launchd agent for a login item: it runs at load, which is each login,
+/// and launchd starts it again when it ends with a failure.
+pub fn launchd_login_plist(item: &LoginItem, program: &Path, log: &Path) -> String {
+    let mut arguments = format!("    <string>{}</string>\n", xml(&program.display().to_string()));
+    for argument in &item.arguments {
+        arguments.push_str(&format!("    <string>{}</string>\n", xml(argument)));
+    }
+    let mut environment = String::new();
+    if !item.environment.is_empty() {
+        environment.push_str("  <key>EnvironmentVariables</key>\n  <dict>\n");
+        for (name, value) in &item.environment {
+            environment.push_str(&format!("    <key>{}</key>\n    <string>{}</string>\n", xml(name), xml(value)));
+        }
+        environment.push_str("  </dict>\n");
+    }
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+         <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
+         <plist version=\"1.0\">\n<dict>\n\
+         \x20 <key>Label</key>\n  <string>{label}</string>\n\
+         \x20 <key>ProgramArguments</key>\n  <array>\n{arguments}  </array>\n\
+         {environment}\
+         \x20 <key>RunAtLoad</key>\n  <true/>\n\
+         \x20 <key>KeepAlive</key>\n  <dict>\n    <key>SuccessfulExit</key>\n    <false/>\n  </dict>\n\
+         \x20 <key>ThrottleInterval</key>\n  <integer>30</integer>\n\
+         \x20 <key>StandardOutPath</key>\n  <string>{log}</string>\n\
+         \x20 <key>StandardErrorPath</key>\n  <string>{log}</string>\n\
+         </dict>\n</plist>\n",
+        label = xml(&item.label),
+        log = xml(&log.display().to_string()),
+    )
+}
+
+/// The systemd user service for a login item. The user's default target
+/// starts it at login, and systemd starts it again after a failure.
+pub fn systemd_login_unit(item: &LoginItem, program: &Path) -> String {
+    let mut command = quoted(&program.display().to_string());
+    for argument in &item.arguments {
+        command.push(' ');
+        command.push_str(&quoted(argument));
+    }
+    let environment: String = item
+        .environment
+        .iter()
+        .map(|(name, value)| format!("Environment={}\n", quoted(&format!("{name}={value}"))))
+        .collect();
+    format!(
+        "# Added by Athletic Standard. Remove it with {remove}.\n\
+         [Unit]\nDescription=Athletic Standard: {description}\n\n\
+         [Service]\nType=simple\nExecStart={command}\n{environment}Restart=on-failure\nRestartSec=30\n\n\
+         [Install]\nWantedBy=default.target\n",
+        remove = item.remove_with,
+        description = item.description,
+    )
+}
+
+/// The Task Scheduler task for a login item: a logon trigger for this user, no
+/// time limit, and a restart after a failure. The task starts `program`, the
+/// installed `ath.exe`, which runs in a console window the athlete can see
+/// (D396).
+pub fn task_xml(item: &LoginItem, program: &Path, user: Option<&str>) -> String {
+    let arguments: Vec<String> = item
+        .arguments
+        .iter()
+        .map(|argument| if argument.contains(' ') { format!("\"{argument}\"") } else { argument.clone() })
+        .collect();
+    // A logon trigger for this user alone needs no administrator rights.
+    let user_id = user.map(|user| format!("      <UserId>{}</UserId>\n", xml(user))).unwrap_or_default();
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n\
+         <Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\n\
+         \x20 <RegistrationInfo>\n    <Description>Athletic Standard: {description}. Remove it with {remove}.</Description>\n  </RegistrationInfo>\n\
+         \x20 <Triggers>\n    <LogonTrigger>\n      <Enabled>true</Enabled>\n{user_id}    </LogonTrigger>\n  </Triggers>\n\
+         \x20 <Principals>\n    <Principal id=\"Author\">\n{user_id}      <LogonType>InteractiveToken</LogonType>\n      <RunLevel>LeastPrivilege</RunLevel>\n    </Principal>\n  </Principals>\n\
+         \x20 <Settings>\n\
+         \x20   <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\n\
+         \x20   <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\n\
+         \x20   <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\n\
+         \x20   <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>\n\
+         \x20   <RestartOnFailure>\n      <Interval>PT1M</Interval>\n      <Count>999</Count>\n    </RestartOnFailure>\n\
+         \x20   <StartWhenAvailable>true</StartWhenAvailable>\n\
+         \x20   <Enabled>true</Enabled>\n\
+         \x20 </Settings>\n\
+         \x20 <Actions Context=\"Author\">\n    <Exec>\n      <Command>{program}</Command>\n      <Arguments>{arguments}</Arguments>\n    </Exec>\n  </Actions>\n\
+         </Task>\n",
+        description = xml(&item.description),
+        remove = xml(&item.remove_with),
+        program = xml(&program.display().to_string()),
+        arguments = xml(&arguments.join(" ")),
+    )
+}
+
+/// Text as UTF-16 with its byte order mark, as `schtasks /XML` reads it.
+fn utf16_with_mark(text: &str) -> Vec<u8> {
+    let mut bytes = vec![0xFF, 0xFE];
+    for unit in text.encode_utf16() {
+        bytes.extend(unit.to_le_bytes());
+    }
+    bytes
 }
 
 /// Entries from files named `<prefix>...<ending>` in `folder`.
@@ -230,13 +581,19 @@ fn read_named(folder: &Path, ending: &str, parse: impl Fn(&str) -> Option<Entry>
 }
 
 fn run(program: &str, arguments: &[&str]) -> Result<()> {
-    let output = Command::new(program)
-        .args(arguments)
-        .output()
-        .map_err(|_| Error::refused(format!("{program} could not be run, so no scheduled pull was changed")))?;
+    run_for(program, arguments, "no scheduled pull was changed")
+}
+
+/// Run a system tool. `unchanged` ends the refusal: what was left as it was.
+fn run_for(program: &str, arguments: &[&str], unchanged: &str) -> Result<()> {
+    let mut command = Command::new(program);
+    command.args(arguments);
+    // A hosted chat's `sync on` runs this from the link, with no window of its own.
+    super::no_window(&mut command);
+    let output = command.output().map_err(|_| Error::refused(format!("{program} could not be run, so {unchanged}")))?;
     if !output.status.success() {
         return Err(Error::refused(format!(
-            "{program} refused the change (exit status {}), so no scheduled pull was changed",
+            "{program} refused the change (exit status {}), so {unchanged}",
             output.status.code().unwrap_or(-1)
         )));
     }
@@ -389,7 +746,13 @@ pub fn schtasks_create(entry: &Entry, program: &Path) -> Vec<String> {
 
 /// Entries in the Task Scheduler folder, with each task's command read back.
 fn list_tasks() -> Result<Vec<Entry>> {
-    let Ok(output) = Command::new("schtasks").args(["/Query", "/FO", "CSV", "/NH"]).output() else {
+    let schtasks = |arguments: &[&str]| {
+        let mut command = Command::new("schtasks");
+        command.args(arguments);
+        super::no_window(&mut command);
+        command.output()
+    };
+    let Ok(output) = schtasks(&["/Query", "/FO", "CSV", "/NH"]) else {
         return Ok(Vec::new());
     };
     let mut entries = Vec::new();
@@ -402,9 +765,7 @@ fn list_tasks() -> Result<Vec<Entry>> {
             continue;
         }
         let provider = label.trim_start_matches(LABEL_PREFIX).split('.').next().unwrap_or_default().to_string();
-        let database = Command::new("schtasks")
-            .args(["/Query", "/TN", &format!("{TASK_FOLDER}\\{label}"), "/XML"])
-            .output()
+        let database = schtasks(&["/Query", "/TN", &format!("{TASK_FOLDER}\\{label}"), "/XML"])
             .ok()
             .and_then(|xml| {
                 let text = String::from_utf8_lossy(&xml.stdout).into_owned();
@@ -452,6 +813,80 @@ mod tests {
         assert!(words[6].starts_with("AthleticStandard\\org.athleticstandard.sync.polar."));
         assert!(words[8]
             .starts_with("\"C:\\Program Files\\ath\\ath.exe\" pull polar --yes --file \"/Users/someone/My Records/"));
+    }
+
+    fn login_item() -> LoginItem {
+        LoginItem {
+            label: "org.athleticstandard.mcp-link".into(),
+            arguments: vec!["mcp".into(), "link".into(), "--run".into()],
+            description: "keep this computer linked to a hosted connector".into(),
+            remove_with: "ath mcp unlink".into(),
+            environment: vec![("XDG_CONFIG_HOME".into(), "/home/someone/My Settings".into())],
+        }
+    }
+
+    #[test]
+    fn a_login_item_starts_at_login_and_again_only_after_a_failure() {
+        let item = login_item();
+        let plist = launchd_login_plist(&item, Path::new("/usr/local/bin/ath"), Path::new("/tmp/link.log"));
+        assert!(plist.contains("<key>RunAtLoad</key>\n  <true/>"), "{plist}");
+        assert!(plist.contains("<key>SuccessfulExit</key>\n    <false/>"), "{plist}");
+        assert!(plist.contains("<string>--run</string>"), "{plist}");
+        assert!(plist.contains("<key>XDG_CONFIG_HOME</key>\n    <string>/home/someone/My Settings</string>"));
+        assert!(!plist.contains("StartInterval"), "a login item is not a timer");
+        // A login item never reads back as a scheduled pull.
+        assert_eq!(parse_plist(&plist), None);
+
+        let unit = systemd_login_unit(&item, Path::new("/home/someone/.local/bin/ath"));
+        assert!(unit.contains("ExecStart=\"/home/someone/.local/bin/ath\" \"mcp\" \"link\" \"--run\""), "{unit}");
+        assert!(unit.contains("Restart=on-failure") && unit.contains("WantedBy=default.target"), "{unit}");
+        assert!(unit.contains("Environment=\"XDG_CONFIG_HOME=/home/someone/My Settings\""), "{unit}");
+        assert!(unit.starts_with("# Added by Athletic Standard. Remove it with ath mcp unlink."), "{unit}");
+
+        let program =
+            "C:\\Users\\someone\\AppData\\Roaming\\npm\\node_modules\\athleticstandard\\native\\win32-x64\\ath.exe";
+        let task = task_xml(&item, Path::new(program), Some("PC\\someone"));
+        assert!(task.contains("<LogonTrigger>\n      <Enabled>true</Enabled>\n      <UserId>PC\\someone</UserId>"));
+        assert!(task.contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"), "no time limit stops it");
+        assert!(task.contains("<RestartOnFailure>"), "{task}");
+        // The task starts the installed program itself (D396).
+        assert!(task.contains(&format!("<Command>{program}</Command>")), "{task}");
+        assert!(task.contains("<Arguments>mcp link --run</Arguments>"), "{task}");
+        assert!(!task.contains("conhost"), "{task}");
+        let bytes = utf16_with_mark("<a>");
+        assert_eq!(bytes, [0xFF, 0xFE, b'<', 0, b'a', 0, b'>', 0]);
+    }
+
+    #[test]
+    fn a_test_folder_holds_a_login_item_as_a_file_apart_from_the_pulls() {
+        let folder = std::env::temp_dir().join(format!("ath-scheduler-{}", uuid::Uuid::new_v4().simple()));
+        let scheduler = Scheduler::Folder(folder.clone());
+        let item = login_item();
+        assert!(!scheduler.has_login_item(&item.label));
+        scheduler.add_login_item(&item, Path::new("/bin/ath")).unwrap();
+        assert!(scheduler.has_login_item(&item.label));
+        // Adding it again replaces it.
+        scheduler.add_login_item(&item, Path::new("/usr/bin/ath")).unwrap();
+        let text = std::fs::read_to_string(folder.join(format!("{}.json", item.label))).unwrap();
+        assert!(text.contains("/usr/bin/ath"), "{text}");
+        assert!(scheduler.list().unwrap().is_empty(), "a login item is not a scheduled pull");
+        // Stopping keeps the item; starting and restarting run it again.
+        let read = || -> serde_json::Value {
+            serde_json::from_str(&std::fs::read_to_string(folder.join(format!("{}.json", item.label))).unwrap())
+                .unwrap()
+        };
+        scheduler.stop_login_item(&item.label).unwrap();
+        assert!(scheduler.has_login_item(&item.label));
+        assert_eq!(read()["running"], false);
+        scheduler.start_login_item(&item.label).unwrap();
+        assert_eq!((read()["running"].clone(), read()["starts"].clone()), (true.into(), 2.into()));
+        scheduler.restart_login_item(&item.label).unwrap();
+        assert_eq!((read()["running"].clone(), read()["starts"].clone()), (true.into(), 3.into()));
+        scheduler.remove_login_item(&item.label).unwrap();
+        scheduler.stop_login_item(&item.label).unwrap();
+        assert!(!scheduler.has_login_item(&item.label));
+        scheduler.remove_login_item(&item.label).unwrap();
+        let _ = std::fs::remove_dir_all(folder);
     }
 
     #[test]

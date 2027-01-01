@@ -226,7 +226,7 @@ export interface HostCategoryPermission {
 export interface HostCapabilities {
   /** The host API version, `1`. */
   api_version: number;
-  /** The record format version the host writes, such as `3.2.0`. */
+  /** The record format version the host writes, such as `3.3.0`. */
   athleticstandard_version: string;
   /**
    * How the host stores records: `directory` for SQLite files, or `libsql` for
@@ -252,6 +252,34 @@ export interface HostCapabilities {
    * version 3.2.0 send it.
    */
   guardian_age?: number;
+  /**
+   * The hosted connector's addresses, when this host runs one. A host without
+   * a connector, or one older than version 3.3.0, leaves it out.
+   */
+  connector?: HostConnectorCapabilities;
+}
+
+/**
+ * The hosted connector of a host, from the `connector` field of
+ * {@link HostCapabilities}. Chat apps reach records through it, and computers
+ * link to it with `ath mcp link`.
+ */
+export interface HostConnectorCapabilities {
+  /** The connector's address for chat apps, which is also the audience of their tokens. */
+  mcp: string;
+  /** The address of the connector's protected-resource metadata (RFC 9728). */
+  protected_resource: string;
+  /** The WebSocket address a linked computer keeps open. */
+  links: string;
+  /** The version of the messages on a computer link, such as `1`. */
+  link_protocol: number;
+  /** The athlete's account page: the approved chat apps, the linked computers, and the consents. */
+  account: string;
+  /**
+   * The client ID of the app that `ath mcp link` signs in with. A host that
+   * leaves it out links no computer.
+   */
+  computer_client_id?: string;
 }
 
 /** Who the access token belongs to, from the `me` method of {@link HostConnection}. */
@@ -475,15 +503,25 @@ export interface HostGrant {
   single_athlete?: boolean;
 }
 
-/** An app the athlete has used with one record (D270, D343). */
+/**
+ * An app on one record's list (D270, D343): an app the athlete has used with
+ * the record, or one the athlete approved ahead, before the app first opened it.
+ */
 export interface HostApp {
   /** The app's client ID at the host's sign-in. */
   client_id: string;
   /** Whether the app may still use the record. */
   state: "connected" | "disconnected";
-  /** When the app connected to the record, as a UTC time. */
+  /**
+   * When the app joined the record's list, by its first use or by an approval
+   * ahead, or when it was last connected again, as a UTC time.
+   */
   connected_at: string;
-  /** When the app last used the record. The host updates it at most once an hour. */
+  /**
+   * When the app last used the record. The host updates it at most once an
+   * hour. For an app with `used` false, the same as `connected_at`: when the
+   * app joined the list, or was last connected again.
+   */
   last_used_at: string;
   /** When the athlete disconnected the app, or `null`. */
   disconnected_at: string | null;
@@ -499,6 +537,12 @@ export interface HostApp {
   requested_at?: string;
   /** When the athlete approved, as a UTC time. */
   approved_at?: string;
+  /**
+   * False for an app the athlete approved ahead that has not used this record
+   * yet. Such an app never counts as the athlete's last way in. Hosts before
+   * version 3.3.0 leave it out, and every app they list has used the record.
+   */
+  used?: boolean;
 }
 
 /** One record that shared access with the coach, from the `roster` method of {@link HostConnection}. */
@@ -856,7 +900,7 @@ export interface HostConnection {
 
   /**
    * Read what the host offers: its API version, record format version,
-   * storage, data categories, and enrollment rule.
+   * storage, data categories, enrollment rule, and hosted connector.
    *
    * Anyone may call it. The host needs no sign-in for it. Show
    * `operator_disclosure` to the person before they connect.
@@ -1137,10 +1181,12 @@ export interface HostConnection {
     options?: HostWriteOptions,
   ): Promise<{ grant: HostGrant; access_epoch: number }>;
 
-  // The owner's apps. An app connects on its first use with a record (D270).
+  // The owner's apps. An app joins a record's list on its first use, or when
+  // the athlete approves it ahead (D270, D343).
   /**
-   * List the apps the owner has used with this record. Coach apps are not
-   * listed here, because they appear in the grants.
+   * List the apps on this record's list: each app the owner has used with it,
+   * and each app approved ahead that has not used it yet, with `used` false.
+   * Coach apps are not listed here, because they appear in the grants.
    *
    * The owner calls it through a main app, or a guardian while they have
    * control.
@@ -1150,9 +1196,10 @@ export interface HostConnection {
    * Disconnect an app from the record. The app's next request for this record
    * gets `app_disconnected`, and an owner write from it already waiting fails.
    *
-   * The record's last connected main app cannot be disconnected. The host
-   * answers `refused`. The owner calls it through a main app, or a guardian
-   * while they have control.
+   * The record's last connected main app that has used it cannot be
+   * disconnected, and the host answers `refused`. A main app approved ahead
+   * that has not used the record does not count. The owner calls it through a
+   * main app, or a guardian while they have control.
    */
   disconnectApp(
     athleteId: string,
@@ -1164,7 +1211,8 @@ export interface HostConnection {
    *
    * Call it from a main app that is still connected. A guardian with control
    * may also call it. A disconnected app cannot connect itself again. It gets
-   * `app_disconnected`. An app this record never used gets `not_found`.
+   * `app_disconnected`. An app that is not on the record's list gets
+   * `not_found`.
    */
   connectApp(athleteId: string, clientId: string, options?: HostWriteOptions): Promise<{ app: HostApp }>;
   /**
@@ -1181,6 +1229,15 @@ export interface HostConnection {
    * Approve what an app that is not a main app may see and do. The approval may
    * trim what the app asked for.
    *
+   * The app need not have opened the record yet. Approved ahead, its first
+   * sign-in reads what the athlete chose. This is for apps that use the host
+   * API; chat apps on a hosted connector are approved on the host's approval
+   * page. For an app the record does not list yet, a client ID the host does
+   * not accept gets `not_found`, and a service or the host's own pages gets
+   * `refused`. A record lists at most 20 apps that have not used it, and one
+   * more gets `refused`. A disconnected app that has not used the record still
+   * counts.
+   *
    * List every restricted category in `access` in `confirm_restricted`. The
    * owner calls it through a main app, or a guardian while they have control.
    */
@@ -1193,6 +1250,19 @@ export interface HostConnection {
   /**
    * Mark an app as a main app, which has the whole record.
    *
+   * The app need not have opened the record yet. Marked ahead, its first
+   * sign-in gets the whole record. This is for apps that use the host API;
+   * chat apps on a hosted connector are approved on the host's approval page.
+   * For an app the record does not list yet, a client ID the host does not
+   * accept gets `not_found`, and a service or the host's own pages gets
+   * `refused`. A record lists at most 20 apps that have not used it, and one
+   * more gets `refused`. A disconnected app that has not used the record still
+   * counts.
+   *
+   * A disconnected app that is not a main app gets `refused` until it is
+   * connected again. A disconnected main app is returned unchanged, with
+   * `state` `"disconnected"`.
+   *
    * The owner calls it through a main app, or a guardian while they have
    * control.
    */
@@ -1201,9 +1271,10 @@ export interface HostConnection {
    * Remove the main-app mark from an app. The app then reads only what the
    * athlete approved for it.
    *
-   * The record's last connected main app keeps its mark, and the host answers
-   * `refused`. The owner calls it through a main app, or a guardian while they
-   * have control.
+   * The record's last connected main app that has used it keeps its mark, and
+   * the host answers `refused`. A main app approved ahead that has not used the
+   * record does not count. The owner calls it through a main app, or a
+   * guardian while they have control.
    */
   removeMainApp(athleteId: string, clientId: string, options?: HostWriteOptions): Promise<HostApp>;
 
@@ -1367,7 +1438,8 @@ export interface HostConnection {
    * programming, an app's records, or a service's measured data.
    *
    * A write outside the caller's categories or operations gets
-   * `permission_denied`. A coach leaves out `authorship`, except
+   * `permission_denied`. So does an app's record dated outside the app's data
+   * window. A coach leaves out `authorship`, except
    * `authorship.evidence`, and the host writes the rest. A service must give
    * `tool_version`, and each measured record needs its `source` reference.
    *
@@ -1383,8 +1455,10 @@ export interface HostConnection {
    * Change a record by saving complete new data as a new revision.
    *
    * A coach changes only what they wrote, and the owner is told. A service
-   * changes only what it added, and must give `tool_version`. When
-   * `expected_revision` is not the current revision, the host answers `stale`.
+   * changes only what it added, and must give `tool_version`. An app that
+   * moves a record to a day outside its data window gets `permission_denied`.
+   * When `expected_revision` is not the current revision, the host answers
+   * `stale`.
    */
   changeSharedRecord(
     athleteId: string,

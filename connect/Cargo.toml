@@ -1,6 +1,6 @@
 [package]
 name = "athleticstandard-connect"
-version = "3.2.1"
+version = "3.3.0"
 edition = "2021"
 rust-version = "1.95"
 description = "Athletic Standard provider connections: the provider table, sign-in, token, HTTP, pacing, window, and history rules, with no file or database code"

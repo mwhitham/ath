@@ -23,12 +23,12 @@ The same Rust code checks records in all five. A record written on a phone passe
   - Where the record lives: nowhere. The core reads only the request you pass it.
   - Whose permission your app needs: no one's. The core touches no stored record.
 - **iPhone**
-  - Install: the Swift package `https://github.com/mwhitham/ath`, from 3.2.1.
+  - Install: the Swift package `https://github.com/mwhitham/ath`, from 3.3.0.
   - Runs on: iOS 17 or later, and macOS 14 or later.
   - Where the record lives: a file in your app's storage, or a file the person picks.
   - Whose permission your app needs: the person's. They create the file in your app, or pick one in the system file picker.
 - **Android**
-  - Install: `implementation("ai.athleticstandard:athleticstandard:3.2.1")`.
+  - Install: `implementation("ai.athleticstandard:athleticstandard:3.3.0")`.
   - Runs on: Android 7.0 (API level 24) or later, on 64-bit phones and emulators only.
   - Where the record lives: a file in your app's storage, or a file the person picks.
   - Whose permission your app needs: the person's, as on iPhone.
@@ -76,7 +76,7 @@ The phone libraries leave out five things: the `ath` command, provider export im
 
 ### Through a host
 
-`ath-host` is a separate program, which you build from source or as a container image. It is not in the npm package. It keeps one database per athlete.
+`ath-host` is a separate program, in each release as a download and a container image. It is not in the npm package. It keeps one database per athlete.
 
 The host calls the same library for every write, so the checks are the same as on a computer. It serves the host API, version 1, over HTTPS.
 

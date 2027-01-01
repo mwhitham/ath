@@ -20,6 +20,8 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **Approval.** A record that says an athlete or a coach approved exact versions of other records, such as a training plan and its sessions.
 
+**Athlete profile.** The record that describes you: your name, birth year, time zone, and the units you like to see. Since version 3.3.0, it can also hold your equipment, when you can train, and your food needs: diets, foods you avoid, and food allergies and intolerances. You state these yourself.
+
 **Athlete report.** Something you report about yourself, such as how you slept, how hard a session felt, or an injury. Under the [two-tier wall](#t), it can never claim to come from a device.
 
 **Athletic Standard.** The open format that your record follows, and the free, open source `ath` command and libraries that read and write it. See [What Athletic Standard is](/start/what-is-ath).
@@ -38,7 +40,7 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **Baseline.** Your normal value for one reading over a period, with how much it usually varies. Example: an HRV baseline of 64 milliseconds (ms) over 90 days.
 
-**Benchmark.** A named workout you repeat to measure progress, such as Fran, Helen, Murph, or a 5 km run. `ath init` adds seven to a new record.
+**Benchmark.** A named workout you repeat to measure progress, such as Fran, Helen, Murph, or a 5 km run. `ath init` adds seven to a new record.
 
 **Benchmark result.** Your score on one attempt at a benchmark. Example: 5:00 for Fran.
 
@@ -48,7 +50,7 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **bpm.** Beats per minute, the unit for heart rate.
 
-**Burpee broad jump.** A burpee, with the chest on the ground, followed by a jump forward with both feet together. In HYROX, you repeat it for 80 m.
+**Burpee broad jump.** A burpee, with the chest on the ground, followed by a jump forward with both feet together. In HYROX, you repeat it for 80 m.
 
 ## C
 
@@ -59,6 +61,8 @@ This page gives a plain meaning for each technical, health, and sport word you m
 **Command.** An instruction you type in a terminal, such as `ath stats`.
 
 **Conflict.** A record that is different in a package you restore and in your record. [`ath conflicts`](/cli/conflicts) lets you choose which version to keep.
+
+**Connector.** The part of `ath` that lets an AI app use your record as tools, through MCP. It runs on your computer for an app there, or on a host for Claude or ChatGPT on the web. See [Connect an AI app](/guides/ai/connect-an-ai-app).
 
 **Correct (a record).** Replace a record's data with fixed data, with [`ath correct`](/cli/correct). The old version stays in the record's history.
 
@@ -108,7 +112,7 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 ## F
 
-**Farmers carry.** A HYROX station: walking 200 m while holding a kettlebell in each hand.
+**Farmers carry.** A HYROX station: walking 200 m while holding a kettlebell in each hand.
 
 **Field.** One named value inside a record, such as `start_at` or `value`.
 
@@ -116,9 +120,11 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **FIT file.** A workout file that most sports watches and bike computers save, ending in `.fit`. It holds every reading, such as heart rate, power, speed, and position, and you can [import it](/guides/add-data/import-gpx-and-fit).
 
+**Food target.** A daily amount of one nutrient to aim for, such as 140 g of protein a day, from the day it takes effect. You set it, or a coach who shares your record sets it, and it names who did. Its record type is `nutrition_target`.
+
 **For time.** A workout scored by how fast you finish it. Fran is a for-time workout.
 
-**Fran.** A CrossFit benchmark: 21, 15, and 9 repetitions of thrusters and pull-ups, for time. The prescribed (Rx) thruster weight is 43 kg (95 lb) for men and 29 kg (65 lb) for women.
+**Fran.** A CrossFit benchmark: 21, 15, and 9 repetitions of thrusters and pull-ups, for time. The prescribed (Rx) thruster weight is 43 kg (95 lb) for men and 29 kg (65 lb) for women.
 
 **FTP (functional threshold power).** The highest power a cyclist can hold for about an hour, in watts. Many cycling apps and devices store it as a setting.
 
@@ -130,7 +136,7 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **GPX file.** A common file for a GPS route, ending in `.gpx`. It lists positions, each with its time, and sometimes heart rate.
 
-**Grace.** A CrossFit benchmark: 30 clean and jerks, for time. The Rx weight is 61 kg (135 lb) for men and 43 kg (95 lb) for women.
+**Grace.** A CrossFit benchmark: 30 clean and jerks, for time. The Rx weight is 61 kg (135 lb) for men and 43 kg (95 lb) for women.
 
 **Grade (a prediction).** Compare a prediction with the result you got. See [`ath grade`](/cli/grade).
 
@@ -142,15 +148,17 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **Heart rate zones.** Ranges of heart rate, each a share of your maximum heart rate. The `heart-rate-zones` skill uses five zones, split at 60, 70, 80, and 90%.
 
-**Helen.** A CrossFit benchmark: 3 rounds, for time, of a 400 m run, 21 kettlebell swings, and 12 pull-ups.
+**Helen.** A CrossFit benchmark: 3 rounds, for time, of a 400 m run, 21 kettlebell swings, and 12 pull-ups.
 
 **Home folder.** Your own folder on the computer, written `~` in commands. Example: `~/Downloads` is the Downloads folder inside it.
 
 **Host.** A server that runs `ath-host` and keeps a copy of records, so a coach or app can reach the parts an athlete allows. You need one only to share that way, as [What ath-host does](/developers/host/what-ath-host-does) explains.
 
+**Hosted connector.** A connector that runs in `ath-host`, so Claude on the web or a phone, or ChatGPT on the web, can reach your record. You sign in to it with an account its [operator](#o) gives you. Your record stays on your computer, linked with `ath mcp link`, or a copy lives on the host.
+
 **HRV (heart rate variability).** The small changes in the time between one heartbeat and the next, in milliseconds (ms), which devices often measure during sleep. RMSSD and SDNN are two different ways to measure it, and your record keeps them apart.
 
-**HYROX.** An indoor fitness race of 8 runs of 1 km, each followed by a workout station. The stations, in order, are SkiErg 1,000 m, sled push, sled pull, burpee broad jumps, rowing 1,000 m, farmers carry, sandbag lunges, and wall balls.
+**HYROX.** An indoor fitness race of 8 runs of 1 km, each followed by a workout station. The stations, in order, are SkiErg 1,000 m, sled push, sled pull, burpee broad jumps, rowing 1,000 m, farmers carry, sandbag lunges, and wall balls.
 
 ## I
 
@@ -170,13 +178,15 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **libSQL.** A database related to SQLite that can also run on a server. A host can keep records in it.
 
+**Linked computer.** Your computer, when `ath mcp link` keeps a connection open to a hosted connector. The host sends each request from a chat app to it, so your record stays on the computer. Chat works only while the computer is on and awake.
+
 ## M
 
 **Mapping file.** A text file that tells `ath import --mapping` which field in another app's file matches which field in your record. See [Import from other apps](/guides/add-data/import-other-apps).
 
-**Maximum heart rate.** The highest heart rate you can reach in an all-out effort, in bpm. Formulas based on age often miss it by 10 bpm or more.
+**Maximum heart rate.** The highest heart rate you can reach in an all-out effort, in bpm. Formulas based on age often miss it by 10 bpm or more.
 
-**MCP (Model Context Protocol).** A standard way for AI tools to connect to other services, such as a search of these docs.
+**MCP (Model Context Protocol).** A standard way for AI tools to connect to other services, such as a search of these docs, or your record through the [connector](#c).
 
 **Measured record.** Data a device or provider measured, such as a heart rate reading or a night of sleep. Under the [two-tier wall](#t), it must name its source.
 
@@ -194,11 +204,15 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **npm.** The main package service for JavaScript programs. `npm install -g athleticstandard` installs `ath` from it.
 
+**Nutrition target.** See [food target](#f).
+
 ## O
 
 **OAuth.** A standard way to sign in to a provider in your browser, so that a program can read your data without knowing your password. Providers such as Polar and WHOOP use it.
 
-**One-rep max.** The heaviest load you can lift once with a full movement. Example: a 100 kg back squat.
+**One-rep max.** The heaviest load you can lift once with a full movement. Example: a 100 kg back squat.
+
+**Operator.** The person or organization that runs a [host](#h), such as a club that runs `ath-host` for its athletes. The operator says who they are and which services handle your data, and the page where you approve a chat app shows it.
 
 ## P
 
@@ -214,7 +228,7 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **Prediction.** A forecast of a benchmark result, saved before you do the workout. [`ath predict`](/cli/predict) gathers the evidence for it.
 
-**Preview.** What `ath` shows before it writes anything. Your record does not change until you confirm, usually with `--yes`.
+**Preview.** What a command shows before it writes, such as `ath import` run without `--yes`. After a preview, your record changes only when you confirm. Pulls on a schedule and `ath pull --date` save without a preview. An AI app that you let save without asking can too, as [Ways to add your data](/guides/add-data/ways-to-add-data) explains.
 
 **Provider.** A company whose device or app measured your data, such as Garmin, WHOOP, Oura, or Apple.
 
@@ -250,7 +264,7 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 ## S
 
-**Sandbag lunges.** A HYROX station: 100 m of walking lunges with a sandbag on your shoulders.
+**Sandbag lunges.** A HYROX station: 100 m of walking lunges with a sandbag on your shoulders.
 
 **Scaled.** A workout changed to fit you, such as a lighter weight or an easier movement. `ath` does not compare a scaled score with an Rx score.
 
@@ -260,7 +274,7 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **Service.** A program that signs in to a host on its own behalf, to add data that it fetches from providers.
 
-**Session effort.** Your rating of how hard a whole session felt, with the scale and the minutes it covers. Training load from effort reads it.
+**Session effort.** Your rating of how hard a whole session felt, with the scale and the minutes it covers. The `training-load-effort` skill works out a training load from it.
 
 **Shared copy.** A copy that `ath export --share` writes into a new folder, with only the data categories you allow, as [Share part of your record](/guides/share/share-part-of-your-record) explains. You cannot import it as a record.
 
@@ -268,9 +282,9 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **Skill (agent skill).** A folder of instructions that teaches an AI agent a task: the tool skill, a calculation skill, or a coaching skill. `ath init` installs the tool skill and the calculation skills in `.agents/skills/`, as [Add the skills](/guides/ai/add-the-skills) explains.
 
-**SkiErg.** A machine for a standing, two-arm pulling motion like cross-country skiing. HYROX starts with 1,000 m on it.
+**SkiErg.** A machine for a standing, two-arm pulling motion like cross-country skiing. HYROX starts with 1,000 m on it.
 
-**Sled push and sled pull.** Two HYROX stations: you push a weighted sled 4 lengths of 12.5 m, then pull a sled the same distance with a rope.
+**Sled push and sled pull.** Two HYROX stations: you push a weighted sled 4 lengths of 12.5 m, then pull a sled the same distance with a rope.
 
 **Sleep efficiency.** Time asleep divided by time in bed, as a percentage. Example: 7 hours asleep in 8 hours in bed is 87.5%.
 
@@ -284,7 +298,7 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **Split.** The time for one part of a workout or race. Example: the time for each kilometre of a run.
 
-**SQL schema step.** A number for how the record file is laid out, which each upgrade step raises by one. Version 3.2.0 is step 10.
+**SQL schema step.** A count of the layout changes the record file has had. Each change adds one. Version 3.3.0 is step 11.
 
 **SQLite.** A free, widely used database that keeps everything in one file. Your record, `athlete.ath.sqlite`, is a SQLite file.
 
@@ -324,7 +338,7 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **VO2 max.** The most oxygen your body can use per minute in hard exercise, per kilogram of body weight, in mL/kg/min. Watches and rings estimate it, and a lab measures it during an all-out test.
 
-**Volume load.** Repetitions times weight, added up over a workout's strength sets, in kilograms. Example: 5 sets of 5 squats at 100 kg is 2,500 kg.
+**Volume load.** Repetitions times weight, added up over a workout's strength sets, in kilograms. Example: 5 sets of 5 squats at 100 kg is 2,500 kg.
 
 ## W
 

@@ -163,9 +163,10 @@ impl Scenario {
                 Compare::SortedKeys => sorted(value),
             };
             let expected_text = json::to_pretty(&normalize(&shape(expected), &self.known_ids));
-            // 3.0.0 adds four record types, so a list of every type names them too.
+            // 3.0.0 and 3.3.0 add record types, so a list of every type names
+            // them too.
             let actual_text = json::to_pretty(&normalize(&shape(&actual), &self.known_ids)).replace(
-                r#"|\"intensity_reference\"|\"event\"|\"approval\"|\"calculation_result\"|\"device_recording\""#,
+                r#"|\"intensity_reference\"|\"event\"|\"approval\"|\"calculation_result\"|\"device_recording\"|\"nutrition_target\""#,
                 "",
             );
             if expected_text != actual_text {

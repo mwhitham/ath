@@ -233,6 +233,51 @@ fn remote_mode_copies_exports_and_then_moves_an_older_record() {
     assert_eq!(call("GET", &format!("{}/v1/athletes/{id}/export", served.url), &owner, None, None).status, 200);
 }
 
+/// A record whose server database is at an older SQL step can still be
+/// deleted. The deletion reads the names of its photos with a plain query and
+/// builds no working copy, which would refuse the older step. So `ath-host
+/// migrate --athlete`, which refuses a copy whose deletion is open, is not
+/// needed to finish it (D401, D410).
+#[test]
+fn remote_mode_deletes_a_record_at_an_older_step() {
+    let jwks = key_server();
+    let (bucket_url, bucket) = bucket_server();
+    let server = temporary("ath-host-delete-older-server-");
+    let data = temporary("ath-host-delete-older-");
+    let state = runtime()
+        .block_on(ath_host::state(config(&data, Mode::LocalServer { server: &server, bucket: &bucket_url }, &jwks)))
+        .unwrap();
+    let (id, principal_id) = runtime().block_on(async {
+        let principal = state.directory.principal(ISSUER, "athlete-1", None).await.unwrap();
+        let id = state.directory.create_athlete(&principal.principal_id, None).await.unwrap().resource_id;
+        (id, principal.principal_id)
+    });
+    let database = server.join(format!("{}.sqlite", id.replace('_', "-")));
+    demo_at_step_7(&database);
+    let mut photos = 0;
+    for entry in std::fs::read_dir(fixture().join("attachments")).unwrap() {
+        let entry = entry.unwrap();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let key = ath_host::objects::ObjectStore::key(&id, &name);
+        bucket.objects.lock().unwrap().insert(key, std::fs::read(entry.path()).unwrap());
+        photos += 1;
+    }
+    assert!(photos > 0, "the demo has photos");
+
+    let target =
+        ath_host::directory::DeletionTarget { athlete_id: Some(id.clone()), database_id: None, shared_rows: false };
+    runtime().block_on(state.directory.request_deletions(&principal_id, &[target], false)).unwrap();
+    let (finished, left) = runtime().block_on(ath_host::connector::account::finish_deletions(&state));
+    assert_eq!((finished, left), (1, Vec::<String>::new()));
+    assert!(!runtime().block_on(state.directory.deleting(&id)).unwrap(), "the deletion is finished");
+    let prefix = ath_host::objects::ObjectStore::key(&id, "");
+    assert!(
+        !bucket.objects.lock().unwrap().keys().any(|key| key.starts_with(&prefix)),
+        "every photo of the record is gone from the bucket"
+    );
+    assert!(!database.exists(), "the server database is gone");
+}
+
 /// Every step-7 row of a server database, in the same form as [`every_row`].
 fn server_rows(server: &ath_host::db::Db, columns: &Columns) -> BTreeMap<String, Vec<String>> {
     columns
@@ -409,7 +454,9 @@ fn remote_mode_moves_stored_routes_into_recordings() {
     rusqlite::Connection::open(&database)
         .unwrap()
         .execute_batch(
-            "UPDATE database_metadata SET sql_schema_version = 9, athleticstandard_version = '3.1.0';
+            "DROP TABLE nutrition_targets;
+             DELETE FROM record_types WHERE record_type = 'nutrition_target';
+             UPDATE database_metadata SET sql_schema_version = 9, athleticstandard_version = '3.1.0';
              PRAGMA user_version = 9;",
         )
         .unwrap();

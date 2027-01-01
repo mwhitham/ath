@@ -193,7 +193,9 @@ If the record was erased, look it up with the full reference that starts with `a
 
 **A record you hid is missing from the list.** `ath records list` leaves out records hidden with `ath delete`. Add `--include-deleted` to see them, marked `[deleted]`.
 
-**The list stops at 100 records.** That is the default limit. Add `--limit` with a larger number, such as `--limit 1000`, or narrow the list with `--type`.
+**The list stops at 100 records.** That is the default limit. With `--json`, `more` is `true` when more records exist past the limit. Add `--limit` with a larger number, such as `--limit 1000`, narrow the list with `--type`, or add `--newest` to start from the most recently saved records.
+
+**`--newest` may not put your latest workout first.** The list follows the order the records were saved, not the order they happened. After you import older data, those records are the most recently saved. To find your latest workout, compare the start times.
 
 **`ath: unknown record type 'workout'`.** Use the exact type name, such as `workout_session`. The message lists every type.
 

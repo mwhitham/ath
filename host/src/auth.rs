@@ -6,6 +6,15 @@
 //! identified by issuer and subject, never by email address. A token issued to a
 //! client the configuration names in `service_clients` belongs to that service, not
 //! to a person (D344).
+//!
+//! The host API and the host's own pages take two audiences: `sign_in.audience`, and
+//! the host's own resource, `public_url` as its protected-resource metadata
+//! publishes it. WorkOS gives every app registered by hand, and every service, the
+//! environment's client ID as the audience, and gives an app that registers itself
+//! the resource it asks for. So a WorkOS host sets `sign_in.audience` to that client
+//! ID and still takes a token for its own address. The `/mcp` address takes only a
+//! token for `/mcp`, and the host API and the pages never take that token, so a
+//! chat app's token and a host API token can never stand in for each other (D389).
 
 use std::time::{Duration, Instant};
 
@@ -70,7 +79,34 @@ impl Verifier {
         &self.config.issuer
     }
 
-    pub async fn verify(&self, token: &str) -> ApiResult<Verified> {
+    /// A token for the host API: its audience is `sign_in.audience` or
+    /// `host_resource`, the host's own published resource, and its app must be
+    /// one the configuration accepts.
+    pub async fn verify(&self, token: &str, host_resource: &str) -> ApiResult<Verified> {
+        self.check(token, &[self.config.audience.as_str(), host_resource], true).await
+    }
+
+    /// A token for the hosted connector: its audience is the `/mcp` address
+    /// (spec section 15.1). Chat apps register themselves with the provider, so
+    /// any app is accepted here; the athlete approves each one on the host's
+    /// approval page. A token for the host API is refused here, and a token for
+    /// `/mcp` is refused by the host API, so neither can stand in for the other.
+    pub async fn verify_connector(&self, token: &str, resource: &str) -> ApiResult<Verified> {
+        self.check(token, &[resource], false).await
+    }
+
+    /// The token the host's own pages get at sign-in: one of the host API's two
+    /// audiences, issued to the pages' own client (spec section 15.5).
+    pub async fn verify_pages(&self, token: &str, host_resource: &str, pages_client: &str) -> ApiResult<Verified> {
+        let verified = self.check(token, &[self.config.audience.as_str(), host_resource], false).await?;
+        if verified.client_id != pages_client {
+            return Err(ApiError::sign_in_required("The sign-in token was issued to another app"));
+        }
+        Ok(verified)
+    }
+
+    /// A token whose `aud` names one of `audiences`.
+    async fn check(&self, token: &str, audiences: &[&str], check_clients: bool) -> ApiResult<Verified> {
         let header = decode_header(token).map_err(|_| ApiError::sign_in_required("The access token cannot be read"))?;
         if !ACCEPTED.contains(&header.alg) {
             return Err(ApiError::sign_in_required("The access token uses a signature this host does not accept"));
@@ -78,7 +114,7 @@ impl Verifier {
         let key = self.key(header.kid.as_deref()).await?;
         let mut validation = Validation::new(header.alg);
         validation.set_issuer(&[&self.config.issuer]);
-        validation.set_audience(&[&self.config.audience]);
+        validation.set_audience(audiences);
         validation.set_required_spec_claims(&["exp", "iss", "sub", "aud"]);
         validation.leeway = 30;
         let data = decode::<Claims>(token, &key, &validation)
@@ -88,7 +124,8 @@ impl Verifier {
             .azp
             .or(claims.client_id)
             .ok_or_else(|| ApiError::sign_in_required("The access token does not name the app it was issued to"))?;
-        if !self.config.allowed_clients.is_empty() && !self.config.allowed_clients.contains(&client_id) {
+        if check_clients && !self.config.allowed_clients.is_empty() && !self.config.allowed_clients.contains(&client_id)
+        {
             return Err(ApiError::sign_in_required("This host does not accept tokens issued to this app"));
         }
         let service = self.config.service_clients.contains(&client_id);
@@ -96,6 +133,17 @@ impl Verifier {
             return Err(ApiError::sign_in_required("A service's token must name its client ID as the subject"));
         }
         Ok(Verified { issuer: claims.iss, subject: claims.sub, client_id, name: claims.name, service })
+    }
+
+    /// Ok when the host holds the provider's signing keys from the last few
+    /// minutes, or can read them now (`/v1/ready`).
+    pub async fn reachable(&self) -> ApiResult<()> {
+        let fresh = matches!(&*self.keys.read().await, Some((read_at, _)) if read_at.elapsed() < KEY_LIFETIME);
+        if !fresh {
+            let set = self.fetch().await?;
+            *self.keys.write().await = Some((Instant::now(), set));
+        }
+        Ok(())
     }
 
     async fn key(&self, kid: Option<&str>) -> ApiResult<DecodingKey> {

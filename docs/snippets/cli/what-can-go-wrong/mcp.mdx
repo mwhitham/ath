@@ -1,0 +1,39 @@
+## What can go wrong
+
+**`Codex: left alone, because its entry named ath starts …`.** The app already has a different server named `ath`. `ath` never replaces it without asking. Run `ath mcp install codex` at a terminal and answer yes, or tick it on the page.
+
+**`… is not plain JSON, so ath left it alone`.** The app's settings file has comments or a mistake in it, so `ath` cannot change it safely. Fix or remove the comments, then run `ath mcp install` again.
+
+**`Codex: set up, but the program it starts is missing`.** The `ath` program the app starts has moved, for example after a change of Node.js version. Run `ath mcp install` again, or `ath --update`, which fixes it.
+
+**`ath mcp remove took codex's settings out, so the connector does not start for it`.** You ran `ath mcp remove` for this app, so it gets no access, even in a chat that was already open. To use it again, run `ath mcp install codex`. For an app you set up by hand, run `ath mcp access` with its name and `--access`.
+
+**`Claude Code: not set up: the new entry could not be added, so the old one was put back`.** Claude Code's own `claude` command refused the new entry. Its old entry is back as it was, and the app keeps its old access. The message shows `<entry>` and `<hidden>` in place of the entry's values. Fix the cause the message names, then run `ath mcp install claude-code` again.
+
+**`… The old entry named ath was taken out and could not be put back`.** Claude Code has no entry named `ath` now. Run `ath mcp install claude-code` again. If the message names keys, such as `env`, add them back to the entry.
+
+**`ath: no AI app is set up; run ath mcp install first`.** `ath mcp access` changes apps you already set up. Set one up first.
+
+**`ath: medications is never shared with an app`.** Private kinds of data, such as medications, are shared only with one named coach, never with an app.
+
+**`ath: ath mcp serve talks to an AI app over standard input and output, and the app starts it`.** You ran `ath mcp serve` in a way an app does not, for example inside another command. Let the app start it.
+
+**`ath: … names no app for computers to sign in with`.** The host has no app set up for `ath mcp link`. Ask the host's operator to set `connector.computer_client_id`.
+
+**`This computer was unlinked on the host's account page`.** Someone signed in to your account unlinked this computer on the host, or deleted its record there. The host refuses the computer until you choose **Allow again** on its account page. Then run `ath mcp link` again.
+
+**`The host refused the link. The host said: The host holds no link of this record for this computer now`.** The host has no link of this record for this computer. This happens when another computer ran `ath mcp link` for the record after this one and was then unlinked, or when your account on the host was deleted. Run `ath mcp link` on this computer to link it again.
+
+**`The host refused the link. The host said: Your account on this host was deleted`.** Your account on the host was deleted, so the host links no computer of yours. To use the host again, sign in on its account page, then run `ath mcp link`.
+
+**`The host needs another version of ath`.** The host and this `ath` speak different versions of the link. Run `ath --update`, and the link starts again with the new `ath`. If you update `ath` another way, run `ath mcp link` after it. On Windows, close the "Athletic Standard link" window first, because Windows cannot replace a program that is running.
+
+**`Not connected since …: … could not be reached`, or `… ended after this computer's hello`.** This computer is offline, the host is down, or the connection dropped while the link was connecting. The line can also end with `… did not answer this computer's hello in time`, when the host is slow to answer. The link tries again by itself. It waits longer each time, up to 5 minutes.
+
+**`This record was linked again on another connection`.** Another computer with a copy of this record ran `ath mcp link` for the same host after this one. Only one computer answers for a record: the one where you last ran `ath mcp link`. To use this computer instead, run `ath mcp link` on it.
+
+**`… The host already counts this computer as the one linked to this record …`.** `ath mcp link` stopped after the host accepted this computer. For example, `ath` could not be installed, the password store did not save the sign-in, or the login item could not be added. The host now counts this computer as the one linked to the record, and any other computer that held the link was disconnected. If the message says nothing is linked on this computer now, this computer has no link to the host either. Fix the problem the message names, then run `ath mcp link` again. If the message says the earlier link may be refused, the link that ran here before may stop until you do.
+
+**`… The host may already count this computer as the one linked to this record …`.** `ath mcp link` sent its check to the host, and then the host did not answer in time, or the connection dropped. The host may have accepted this computer before that, and disconnected any other computer that held the link. Run `ath mcp link` again. If the message says the earlier link may be refused, the link that ran here before may stop until you do.
+
+**`ath: the link's sign-in cannot be kept: this computer has no password store ath can use …`.** `ath mcp link` keeps its sign-in to the host in the computer's password store, and `ath` found none it can use. On Linux, install the Secret Service's `secret-tool` program. Then run `ath mcp link` again. Nothing was changed, and no other computer lost its link.

@@ -409,8 +409,9 @@ fn skill_page(skill: &SkillFile, group: Option<&SkillGroup>, all: &[SkillFile]) 
 
 fn index_page(groups: &[SkillGroup], skills: &[SkillFile]) -> String {
     let count = skills.len();
-    let mut lines = vec![frontmatter(
+    let mut lines = vec![crate::mdx::frontmatter_with_sidebar(
         "Calculation skills",
+        "Overview",
         "Every calculation skill that comes with Athletic Standard, grouped by what it works out, with the command that runs it.",
         &[
             "calculation skills".to_string(),

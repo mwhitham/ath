@@ -44,14 +44,17 @@ fn receipt(text: &str, offset: &str) -> Value {
     })
 }
 
-/// A database at SQL schema step 9, as 3.1.0 left it, opened for writing.
+/// A database at SQL schema step 9, as 3.1.0 left it, opened for writing. Step
+/// 11's record type and table are taken out again, as 3.1.0 never had them.
 /// Its writes keep `route` inside the workout, as 3.1.0 wrote it.
 fn step_9_store(directory: &Path) -> Store {
     let path = directory.join("athlete.ath.sqlite");
     drop(Store::create(&path, CreateOptions { database_id: None, created_at: Some(RECEIVED.into()) }).unwrap());
     direct(&path)
         .execute_batch(
-            "UPDATE database_metadata SET sql_schema_version = 9, athleticstandard_version = '3.1.0';
+            "DROP TABLE nutrition_targets;
+             DELETE FROM record_types WHERE record_type = 'nutrition_target';
+             UPDATE database_metadata SET sql_schema_version = 9, athleticstandard_version = '3.1.0';
              PRAGMA user_version = 9;",
         )
         .unwrap();

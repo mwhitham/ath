@@ -10,7 +10,7 @@ Every command that changes your record shows what it will do first, and asks onc
 
 | Option | What it does |
 | --- | --- |
-| `--json` | Prints the result as JSON, a structured text format, for an AI agent or a script. On a command that writes, `--json` only previews. It never confirms a write. |
+| `--json` | Prints the result as JSON, a structured text format, for an AI agent or a script. On a command that writes, `--json` alone only previews. With `--yes` too, `ath pull`, `ath sync on`, and `ath apply --save` write and print the result as JSON. Every other command still only previews. |
 | `-y, --yes` | Answers yes in advance to the one question a write asks. Read the preview first. |
 | `--dry-run` | Where a command offers it, shows the write and writes nothing. |
 | `--file <path>` | Works on a record other than the one in this folder. |
@@ -31,6 +31,7 @@ A few settings can come from environment variables, named values that a terminal
 - `OPENROUTER_API_KEY`: an OpenRouter key, for the same use. People usually save it with [`ath key set openrouter`](/cli/key).
 - `GARMIN_PERSONAL_API_KEY`: your Garmin Personal API key, for `ath pull garmin --date`. People usually save it with [`ath key set garmin`](/cli/key).
 - `ATH_HOST_TOKEN`: an access token, a code that lets you into a host, for the [`ath host`](/cli/host) commands. It wins over a saved sign-in. People usually save it with [`ath host sign-in`](/cli/host).
+- `ATH_NO_BROWSER`: when set, `ath` never opens a browser. It prints the address to open instead, which suits a computer with no screen or a session over SSH.
 
 ## Where `ath` keeps things
 

@@ -27,10 +27,13 @@ import {
   Application,
   Comment,
   Converter,
+  IntrinsicType,
+  LiteralType,
   ReferenceReflection,
   ReferenceType,
   ReflectionCategory,
   ReflectionKind,
+  ReflectionType,
   RendererEvent,
   TSConfigReader,
 } from "typedoc";
@@ -112,6 +115,28 @@ function shortenZodType(reflection) {
   if (type instanceof ReferenceType && (type.package === "zod" || type.name.startsWith("Zod"))) {
     type.typeArguments = undefined;
     reflection.defaultValue = undefined;
+  }
+}
+
+/**
+ * A constant object whose members are all plain values, such as
+ * `POINT_MEASUREMENT_UNITS`, lists its members below its description, one
+ * line each, such as `hrv_rmssd`: `ms`. TypeDoc would give each member its
+ * own heading and a one-line code block. On a constant with 24 members, that
+ * makes a long page of near-empty sections and fills the page's list of
+ * headings. A list keeps each long member name whole on a phone, where a
+ * table's narrow first column would break it.
+ */
+function listPlainMembers(project) {
+  for (const reflection of project.getReflectionsByKind(ReflectionKind.Variable)) {
+    const members = reflection.type instanceof ReflectionType ? (reflection.type.declaration.children ?? []) : [];
+    if (members.length === 0 || !members.every((member) => member.type instanceof LiteralType && !member.hasComment())) {
+      continue;
+    }
+    const lines = members.map((member) => `- \`${member.name}\`: \`${String(member.type.value)}\``);
+    reflection.comment ??= new Comment();
+    reflection.comment.summary.push({ kind: "text", text: `\n\n${lines.join("\n")}` });
+    reflection.type = new IntrinsicType("object");
   }
 }
 
@@ -271,6 +296,7 @@ async function runTypeDoc() {
     const problems = [];
     app.renderer.on(RendererEvent.BEGIN, (event) => {
       dropInheritedMembers(event.project);
+      listPlainMembers(event.project);
       linkRecordTypePages(event.project);
       problems.push(...placeMembers(event.project, ENTRY_POINTS));
     });
@@ -494,12 +520,12 @@ const SECTION_HEADINGS = new Set([
   "Returns",
   "See",
   "Throws",
-  "Type declaration",
+  "Type Declaration",
   "Type Parameters",
 ]);
 
 /** The sections whose headings each name one item, such as one parameter or one property. */
-const ITEM_SECTIONS = new Set(["Index Signature", "Parameters", "Properties", "Type declaration", "Type Parameters"]);
+const ITEM_SECTIONS = new Set(["Index Signature", "Parameters", "Properties", "Type Declaration", "Type Parameters"]);
 
 /**
  * TypeDoc's list format gives each parameter and property its own heading,

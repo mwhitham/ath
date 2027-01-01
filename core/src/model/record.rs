@@ -126,6 +126,8 @@ record_types! {
     CalculationResult => CalculationResultData,
     /// The data of a `device_recording` record: one device's recording of one quantity.
     DeviceRecording => DeviceRecordingData,
+    /// The data of a `nutrition_target` record: one daily amount of a nutrient.
+    NutritionTarget => NutritionTargetData,
 }
 
 /// Which class of record a type belongs to: measured, athlete-reported, authored, or
@@ -164,7 +166,8 @@ impl RecordType {
             | IntensityReference
             | Event
             | Approval
-            | CalculationResult => RecordClass::Authored,
+            | CalculationResult
+            | NutritionTarget => RecordClass::Authored,
             AthleteProfile | Source | SourceDevice => RecordClass::Reference,
         }
     }
@@ -180,6 +183,7 @@ pub const COACH_RECORD_TYPES: &[RecordType] = &[
     RecordType::Approval,
     RecordType::IntensityReference,
     RecordType::Event,
+    RecordType::NutritionTarget,
 ];
 
 impl RecordType {
@@ -192,7 +196,7 @@ impl RecordType {
 /// The refusal for a coach named on any other record type.
 pub fn coach_record_type_message(record_type: &str) -> String {
     format!(
-        "A coach may write only coaching_note, training_plan, planned_session, approval, intensity_reference, and event records, not {record_type}"
+        "A coach may write only coaching_note, training_plan, planned_session, approval, intensity_reference, event, and nutrition_target records, not {record_type}"
     )
 }
 
@@ -273,6 +277,7 @@ impl RecordData {
             RecordData::Event(data) => Some(&data.authorship),
             RecordData::Approval(data) => Some(&data.authorship),
             RecordData::CalculationResult(data) => Some(&data.authorship),
+            RecordData::NutritionTarget(data) => Some(&data.authorship),
             _ => None,
         }
     }

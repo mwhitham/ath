@@ -1,16 +1,16 @@
 ---
 title: "Upgrade a host"
-description: "Upgrade ath-host to version 3.2.1: back up, run ath-host migrate on every athlete's database, and see what grants from older hosts become."
-keywords: ["upgrade ath-host", "ath-host migrate", "SQL step", "migration", "3.2.1", "3.1.0", "permission names", "grant conversion"]
+description: "Upgrade ath-host to version 3.3.0: back up, run ath-host migrate on every athlete's database, and see what grants from older hosts become."
+keywords: ["upgrade ath-host", "ath-host migrate", "SQL step", "migration", "3.3.0", "3.2.1", "3.1.0", "permission names", "grant conversion", "Docker", "container image"]
 ---
 
-This guide upgrades `ath-host`, the Athletic Standard host program, to version 3.2.1. When you finish, every athlete's database is at the current SQL step, and the host serves them again. The SQL step is the version of the tables inside each database.
+This guide upgrades `ath-host`, the Athletic Standard host program, to version 3.3.0. When you finish, every athlete's database is at the current SQL step, and the host serves them again. The SQL step is the version of the tables inside each database.
 
 Plan for a short stop: the host must not serve while you migrate. The migration keeps a restore copy of each record before it changes anything.
 
 ## What changes
 
-Version 3.2.1 writes SQL step 10, the step of record format 3.2.0. Older hosts wrote older steps:
+Version 3.3.0 writes SQL step 11, the step of record format 3.3.0. Older hosts wrote older steps:
 
 | Host version | SQL step |
 | --- | --- |
@@ -18,11 +18,12 @@ Version 3.2.1 writes SQL step 10, the step of record format 3.2.0. Older hosts w
 | 3.0.0 | 8 |
 | 3.1.0 | 9 |
 | 3.2.0 and 3.2.1 | 10 |
+| 3.3.0 | 11 |
 
 A new host that meets a database at an older step refuses every request for that record with `500 internal`. Its log says:
 
 ```text
-ath-host: library: Database SQL schema 9 must be upgraded to 10 before other commands can run. Run ath migrate.
+ath-host: library: Database SQL schema 10 must be upgraded to 11 before other commands can run. Run ath migrate.
 ```
 
 On a host, the command to run is `ath-host migrate`, as below.
@@ -61,7 +62,7 @@ Grants and offers from before 3.2.0 convert to [data categories](/reference/help
     ```
 
     ```text
-    ath-host 3.2.1
+    ath-host 3.3.0
     ```
   </Step>
   <Step title="Run the migration">
@@ -74,50 +75,96 @@ Grants and offers from before 3.2.0 convert to [data categories](/reference/help
     It prints one line for each athlete:
 
     ```text
-    ath_0123456789abcdef0123456789abcdef	SQL step 9 to 10	restore copy /srv/ath-host-upgrade/ath_0123456789abcdef0123456789abcdef/athlete-step-9.ath.sqlite
+    ath_0123456789abcdef0123456789abcdef	SQL step 10 to 11	restore copy /srv/ath-host-upgrade/ath_0123456789abcdef0123456789abcdef/athlete-step-10.ath.sqlite
     ```
 
     Add `--athlete` and an athlete ID to migrate one record only. With libSQL, a line also names the package it saved, and how many routes moved.
+
+    It leaves out a record whose deletion has not finished, because the athlete deleted it. The host finishes the deletion after it next starts, or the athlete finishes it on the account page. The command prints `skipped` for it:
+
+    ```text
+    skipped	ath_5295f09496a949b08d39c326f2adb678	its deletion is not finished
+    ```
   </Step>
   <Step title="Start the host">
     Start it as before. The records answer again, and coaches see what they saw before.
   </Step>
 </Steps>
 
+## Upgrade a container
+
+With Docker Compose, set up as [Run ath-host with Docker](/developers/host/run-with-docker) shows, the steps are the same. Stop the host first:
+
+```bash
+docker compose stop ath-host
+```
+
+Change the version in `image` in `docker-compose.yml` to `3.3.0`. Then download the new image, migrate with it, and start it:
+
+```bash
+docker compose pull ath-host
+docker compose run --rm ath-host migrate --config /config/ath-host.json --backup /backups/upgrade-3.3.0
+docker compose up -d
+```
+
+The restore copies go in the `backups` folder on the machine, in `upgrade-3.3.0`. `--rm` removes the container that ran the migration when it ends.
+
+An image you built yourself before 3.3.0 started with `serve --config /config/ath-host.json`. The 3.3.0 image starts with `serve` alone. A container that mounts its settings at `/config/ath-host.json` and gives no command still starts. With neither `--config` nor `ATH_HOST_SETTINGS`, the host reads that file, and its log says so first:
+
+```text
+ath-host: reading settings from /config/ath-host.json
+```
+
+A container that sets `ATH_HOST_SETTINGS` reads the variable, and never the file. Settings given with `--config` and in the variable together are still refused.
+
 ## Check that it worked
 
 Run `migrate` again. A record already at this step is left alone:
 
 ```text
-ath_0123456789abcdef0123456789abcdef	already at SQL step 10
+ath_0123456789abcdef0123456789abcdef	already at SQL step 11
 ```
 
 Then ask the host for a record through an app. An athlete's request that answered `500 internal` before the migration now answers with the records.
 
 ## What the migration keeps
 
-Before it changes a record, `migrate` saves a copy in `<backup folder>/<athlete id>/`:
+Before it changes a record, `migrate` saves a copy in `<backup folder>/<athlete id>/`. Each copy is named for the step the record came from. These names are for a record at step 10, as in the example above:
 
-- **Folder mode.** `athlete-step-9.ath.sqlite`, the library's checked backup of the record, named for the step it came from.
-- **libSQL.** `server-step-9.ath.sqlite`, a copy of every table, checked row by row against the server. The host then migrates a second copy, checks it, and exports the complete package with every attachment from the bucket, as `athlete-step-10.zip`. If any of this fails, the host leaves the server unchanged. The server then migrates in one transaction, and the host compares it row by row with the migrated copy.
+- **Folder mode.** `athlete-step-10.ath.sqlite`, the library's checked backup of the record.
+- **libSQL.** `server-step-10.ath.sqlite`, a copy of every table, checked row by row against the server. The host then migrates a second copy, checks it, and exports the complete package with every attachment from the bucket. The package is named for the step it reaches, `athlete-step-11.zip`. If any of this fails, the host leaves the server unchanged. The server then migrates in one transaction, and the host compares it row by row with the migrated copy.
 
-Step 10 moves GPS routes stored inside workouts into position recordings, recordings of positions over time. With libSQL, this runs as one ordinary write after the migration, and the printed line counts the routes that moved.
+A record at step 9 or older, from host 3.1.0 or older, also goes through step 10. Step 10 moves GPS routes stored inside workouts into position recordings, recordings of positions over time. With libSQL, this runs as one ordinary write after the migration, and the printed line counts the routes that moved. A record already at step 10 has no routes left to move.
 
-The saved package keeps routes inside their workouts. Importing the package moves them.
+The saved package keeps any such routes inside their workouts. Importing the package moves them.
 
-To undo in folder mode, put `athlete-step-9.ath.sqlite` back as the record's `athlete.ath.sqlite`, put back the copy of `host.sqlite`, and run the old version. With libSQL, use the provider's restore to the time you noted, or load `server-step-9.ath.sqlite` with the server's own tools.
+To undo in folder mode, put `athlete-step-10.ath.sqlite` back as the record's `athlete.ath.sqlite`, put back the copy of `host.sqlite`, and run the old version. With libSQL, use the provider's restore to the time you noted, or load `server-step-10.ath.sqlite` with the server's own tools.
 
 ## What 3.0.0 permission names become
 
-Hosts before 3.2.0 shared with seven permission names. The new host converts each grant and each open offer to data categories with the same reach. The converted permissions have no data window, the date limit on what a coach sees, so the coach keeps all the history they had:
+Hosts before 3.2.0 shared with seven permission names. The new host converts each grant and each open offer to data categories with the same reach. The converted permissions have no data window, the date limit on what a coach sees, so the coach keeps all the history they had.
 
-- `read_workout_summaries` becomes `completed_workouts` at `summary`, read.
-- `read_workout_details` becomes `completed_workouts` at `summary` and `workout_streams` at `detail`, read. `workout_streams` holds the recordings that belong to a workout.
-- `read_gps_routes` becomes `location` at `detail`, read.
-- `read_injury_illness_reports` becomes `injury_illness` at `detail`, read.
-- `read_training_setup` becomes `planned_workouts`, `goals_and_events`, and `training_performance` at `detail`, read.
-- `add_coach_notes` becomes `coaching_notes` at `summary`, add.
-- `add_programming` becomes `planned_workouts`, `goals_and_events`, and `training_performance` at `detail`, add.
+Each old name below says whether it lets the coach read or add. Under it, each line gives one data category and its detail level, `summary` or `detail`:
+
+- `read_workout_summaries`, read:
+  - `completed_workouts` at `summary`
+- `read_workout_details`, read:
+  - `completed_workouts` at `summary`
+  - `workout_streams` at `detail`, the recordings that belong to a workout
+- `read_gps_routes`, read:
+  - `location` at `detail`
+- `read_injury_illness_reports`, read:
+  - `injury_illness` at `detail`
+- `read_training_setup`, read:
+  - `planned_workouts` at `detail`
+  - `goals_and_events` at `detail`
+  - `training_performance` at `detail`
+- `add_coach_notes`, add:
+  - `coaching_notes` at `summary`
+- `add_programming`, add:
+  - `planned_workouts` at `detail`
+  - `goals_and_events` at `detail`
+  - `training_performance` at `detail`
 
 [Data categories](/reference/format/data-categories) says what each category covers. For example, a 3.1.0 grant with four names converts like this:
 
@@ -142,15 +189,47 @@ Every app connected to a record before the upgrade becomes a main app, with the 
 
 ## What can go wrong
 
-**`ath-host: stop ath-host before migrating: it is using this data folder`.** A host still runs on this data folder. Stop it, then run `migrate` again.
+**A host still runs on the data folder.**
 
-**`the server database is at SQL step 6; ath-host migrates from step 7`.** A libSQL database from before version 2.1.3. Export it, and restore the package into a new record instead.
+```text wrap
+ath-host: stop ath-host before migrating: it is using this data folder
+```
 
-**`the server database changed after it was copied; nothing was changed`.** A host copy wrote during the run. Stop every copy, and run `migrate` again.
+Stop it, then run `migrate` again.
 
-**`the bucket has no file for attachment …; nothing was changed`.** A file the record names is missing from the bucket. Restore the file from the bucket's own backup, then run `migrate` again.
+**The libSQL database is too old to migrate.**
 
-**Requests still answer `500 internal` after the upgrade.** The log names `Run ath migrate`. A record was missed, or `--athlete` limited the run. Run `migrate` without `--athlete`.
+```text wrap
+the server database is at SQL step 6; ath-host migrates from step 7
+```
+
+The database is from before version 2.1.3. Export it, and restore the package into a new record instead.
+
+**The database changed during the run.**
+
+```text wrap
+the server database changed after it was copied; nothing was changed
+```
+
+A host copy wrote during the run. Stop every copy, and run `migrate` again.
+
+**An attachment file is missing from the bucket.**
+
+```text wrap
+the bucket has no file for attachment …; nothing was changed
+```
+
+A file the record names is missing from the bucket. Restore the file from the bucket's own backup, then run `migrate` again.
+
+**A record named with `--athlete` is being deleted.**
+
+```text wrap
+ath-host: athlete ath_5295f09496a949b08d39c326f2adb678 is not migrated: the athlete deleted it, and its deletion is not finished. The host finishes it after it starts, or the athlete finishes it on the account page
+```
+
+The athlete deleted that record, so there is nothing to migrate. Start the host, and it finishes the deletion. If that fails, for example because the bucket does not answer, the host's log says so, and the athlete can finish it on the account page.
+
+**Requests still answer `500 internal` after the upgrade.** The log names `Run ath migrate`. A record was missed, or the run named one athlete with `--athlete`. Run `migrate` again without that option.
 
 ## Next steps
 

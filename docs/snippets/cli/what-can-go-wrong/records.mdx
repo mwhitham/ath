@@ -1,0 +1,13 @@
+## What can go wrong
+
+**`ath: record not found: …`.** No record has that ID, or it was erased. Check that you copied the whole ID. [`ath lookup`](/cli/lookup) with the full reference tells you whether it was erased.
+
+**`ath: record: lowercase UUIDv7`.** The ID is incomplete, or it has capital letters. Copy the whole ID from `ath records list`, all 36 characters.
+
+**`ath: unknown record type 'workout'. Known types: …`.** Use the exact type name, such as `workout_session`. The message lists every type.
+
+**`ath: record … has no revision 5; current revision is 2`.** That version does not exist. Add `--history` to list every revision of the record.
+
+**The list stops at 100 records.** That is the default limit. With `--json`, `more` is `true` when more records exist past the limit. Add `--limit` with a larger number, such as `--limit 1000`, narrow the list with `--type`, or add `--newest` to start from the most recently saved records.
+
+**`--newest` may not put your latest workout first.** The list follows the order the records were saved, not the order they happened. After you import older data, those records are the most recently saved. To find your latest workout, compare the start times.

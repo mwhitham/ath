@@ -20,13 +20,14 @@ repository.
 ## Install
 
 - **iPhone:** add the Swift package `https://github.com/mwhitham/ath` from version
-  3.2.1, with the `AthleticStandard` library. Add `AthleticStandardHost` too if the app
+  3.3.0, with the `AthleticStandard` library. Add `AthleticStandardHost` too if the app
   connects to a host.
-- **Android:** `implementation("ai.athleticstandard:athleticstandard:3.2.1")`, from
+- **Android:** `implementation("ai.athleticstandard:athleticstandard:3.3.0")`, from
   Maven Central.
 
-Version 3.2.1 is a packaging fix: the Android library was never published at 3.2.0.
-Both versions read and write the same record format, 3.2.0.
+Version 3.3.0 reads and writes record format 3.3.0, which adds the athlete's equipment,
+training schedule, food needs, and food targets. The Android library was first
+published at 3.2.1, a packaging fix; it was never published at 3.2.0.
 
 ## The example apps
 

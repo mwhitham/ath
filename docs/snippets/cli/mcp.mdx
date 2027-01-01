@@ -1,0 +1,33 @@
+## What it does
+
+`ath mcp` connects your record to an AI app through MCP, the Model Context Protocol that AI apps use to call other programs. The app can then use every `ath` command as a tool, and it gets each command's real result.
+
+`ath mcp install` sets the connector up in the AI apps on your computer: Claude Code, Codex, Claude Desktop, Cursor, VS Code with Copilot, Gemini CLI, Antigravity CLI, Devin, and Grok Build. It lists them all, with the ones it finds already selected, so you can unselect any. Then it asks what the apps may see and which record they use. Each app gets one entry named `ath`, and every other entry in its settings stays as it was.
+
+When an AI agent runs `ath mcp install` for you, there is no terminal to ask you in. So `ath` opens a page on your computer with the same questions, and prints its address in case the browser does not open. The page works for 10 minutes. Scripts can give every answer as options and add `--yes`.
+
+`ath mcp status` shows which apps have the connector, the `ath` version each one starts, and the record and access each uses. `ath mcp remove` takes the connector out of apps. Your record stays as it is. A chat that is still open in a removed app is refused from its next request, until you set the app up again.
+
+`ath mcp access` shows or changes what your AI apps may see and do. Full access gives them every command and your whole record, as the terminal has. Read only gives them every command that only reads. Choose what to share gives them only the kinds of data you pick, and with `--changes` they can also add, change, and delete records of those kinds. A deleted record stays in your file, with every version of it. Erasing a record for good is never allowed with chosen data.
+
+For an app `ath mcp install` does not know, add `ath mcp serve --app <name>` to the app yourself, then give that name to `ath mcp access` with `--access` to choose its record and access. [Add ath to any MCP client](/developers/ai/add-ath-to-an-mcp-client) shows how.
+
+`ath mcp serve` is the part the app runs. The app starts it and talks to it, so you do not run it yourself. It uses the record it was set up with, and an app cannot point it at another file.
+
+`ath mcp link` links this computer to a hosted connector, so Claude on the web, the desktop, or a phone, or ChatGPT on the web, can use the record on it. Run it in the folder that holds your record, or name the record with `--file`. Give it the connector's address, the one you added to the chat app. It opens your browser to sign in to the host, checks that the host accepts this computer, and keeps the sign-in in your computer's password store. It also adds a login item, so the link starts whenever you log in and starts again if it fails.
+
+On macOS and Linux the link runs in the background with no window. On Windows it runs in a terminal window titled "Athletic Standard link", because Windows gives a command-line program started at login a window. Closing that window stops the link until you log in again or run `ath mcp link` again.
+
+Chat reaches the record only while this computer is on and awake. Each chat app gets the access you approved for it on the host's account page. A hosted chat cannot name files on this computer or ask for secrets. Run those commands on the computer.
+
+Run `ath mcp link` again to start a link that stopped. It uses the saved sign-in when the host still accepts it.
+
+One computer answers for each record: the one where you last ran `ath mcp link`. So when you move to a new computer with a copy of your record, run `ath mcp link` on the new one.
+
+The old computer then stays unlinked, even when it wakes from sleep later, and even after you unlink the new computer. To use the old computer again, run `ath mcp link` on it.
+
+`ath mcp unlink` ends the link, and removes its sign-in and its login item. It tells the host to forget this computer's link, and prints what the host did. It never ends the link of another computer that holds the record now.
+
+If the host cannot be reached, its account page still lists the computer, and you can unlink it there. If your password store cannot remove the sign-in, `ath mcp unlink` says so and names the item to remove by hand.
+
+`ath mcp status` shows the link: the host, the record, and whether it is connected now, or why not.

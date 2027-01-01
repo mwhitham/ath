@@ -7,13 +7,25 @@ keywords: ["location, personal, and system data", "data categories", "location",
 
 {/* Generated from the classification table in `core/src/access/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the tables in `core/src/access/`. */}
 
-These are the data categories in the location, personal, and system area. Each section lists every part of a record in the category, and the level a permission needs to show it. [Data categories](/reference/format/data-categories) explains the detail levels and the sharing levels.
+These are the data categories in the location, personal, and system area. Each section lists every part of a record in the category, under the level a permission needs to show it. Each level includes the ones before it, so a permission at `detail` also shows the parts at `summary`.
 
-Each section also gives the category's default for a coach at the summary and detail levels.
+A part that is a field of a record is shown only when the record itself is shown too. [Data categories](/reference/format/data-categories) explains every detail level and sharing level.
+
+Each section also gives the category's default for a coach at the summary and detail levels. This list says what each default on this page means:
+
+- **Allowed**: On by default when sharing with a coach. The athlete can switch it off.
+- **Optional**: Off by default, shown in the main list.
+- **Restricted**: Off by default, listed separately with what it reveals, and confirmed.
+- **Private**: Off. Shared only with one named person, one category at a time, with an end date. Never offered to apps or services.
+- **Never shared**: No permission can include it.
+
+Some categories, such as `raw_sensor_data`, cover data that no record type holds yet. Such a category has no part of a record, so it shares nothing.
+
+The categories in this area:
 
 - [`location`](#location): Routes, position recordings, and time zone names.
 - [`environment_exposure`](#environment_exposure): Altitude and temperature readings that belong to no workout.
-- [`profile_basics`](#profile_basics): Name, birth year, sex, units, and sport preferences.
+- [`profile_basics`](#profile_basics): Name, birth year, sex, units, sport preferences, equipment, and training schedule.
 - [`personal_notes`](#personal_notes): All free text: workout names and descriptions, notes, tags, comments, and journal answers.
 - [`attachments_and_files`](#attachments_and_files): Attachments and original file fingerprints.
 - [`devices_and_connections`](#devices_and_connections): Sources and devices.
@@ -28,13 +40,16 @@ Routes, position recordings, and time zone names. For a coach: summary is Restri
 
 What it reveals: Where the athlete lives, trains, and travels.
 
-| Level | Part of a record |
-| --- | --- |
-| `detail` | A [`device_recording`](/reference/format/data-categories/record-fields#device_recording) record with `quantity` `position` |
-| `summary` | The `default_time_zone` field of an [`athlete_profile`](/reference/format/data-categories/record-fields#athlete_profile) record |
-| `detail` | The `route` field of a [`workout_session`](/reference/format/data-categories/record-fields#workout_session) record |
-| `detail` | The `WorkoutRoute` key in the `supplied_fields` field of a [`workout_session`](/reference/format/data-categories/record-fields#workout_session) record |
-| `summary` | A named time zone (`source_time_zone`) anywhere in a record |
+At the `summary` level:
+
+- The `default_time_zone` field of an [`athlete_profile`](/reference/format/data-categories/record-fields#athlete_profile) record
+- A named time zone (`source_time_zone`) anywhere in a record
+
+At the `detail` level:
+
+- A [`device_recording`](/reference/format/data-categories/record-fields#device_recording) record whose `quantity` is `position`
+- The `route` field of a [`workout_session`](/reference/format/data-categories/record-fields#workout_session) record
+- The `WorkoutRoute` key in the `supplied_fields` field of a [`workout_session`](/reference/format/data-categories/record-fields#workout_session) record
 
 ## `environment_exposure`
 
@@ -42,18 +57,18 @@ Altitude and temperature readings that belong to no workout. For a coach: summar
 
 What it reveals: Readings through a session can hint at where it took place.
 
-| Level | Part of a record |
-| --- | --- |
-| `detail` | A [`device_recording`](/reference/format/data-categories/record-fields#device_recording) record with `quantity` `altitude`, outside a workout |
-| `detail` | A [`device_recording`](/reference/format/data-categories/record-fields#device_recording) record with `quantity` `temperature`, outside a workout |
+At the `detail` level:
+
+- A [`device_recording`](/reference/format/data-categories/record-fields#device_recording) record whose `quantity` is `altitude`, outside a workout
+- A [`device_recording`](/reference/format/data-categories/record-fields#device_recording) record whose `quantity` is `temperature`, outside a workout
 
 ## `profile_basics`
 
-Name, birth year, sex, units, and sport preferences. For a coach: summary is Optional. It has no detail level.
+Name, birth year, sex, units, sport preferences, equipment, and training schedule. For a coach: summary is Optional. It has no detail level.
 
-| Level | Part of a record |
-| --- | --- |
-| `summary` | An [`athlete_profile`](/reference/format/data-categories/record-fields#athlete_profile) record |
+At the `summary` level:
+
+- An [`athlete_profile`](/reference/format/data-categories/record-fields#athlete_profile) record
 
 ## `personal_notes`
 
@@ -61,20 +76,21 @@ All free text: workout names and descriptions, notes, tags, comments, and journa
 
 What it reveals: Anything the athlete wrote, which can be about anything.
 
-| Level | Part of a record |
-| --- | --- |
-| `summary` | An [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record with `report_type` `note` |
-| `summary` | An [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record with nothing but a note, unless it is an injury or illness report |
-| `summary` | A [`nutrition_entry`](/reference/format/data-categories/record-fields#nutrition_entry) record with no reported items |
-| `summary` | The `preferences.communication` field of an [`athlete_profile`](/reference/format/data-categories/record-fields#athlete_profile) record |
-| `summary` | The `name` field of a [`source_device`](/reference/format/data-categories/record-fields#source_device) record |
-| `summary` | The `name` field of a [`workout_session`](/reference/format/data-categories/record-fields#workout_session) record |
-| `summary` | The `description` field of a [`workout_session`](/reference/format/data-categories/record-fields#workout_session) record |
-| `summary` | The `text_result` field of a [`workout_session`](/reference/format/data-categories/record-fields#workout_session) record |
-| `summary` | The `note` field of an [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record |
-| `summary` | The `athlete_description` field of a [`nutrition_entry`](/reference/format/data-categories/record-fields#nutrition_entry) record |
-| `summary` | The `file_name` field of an [`attachment`](/reference/format/data-categories/record-fields#attachment) record |
-| `summary` | The `description` field of an [`attachment`](/reference/format/data-categories/record-fields#attachment) record |
+At the `summary` level:
+
+- An [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record whose `report_type` is `note`
+- An [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record with nothing but a note, unless it is an injury or illness report
+- A [`nutrition_entry`](/reference/format/data-categories/record-fields#nutrition_entry) record with no reported items
+- The `preferences.communication` field of an [`athlete_profile`](/reference/format/data-categories/record-fields#athlete_profile) record
+- The `training_schedule.note` field of an [`athlete_profile`](/reference/format/data-categories/record-fields#athlete_profile) record
+- The `name` field of a [`source_device`](/reference/format/data-categories/record-fields#source_device) record
+- The `name` field of a [`workout_session`](/reference/format/data-categories/record-fields#workout_session) record
+- The `description` field of a [`workout_session`](/reference/format/data-categories/record-fields#workout_session) record
+- The `text_result` field of a [`workout_session`](/reference/format/data-categories/record-fields#workout_session) record
+- The `note` field of an [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record
+- The `athlete_description` field of a [`nutrition_entry`](/reference/format/data-categories/record-fields#nutrition_entry) record
+- The `file_name` field of an [`attachment`](/reference/format/data-categories/record-fields#attachment) record
+- The `description` field of an [`attachment`](/reference/format/data-categories/record-fields#attachment) record
 
 ## `attachments_and_files`
 
@@ -82,47 +98,48 @@ Attachments and original file fingerprints. For a coach: summary is Restricted, 
 
 What it reveals: Photos and files can show places and people.
 
-| Level | Part of a record |
-| --- | --- |
-| `summary` | An [`attachment`](/reference/format/data-categories/record-fields#attachment) record |
+At the `summary` level:
+
+- An [`attachment`](/reference/format/data-categories/record-fields#attachment) record
 
 ## `devices_and_connections`
 
 Sources and devices. For a coach: summary is Optional. It has no detail level.
 
-| Level | Part of a record |
-| --- | --- |
-| `summary` | A [`source`](/reference/format/data-categories/record-fields#source) record |
-| `summary` | A [`source_device`](/reference/format/data-categories/record-fields#source_device) record |
+At the `summary` level:
+
+- A [`source`](/reference/format/data-categories/record-fields#source) record
+- A [`source_device`](/reference/format/data-categories/record-fields#source_device) record
 
 ## `data_freshness`
 
-When each category last arrived and whether a connection needs attention, with no device names. For a coach: summary is Allowed (status). It has no detail level.
+When each category last arrived and whether a connection needs attention, with no device names. For a coach: the status level is Allowed. It has no summary or detail level.
 
-No part of a record is in this category.
+No part of a record is in this category. It is worked out from the records in the other categories and from the provider connections.
 
 ## `account_identity`
 
 Emails, provider account IDs, serial numbers, and other people's names. For a coach: summary is Never shared. It has no detail level.
 
-| Level | Part of a record |
-| --- | --- |
-| never shared | The `serial_number` field of a [`source_device`](/reference/format/data-categories/record-fields#source_device) record |
-| never shared | Another person's name in the `authorship` field of a [`benchmark_definition`](/reference/format/data-categories/record-fields#benchmark_definition) record |
-| never shared | Another person's name in the `authorship` field of a [`prediction`](/reference/format/data-categories/record-fields#prediction) record |
-| never shared | Another person's name in the `created_by` field of a [`prediction_result_link`](/reference/format/data-categories/record-fields#prediction_result_link) record |
-| never shared | Another person's name in the `authorship` field of a [`prediction_grade`](/reference/format/data-categories/record-fields#prediction_grade) record |
-| never shared | Another person's name in the `authorship` field of a [`prediction_error_analysis`](/reference/format/data-categories/record-fields#prediction_error_analysis) record |
-| never shared | Another person's name in the `authorship` field of a [`training_plan`](/reference/format/data-categories/record-fields#training_plan) record |
-| never shared | Another person's name in the `authorship` field of a [`planned_session`](/reference/format/data-categories/record-fields#planned_session) record |
-| never shared | Another person's name in the `authorship` field of a [`coaching_note`](/reference/format/data-categories/record-fields#coaching_note) record |
-| never shared | Another person's name in the `authorship` field of a [`saved_training_review`](/reference/format/data-categories/record-fields#saved_training_review) record |
-| never shared | Another person's name in the `authorship` field of a [`goal`](/reference/format/data-categories/record-fields#goal) record |
-| never shared | Another person's name in the `authorship` field of a [`nutrition_model_interpretation`](/reference/format/data-categories/record-fields#nutrition_model_interpretation) record |
-| never shared | Another person's name in the `authorship` field of an [`intensity_reference`](/reference/format/data-categories/record-fields#intensity_reference) record |
-| never shared | Another person's name in the `authorship` field of an [`event`](/reference/format/data-categories/record-fields#event) record |
-| never shared | Another person's name in the `authorship` field of an [`approval`](/reference/format/data-categories/record-fields#approval) record |
-| never shared | Another person's name in the `authorship` field of a [`calculation_result`](/reference/format/data-categories/record-fields#calculation_result) record |
+Never shared:
+
+- The `serial_number` field of a [`source_device`](/reference/format/data-categories/record-fields#source_device) record
+- Another person's name in the `authorship` field of a [`benchmark_definition`](/reference/format/data-categories/record-fields#benchmark_definition) record
+- Another person's name in the `authorship` field of a [`prediction`](/reference/format/data-categories/record-fields#prediction) record
+- Another person's name in the `created_by` field of a [`prediction_result_link`](/reference/format/data-categories/record-fields#prediction_result_link) record
+- Another person's name in the `authorship` field of a [`prediction_grade`](/reference/format/data-categories/record-fields#prediction_grade) record
+- Another person's name in the `authorship` field of a [`prediction_error_analysis`](/reference/format/data-categories/record-fields#prediction_error_analysis) record
+- Another person's name in the `authorship` field of a [`training_plan`](/reference/format/data-categories/record-fields#training_plan) record
+- Another person's name in the `authorship` field of a [`planned_session`](/reference/format/data-categories/record-fields#planned_session) record
+- Another person's name in the `authorship` field of a [`coaching_note`](/reference/format/data-categories/record-fields#coaching_note) record
+- Another person's name in the `authorship` field of a [`saved_training_review`](/reference/format/data-categories/record-fields#saved_training_review) record
+- Another person's name in the `authorship` field of a [`goal`](/reference/format/data-categories/record-fields#goal) record
+- Another person's name in the `authorship` field of a [`nutrition_model_interpretation`](/reference/format/data-categories/record-fields#nutrition_model_interpretation) record
+- Another person's name in the `authorship` field of an [`intensity_reference`](/reference/format/data-categories/record-fields#intensity_reference) record
+- Another person's name in the `authorship` field of an [`event`](/reference/format/data-categories/record-fields#event) record
+- Another person's name in the `authorship` field of an [`approval`](/reference/format/data-categories/record-fields#approval) record
+- Another person's name in the `authorship` field of a [`calculation_result`](/reference/format/data-categories/record-fields#calculation_result) record
+- Another person's name in the `authorship` field of a [`nutrition_target`](/reference/format/data-categories/record-fields#nutrition_target) record
 
 ## `raw_sensor_data`
 
@@ -130,12 +147,12 @@ Raw sensor readings beyond the recorded quantities. For a coach: detail is Priva
 
 What it reveals: Raw sensor signals.
 
-No part of a record is in this category.
+No part of a record is in this category yet.
 
 ## `coaching_notes`
 
 Coaching notes. A coach always sees their own; other coaches' notes need this category. For a coach: summary is Optional. It has no detail level.
 
-| Level | Part of a record |
-| --- | --- |
-| `summary` | A [`coaching_note`](/reference/format/data-categories/record-fields#coaching_note) record |
+At the `summary` level:
+
+- A [`coaching_note`](/reference/format/data-categories/record-fields#coaching_note) record

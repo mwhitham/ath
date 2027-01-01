@@ -4,11 +4,10 @@ description: "Save or show your keys: an AI gateway key to call a model, or your
 keywords: ["ath key", "ath key set", "ath key clear"]
 ---
 
-{/* Generated from `src/cli/spec.rs` and `src/cli/examples/key.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/key.mdx`. */}
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/key.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/key.mdx` and `docs/snippets/cli/what-can-go-wrong/key.mdx`. */}
 
 import Notes from "/snippets/cli/key.mdx";
-
-Save or show your keys: an AI gateway key to call a model, or your Garmin Personal API key; keys stay in your password store, never in your record.
+import Problems from "/snippets/cli/what-can-go-wrong/key.mdx";
 
 <Notes />
 
@@ -61,13 +60,13 @@ ath key clear
 
 ## Details
 
-An AI gateway, such as Vercel AI Gateway or OpenRouter, runs AI models for you with one key. ath needs a gateway key only to call a model from a plain terminal, for `ath models`, `ath predict`, and `ath backtest`. Inside an AI agent you do not need one.
+An AI gateway, such as Vercel AI Gateway or OpenRouter, runs AI models for you with one key. `ath` needs a gateway key only to call a model from a plain terminal, for `ath models`, `ath predict`, and `ath backtest`. Inside an AI agent you do not need one.
 
 The key comes from your own account with the gateway. Athletic Standard itself needs no account.
 
 A key never goes in your record, because AI agents read your record. If your computer has no password store, the command stops. It never writes a key to a plain file.
 
-A key in AI_GATEWAY_API_KEY or OPENROUTER_API_KEY still works, for scripts. To delete a saved Garmin key, run `ath disconnect garmin`.
+A key in `AI_GATEWAY_API_KEY` or `OPENROUTER_API_KEY` still works, for scripts. To delete a saved Garmin key, run `ath disconnect garmin`.
 
 ## ath key set
 
@@ -83,7 +82,7 @@ ath key set [options] <gateway>
 
 | Argument | What it is |
 | --- | --- |
-| `gateway` | Vercel or openrouter for an AI gateway key, or garmin for your Garmin Personal API key. Required. |
+| `gateway` | `vercel` or `openrouter` for an AI gateway key, or `garmin` for your Garmin Personal API key. Required. |
 
 ## ath key clear
 
@@ -99,4 +98,6 @@ ath key clear [options] [gateway]
 
 | Argument | What it is |
 | --- | --- |
-| `gateway` | Vercel or openrouter; without it, both are deleted. Optional. |
+| `gateway` | `vercel` or `openrouter`; without it, both are deleted. Optional. |
+
+<Problems />

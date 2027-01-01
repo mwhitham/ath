@@ -48,6 +48,16 @@
       "description": "Read and add what a coach's grant allows: workouts, injury and illness reports, the training setup, programming, and notes."
     },
     {
+      "name": "connector",
+      "x-group": "Connector",
+      "description": "The hosted MCP connector for chat apps such as Claude and ChatGPT, and the WebSocket a linked computer keeps open. A chat app's token has the `/mcp` address as its audience. The record answers from the athlete's computer while it is linked, or else from the copy on this host."
+    },
+    {
+      "name": "account",
+      "x-group": "Account pages",
+      "description": "The host's own pages for a person in a browser: sign-in, the approval and consent page for a chat app, and the account page. They keep a short session in a cookie, protect every form with a token, run no script, and show problems as a page."
+    },
+    {
       "name": "moves",
       "x-group": "Moves",
       "description": "Move a record to another host. Only one host accepts writes at each step, so no change is lost."
@@ -78,6 +88,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         }
       }
@@ -101,6 +114,84 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/v1/health": {
+      "get": {
+        "operationId": "getHealth",
+        "tags": [
+          "discovery"
+        ],
+        "summary": "Check the host is up",
+        "description": "Answer while the process runs. A service manager, a container platform, or a load balancer asks it to learn that the host is up. It needs no sign-in and checks nothing else; `/v1/ready` checks storage and the sign-in provider.\n\nWho may call: anyone. No access token is needed.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ready": {
+      "get": {
+        "operationId": "getReady",
+        "tags": [
+          "discovery"
+        ],
+        "summary": "Check the host can serve",
+        "description": "Check that the host can read its directory, can write where it keeps records, and can read the sign-in provider's signing keys. With folder storage, the storage check writes and removes a small file in the records folder. With libSQL storage, it shows that the libSQL server of the directory answers, and that the host can write its working copies in its data folder. It does not reach each record's database or the bucket, which can be on other servers. It answers `200` when every check passes, and `503` with the same body when one fails, so a load balancer sends requests only to a host that can serve them. A problem names no path or address.\n\nWho may call: anyone. No access token is needed.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ready"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/.well-known/oauth-protected-resource/mcp": {
+      "get": {
+        "operationId": "getConnectorResource",
+        "tags": [
+          "discovery"
+        ],
+        "summary": "Get connector sign-in metadata",
+        "description": "Get the hosted connector's protected-resource metadata (RFC 9728). It names the `/mcp` address as the resource, the sign-in provider as its only authorization server, and the scopes a chat app asks for. A host without the connector answers `404`.\n\nWho may call: anyone. No access token is needed.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtectedResource"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         }
       }
@@ -126,6 +217,12 @@
           },
           "401": {
             "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -185,6 +282,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -210,6 +310,12 @@
           },
           "401": {
             "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -256,6 +362,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -325,6 +434,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -388,6 +500,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -454,6 +569,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -516,6 +634,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -586,6 +707,9 @@
           "404": {
             "$ref": "#/components/responses/Error404"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -655,6 +779,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -710,6 +837,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -792,6 +922,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -872,6 +1005,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -954,6 +1090,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -1025,6 +1164,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -1079,6 +1221,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -1178,6 +1323,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -1244,6 +1392,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -1316,6 +1467,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -1370,6 +1524,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -1440,6 +1597,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -1485,6 +1645,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -1550,6 +1713,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -1595,6 +1761,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -1659,6 +1828,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -1740,6 +1912,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -1820,6 +1995,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -1891,6 +2069,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -1934,6 +2115,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -1980,6 +2164,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -2050,6 +2237,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -2119,6 +2309,9 @@
           "404": {
             "$ref": "#/components/responses/Error404"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -2164,6 +2357,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -2234,6 +2430,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -2280,6 +2479,9 @@
           "401": {
             "$ref": "#/components/responses/Error401"
           },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
           "409": {
             "$ref": "#/components/responses/Error409"
           },
@@ -2288,6 +2490,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -2335,6 +2540,9 @@
           "404": {
             "$ref": "#/components/responses/Error404"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -2381,6 +2589,9 @@
           "401": {
             "$ref": "#/components/responses/Error401"
           },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
           "404": {
             "$ref": "#/components/responses/Error404"
           },
@@ -2389,6 +2600,9 @@
           },
           "413": {
             "$ref": "#/components/responses/Error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -2403,7 +2617,7 @@
           "apps"
         ],
         "summary": "List apps",
-        "description": "List the apps the owner has used with this record.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control. A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
+        "description": "List the apps on this record's list: each app the owner has used with the record, and each app approved ahead that has not used it yet, which has `used` false.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control. A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -2436,6 +2650,9 @@
           "404": {
             "$ref": "#/components/responses/Error404"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -2449,7 +2666,7 @@
           "apps"
         ],
         "summary": "Disconnect an app",
-        "description": "Disconnect an app from this record. The app's next request gets `403 app_disconnected`. The last connected app cannot be disconnected.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control. A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
+        "description": "Disconnect an app from this record. The app's next request gets `403 app_disconnected`. The last connected main app that has used the record cannot be disconnected. A main app approved ahead that has not used the record does not count, so it never stands in for the owner's way in.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control. A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -2500,6 +2717,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -2563,6 +2783,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -2635,6 +2858,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -2648,7 +2874,7 @@
           "apps"
         ],
         "summary": "Approve an app's access",
-        "description": "Approve what an app may see and do. The approval may trim what the app asked for.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control. A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
+        "description": "Approve what an app may see and do. The approval may trim what the app asked for. The athlete may also approve an app ahead, before the app first opens the record, so its first sign-in reads what the athlete chose. This route is for apps that use the host API; chat apps on the hosted connector are approved on the host's approval page. For an app the record does not list yet, a client ID the host does not accept gets `404`, and a service or the host's own pages gets `422 refused`. A record lists at most 20 apps that have not used it, and one more gets `422 refused`. A disconnected app that has not used the record still counts.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control. A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -2716,6 +2942,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -2729,7 +2958,7 @@
           "apps"
         ],
         "summary": "Give main-app status",
-        "description": "Mark an app as a main app, which gets the whole record.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control. A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
+        "description": "Mark an app as a main app, which gets the whole record. The athlete may do this ahead, before the app first opens the record, so its first sign-in gets the whole record. This route is for apps that use the host API; chat apps on the hosted connector are approved on the host's approval page. For an app the record does not list yet, a client ID the host does not accept gets `404`, and a service or the host's own pages gets `422 refused`. A record lists at most 20 apps that have not used it, and one more gets `422 refused`. A disconnected app that has not used the record still counts. A disconnected app that is not a main app gets `422 refused` until it is connected again. A disconnected main app is answered unchanged, with `state` `disconnected`.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control. A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -2780,6 +3009,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -2792,7 +3024,7 @@
           "apps"
         ],
         "summary": "Remove main-app status",
-        "description": "Remove the main-app mark from an app. The last connected main app keeps its mark.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control. A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
+        "description": "Remove the main-app mark from an app. The last connected main app that has used the record keeps its mark. A main app approved ahead that has not used the record does not count, so it never stands in for the owner's way in.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control. A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -2843,6 +3075,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -2890,6 +3125,9 @@
           "404": {
             "$ref": "#/components/responses/Error404"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -2935,6 +3173,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -3015,6 +3256,9 @@
           "404": {
             "$ref": "#/components/responses/Error404"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -3026,7 +3270,7 @@
           "shared"
         ],
         "summary": "Add a shared record",
-        "description": "Add a record within the caller's data categories. A coach adds notes and programming, the training the coach plans. An app adds its own records, and a service adds measured data.\n\nWho may call: the owner through any app, a coach, or a service. A service is a program that adds data it fetches from providers, such as Garmin. The access filter in the Athletic Standard library checks everything the host returns, so each caller gets only what they are allowed.",
+        "description": "Add a record within the caller's data categories. A coach adds notes and programming, the training the coach plans. An app adds its own records, and a service adds measured data. An app's record must be dated inside the app's data window, and a saved calculation inside the window of each input's category, or the host answers `403`.\n\nWho may call: the owner through any app, a coach, or a service. A service is a program that adds data it fetches from providers, such as Garmin. The access filter in the Athletic Standard library checks everything the host returns, so each caller gets only what they are allowed.",
         "parameters": [
           {
             "name": "id",
@@ -3084,6 +3328,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -3140,6 +3387,9 @@
           "404": {
             "$ref": "#/components/responses/Error404"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -3153,7 +3403,7 @@
           "shared"
         ],
         "summary": "Change a shared record",
-        "description": "Change a record. A coach may change only what they wrote, and a service only what it added. The owner is told of a coach's change.\n\nWho may call: the owner through any app, a coach, or a service. A service is a program that adds data it fetches from providers, such as Garmin. The access filter in the Athletic Standard library checks everything the host returns, so each caller gets only what they are allowed.",
+        "description": "Change a record. A coach may change only what they wrote, and a service only what it added. An app may change only a record it can see. Any other gets the answer a missing record gets, `404` for a well-formed request, whatever data it sends. Each part the app cannot read keeps its stored value. An app that moves a record to a day outside its data window, or so that a part it reads would be hidden or a hidden part shown, gets `403`. The owner is told of a coach's change.\n\nWho may call: the owner through any app, a coach, or a service. A service is a program that adds data it fetches from providers, such as Garmin. The access filter in the Athletic Standard library checks everything the host returns, so each caller gets only what they are allowed.",
         "parameters": [
           {
             "name": "id",
@@ -3220,6 +3470,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -3302,6 +3555,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -3315,7 +3571,7 @@
           "shared"
         ],
         "summary": "Delete a shared record",
-        "description": "Delete a record. A service may delete only what it added, and an app only records in its data categories. A coach withdraws a record instead.\n\nWho may call: the owner through any app, a coach, or a service. A service is a program that adds data it fetches from providers, such as Garmin. The access filter in the Athletic Standard library checks everything the host returns, so each caller gets only what they are allowed.",
+        "description": "Delete a record. A service may delete only what it added. An app may delete only a record it can see, and any other gets `404`, as a missing record does. A deletion takes every part of the record, extensions too, so the app needs `read` and `delete` on the category of each part, at that part's level. A coach withdraws a record instead.\n\nWho may call: the owner through any app, a coach, or a service. A service is a program that adds data it fetches from providers, such as Garmin. The access filter in the Athletic Standard library checks everything the host returns, so each caller gets only what they are allowed.",
         "parameters": [
           {
             "name": "id",
@@ -3383,6 +3639,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -3438,6 +3697,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -3519,6 +3781,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -3546,6 +3811,12 @@
           },
           "401": {
             "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -3617,6 +3888,9 @@
           "404": {
             "$ref": "#/components/responses/Error404"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -3672,6 +3946,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -3729,6 +4006,9 @@
           "404": {
             "$ref": "#/components/responses/Error404"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -3775,6 +4055,9 @@
           "404": {
             "$ref": "#/components/responses/Error404"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -3820,6 +4103,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -3892,6 +4178,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -3962,6 +4251,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -4034,8 +4326,640 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/mcp": {
+      "post": {
+        "operationId": "sendMcpMessage",
+        "tags": [
+          "connector"
+        ],
+        "summary": "Send an MCP message",
+        "description": "Send one Model Context Protocol message from a chat app, such as `tools/call`. The host answers MCP 2026-07-28 and the earlier versions, such as 2025-11-25, which keep a session in `Mcp-Session-Id`. Every `ath` command is a tool. The first call from an app the athlete has not approved answers with a link to the approval page. Then each call runs on the athlete's linked computer while it is connected, or else on the copy on this host, and the summary says which one answered. A tool never names a file, and a tool that needs a secret or a sign-in is refused. The token goes no further than the host.\n\nWho may call: a person signed in to a chat app. The access token's audience is the `/mcp` address, not the host API's, and any app the sign-in provider registered may call. The athlete approves each app on the approval page before it reads or saves anything.",
+        "requestBody": {
+          "required": true,
+          "description": "One JSON-RPC message of the Model Context Protocol. MCP's own specification gives its shape.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer: one JSON-RPC message, or an event stream of them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/event-stream": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      },
+      "get": {
+        "operationId": "openMcpStream",
+        "tags": [
+          "connector"
+        ],
+        "summary": "Open an MCP event stream",
+        "description": "Open the event stream of an MCP session, on the versions before 2026-07-28. The host sends requests to the app on it, such as a form the athlete fills in.\n\nWho may call: a person signed in to a chat app. The access token's audience is the `/mcp` address, not the host API's, and any app the sign-in provider registered may call. The athlete approves each app on the approval page before it reads or saves anything.",
+        "responses": {
+          "200": {
+            "description": "The answer: one JSON-RPC message, or an event stream of them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/event-stream": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "endMcpSession",
+        "tags": [
+          "connector"
+        ],
+        "summary": "End an MCP session",
+        "description": "End an MCP session, on the versions before 2026-07-28.\n\nWho may call: a person signed in to a chat app. The access token's audience is the `/mcp` address, not the host API's, and any app the sign-in provider registered may call. The athlete approves each app on the approval page before it reads or saves anything.",
+        "responses": {
+          "202": {
+            "description": "Success."
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/links": {
+      "get": {
+        "operationId": "linkComputer",
+        "tags": [
+          "connector"
+        ],
+        "summary": "Link a computer",
+        "description": "Open the WebSocket a computer keeps open so chat reaches the record on it (`ath mcp link`). Only a token issued to the computer app that `/v1/capabilities` names as `computer_client_id` links; another app's token gets `403`, and a host that names no computer app links none. The computer's first message is `hello`, with the link protocol, the record's database ID, and the computer's link identity, a random ID that `ath mcp link` makes each time it runs, and the host answers `welcome`. The computer that last ran `ath mcp link` for a record keeps its link: its hello has `new_link` true, and the host closes a link another computer holds with code 4003. A hello from `ath mcp link --run` with another identity is closed with code 4003 too, so an old computer that wakes never takes the link back. One with an identity that finds no row for the record, as after the computer that held the link said goodbye, is closed with code 4002, and only `ath mcp link` links it again. A hello without an identity links only while no computer with one holds the record. The host then sends each chat call as `call` and waits for `done`. It sends `ping` every 30 seconds, and the computer answers each one, also while a call runs; a link silent for three pings is closed with code 4004. Calls to one computer run one at a time, and a call that does not get its turn within a minute is refused as busy, with nothing sent. A computer on another link protocol is closed with code 4000 and a reason that asks to update `ath`; one the athlete unlinked on the account page, or whose record the athlete deleted there, with code 4001; one of a person whose account was deleted, until they sign in on the host's own pages, such as the account page, with code 4002; one past `limits.computer_links_per_person`, with code 4005. For `ath mcp unlink` the computer sends `goodbye` in place of `hello`, with the record's database ID and its link identity. The host links nothing for it and never ends another computer's link. It forgets the link only when the row names that computer, and closes with code 4006 and a reason that says what it did. The computer may then link again later. A live link that the computer closes with code 4006 is forgotten the same way.\n\nWho may call: any signed-in person. The request carries an access token, a short-lived key that the host's sign-in provider gives an app.",
+        "responses": {
+          "101": {
+            "description": "The WebSocket is open. Each message is one JSON text frame."
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/account": {
+      "get": {
+        "operationId": "getAccountPage",
+        "tags": [
+          "account"
+        ],
+        "summary": "Show the account page",
+        "description": "Show the athlete's account page: the approved chat apps, with a button to withdraw each, the linked computers, with a button to unlink each, the consents, each copy of a record on this host, with a button to delete each, any deletion that did not finish, with a button to finish it, and who runs the host. A copy the host cannot read is named with a notice. Without a session, the page sends the browser to sign in.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "A page.",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/account/sign-in": {
+      "get": {
+        "operationId": "startPageSignIn",
+        "tags": [
+          "account"
+        ],
+        "summary": "Start a page sign-in",
+        "description": "Send the browser to the sign-in provider, with an authorization code request, PKCE with S256, and the host's own app for its pages. A cookie ties the sign-in to this browser.\n\nWho may call: anyone. No access token is needed.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "next",
+            "in": "query",
+            "required": false,
+            "description": "The account page to show after the sign-in, such as `/account/approve?request=…`.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Go to another page.",
+            "headers": {
+              "Location": {
+                "description": "The page to go to.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/account/callback": {
+      "get": {
+        "operationId": "finishPageSignIn",
+        "tags": [
+          "account"
+        ],
+        "summary": "Finish a page sign-in",
+        "description": "Take the code the provider sends back, exchange it, check the token, and start a session of 30 minutes in a Secure, HttpOnly, SameSite cookie. Then send the browser on to the page it came from.\n\nWho may call: anyone. No access token is needed.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "description": "The code the sign-in provider gives.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "description": "The value the host sent with the sign-in, which ties the reply to it.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "iss",
+            "in": "query",
+            "required": false,
+            "description": "The sign-in provider that answered (RFC 9207). A reply from another one is refused.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
+            "description": "Why the sign-in did not finish.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Go to another page.",
+            "headers": {
+              "Location": {
+                "description": "The page to go to.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/account/approve": {
+      "get": {
+        "operationId": "getApprovalPage",
+        "tags": [
+          "account"
+        ],
+        "summary": "Show the approval page",
+        "description": "Show the approval and consent page for one chat app: the app's name, which record, the three levels (full access, read only, or chosen data categories), what the athlete agrees to, and who runs the host. The link works for one day, and only for the person whose chat app asked.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "request",
+            "in": "query",
+            "required": true,
+            "description": "The code from the approval link a chat app's first call returned.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page.",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      },
+      "post": {
+        "operationId": "approveChatApp",
+        "tags": [
+          "account"
+        ],
+        "summary": "Approve a chat app",
+        "description": "Keep the athlete's choice for one chat app and one record, and the consent: the version of the wording, the SHA-256 of its text, the operator's disclosure as shown, and the time. The link then stops working.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "An HTML form from the host's own page.",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A page.",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/account/apps/withdraw": {
+      "post": {
+        "operationId": "withdrawChatApp",
+        "tags": [
+          "account"
+        ],
+        "summary": "Withdraw a chat app",
+        "description": "Withdraw a chat app's approval for one record, and its consent. A save that waits on the copy on this host fails.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "An HTML form from the host's own page.",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Go to another page.",
+            "headers": {
+              "Location": {
+                "description": "The page to go to.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/account/computers/unlink": {
+      "post": {
+        "operationId": "unlinkComputer",
+        "tags": [
+          "account"
+        ],
+        "summary": "Unlink a computer",
+        "description": "Unlink a computer and close its link now. The host refuses it until the athlete allows it again. A computer whose record the athlete deleted is listed as unlinked too.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "An HTML form from the host's own page.",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/ComputerForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Go to another page.",
+            "headers": {
+              "Location": {
+                "description": "The page to go to.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/account/computers/allow": {
+      "post": {
+        "operationId": "allowComputer",
+        "tags": [
+          "account"
+        ],
+        "summary": "Allow a computer again",
+        "description": "Let an unlinked computer link again, also one whose record the athlete deleted. The computer links again when the athlete runs `ath mcp link` on it.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "An HTML form from the host's own page.",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/ComputerForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Go to another page.",
+            "headers": {
+              "Location": {
+                "description": "The page to go to.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/account/invitation": {
+      "post": {
+        "operationId": "useInvitation",
+        "tags": [
+          "account"
+        ],
+        "summary": "Use an invitation",
+        "description": "Use an invitation code from `ath-host invite`, on a host that takes people by invitation (`open_enrollment` false). The host then knows the person, as when they create a record with the code, so they can link a computer and approve chat apps without a copy of a record on the host. The code is used up.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "An HTML form from the host's own page.",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/UseInvitationForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A page.",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/account/export": {
+      "get": {
+        "operationId": "exportAccount",
+        "tags": [
+          "account"
+        ],
+        "summary": "Download an account's data",
+        "description": "Download a zip of everything this host holds about the signed-in person: each copy of a record on this host as a package, in `records/<athlete id>.zip`, and `directory.json` with the host's own rows about them, such as each copy with its state, grants, read counts, also of the records they deleted, apps, chat app approvals, consents, computer links, and the audit log of their records (spec section 15.4). Two copies of one record are both there, and so are copies that moved away or are arriving. A copy the host cannot read or pack is named in `directory.json` with a plain reason, and `INCOMPLETE.txt` at the top of the zip says the download is not complete.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The complete package as a zip.",
+            "headers": {
+              "x-manifest-digest": {
+                "description": "The SHA-256 of the package's `export-manifest.json`, as 64 lowercase hexadecimal digits.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/account/records/delete": {
+      "post": {
+        "operationId": "deleteAccountRecord",
+        "tags": [
+          "account"
+        ],
+        "summary": "Delete a whole record",
+        "description": "Delete one copy of the person's record on this host, named by its athlete ID, or a record on a linked computer, named by its database ID: its photos, its storage, its directory rows, the copies a restore, a migration, or a move kept, and its chat app approvals and consents. Its computer link stays, unlinked, so a computer that was asleep is refused with code 4001 when it wakes, until the athlete chooses Allow again. While another copy of the same record stays on this host, the approvals, consents, and link stay for it. When they go with the deletion, the host withdraws the record's chat app approvals and consents, and unlinks its computer, before it deletes any part of the record. So a deletion that stops partway leaves nothing that a chat app can reach through the host. The host saves the deletion before it starts, so a deletion that stops partway is finished when the host starts, or when the athlete sends the form again. The page then names what was deleted and what is left. A deletion record keeps what was deleted and when, without health data. The record's read counts stay, for the operator's breach report and the person's download: IDs, data categories, days, and counts, with no values. Backups that hold it go when they are older than `backup_retention_days`. The record on the athlete's own computer stays.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "An HTML form from the host's own page.",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteRecordForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A page.",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/account/delete": {
+      "post": {
+        "operationId": "deleteAccount",
+        "tags": [
+          "account"
+        ],
+        "summary": "Delete an account",
+        "description": "Delete every copy and record of the person, as deleting a record does, with a deletion record for each, and then everything else this host holds about them: grants and guardianships they hold, invitations, remembered answers, every computer link, and their sign-in on the host's pages. Before it deletes any part of any record, the host withdraws the chat app approvals and consents of every record, and unlinks their computers. If it cannot do that for one record, it still deletes the other records, but it deletes nothing more of that one. A chat app, an app of the host API, or a computer that still holds a sign-in cannot make the person again. Until the person signs in on the host's own pages, such as the account page, chat apps and host API apps get `403 permission_denied`, and a computer's link is refused with code 4002. After that sign-in, the person approves each chat app again and runs `ath mcp link` on each computer. The read counts of their records, and of other people's records they read, stay for the operator's breach report: IDs, data categories, days, and counts, with no values. When a record cannot be deleted, the account stays, the page names what was deleted and what is left, and the host finishes the deletion when it starts, or when the athlete sends the form again.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "An HTML form from the host's own page.",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A page.",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/account/sign-out": {
+      "post": {
+        "operationId": "signOutOfPages",
+        "tags": [
+          "account"
+        ],
+        "summary": "Sign out of the pages",
+        "description": "End the session of the host's pages.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "An HTML form from the host's own page.",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/SignOutForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A page.",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         }
       }
@@ -4102,6 +5026,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -4172,6 +5099,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -4240,6 +5170,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -4310,6 +5243,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -4359,6 +5295,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -4416,6 +5355,9 @@
           },
           "413": {
             "$ref": "#/components/responses/Error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -4779,6 +5721,7 @@
           "code": {
             "type": "string",
             "enum": [
+              "rate_limited",
               "sign_in_required",
               "permission_denied",
               "app_disconnected",
@@ -4828,6 +5771,13 @@
           "resource_name": {
             "type": "string",
             "minLength": 1
+          },
+          "scopes_supported": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
         "required": [
@@ -4879,6 +5829,9 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
+          },
+          "connector": {
+            "$ref": "#/components/schemas/ConnectorCapabilities"
           }
         },
         "required": [
@@ -4888,6 +5841,271 @@
           "permissions",
           "operator_disclosure",
           "open_enrollment"
+        ],
+        "additionalProperties": false
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "status",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "ReadyCheck": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "directory",
+              "storage",
+              "sign_in"
+            ]
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "problem": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "name",
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "Ready": {
+        "type": "object",
+        "properties": {
+          "ready": {
+            "type": "boolean"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReadyCheck"
+            }
+          }
+        },
+        "required": [
+          "ready",
+          "checks"
+        ],
+        "additionalProperties": false
+      },
+      "ConnectorCapabilities": {
+        "type": "object",
+        "properties": {
+          "mcp": {
+            "type": "string",
+            "minLength": 1
+          },
+          "protected_resource": {
+            "type": "string",
+            "minLength": 1
+          },
+          "links": {
+            "type": "string",
+            "minLength": 1
+          },
+          "link_protocol": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "account": {
+            "type": "string",
+            "minLength": 1
+          },
+          "computer_client_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "mcp",
+          "protected_resource",
+          "links",
+          "link_protocol",
+          "account"
+        ],
+        "additionalProperties": false
+      },
+      "ApproveForm": {
+        "type": "object",
+        "properties": {
+          "csrf": {
+            "type": "string",
+            "minLength": 1
+          },
+          "request": {
+            "type": "string",
+            "minLength": 1
+          },
+          "record": {
+            "type": "string",
+            "minLength": 1
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "full",
+              "read-only",
+              "choose"
+            ]
+          },
+          "share": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            }
+          },
+          "changes": {
+            "type": "string",
+            "minLength": 1
+          },
+          "consent": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "csrf",
+          "request",
+          "record",
+          "level",
+          "consent"
+        ],
+        "additionalProperties": false
+      },
+      "WithdrawForm": {
+        "type": "object",
+        "properties": {
+          "csrf": {
+            "type": "string",
+            "minLength": 1
+          },
+          "client_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "record": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "csrf",
+          "client_id",
+          "record"
+        ],
+        "additionalProperties": false
+      },
+      "ComputerForm": {
+        "type": "object",
+        "properties": {
+          "csrf": {
+            "type": "string",
+            "minLength": 1
+          },
+          "link_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "csrf",
+          "link_id"
+        ],
+        "additionalProperties": false
+      },
+      "SignOutForm": {
+        "type": "object",
+        "properties": {
+          "csrf": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "csrf"
+        ],
+        "additionalProperties": false
+      },
+      "UseInvitationForm": {
+        "type": "object",
+        "properties": {
+          "csrf": {
+            "type": "string",
+            "minLength": 1
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "csrf",
+          "code"
+        ],
+        "additionalProperties": false
+      },
+      "DeleteRecordForm": {
+        "type": "object",
+        "properties": {
+          "csrf": {
+            "type": "string",
+            "minLength": 1
+          },
+          "athlete": {
+            "type": "string",
+            "minLength": 1
+          },
+          "record": {
+            "type": "string",
+            "minLength": 1
+          },
+          "confirm": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "csrf",
+          "confirm"
+        ],
+        "additionalProperties": false
+      },
+      "DeleteAccountForm": {
+        "type": "object",
+        "properties": {
+          "csrf": {
+            "type": "string",
+            "minLength": 1
+          },
+          "confirm": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "csrf",
+          "confirm"
         ],
         "additionalProperties": false
       },
@@ -5594,6 +6812,9 @@
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
             "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+          },
+          "used": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -7136,7 +8357,8 @@
           "event",
           "approval",
           "calculation_result",
-          "device_recording"
+          "device_recording",
+          "nutrition_target"
         ]
       },
       "ErasureReasonCode": {
@@ -7304,6 +8526,103 @@
                           "communication": {
                             "type": "string",
                             "minLength": 1
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "equipment": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "detail": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "place": {
+                              "type": "string",
+                              "enum": [
+                                "home",
+                                "gym",
+                                "work",
+                                "outdoors"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "name"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "training_schedule": {
+                        "type": "object",
+                        "properties": {
+                          "days_per_week": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 7
+                          },
+                          "session_duration_s": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "preferred_days": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "monday",
+                                "tuesday",
+                                "wednesday",
+                                "thursday",
+                                "friday",
+                                "saturday",
+                                "sunday"
+                              ]
+                            }
+                          },
+                          "note": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "nutrition": {
+                        "type": "object",
+                        "properties": {
+                          "diets": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "food_allergies": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "food_intolerances": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "foods_avoided": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            }
                           }
                         },
                         "additionalProperties": false
@@ -16763,6 +18082,243 @@
                       "window_ms",
                       "reading_count",
                       "blocks"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "record_id",
+                  "created_at",
+                  "current_revision",
+                  "is_deleted",
+                  "record_type",
+                  "data"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "record_id": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                    "description": "Stable UUIDv7 record ID"
+                  },
+                  "created_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                    "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+                  },
+                  "current_revision": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "is_deleted": {
+                    "type": "boolean"
+                  },
+                  "extensions": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/athleticstandard.__schema0"
+                    }
+                  },
+                  "record_type": {
+                    "type": "string",
+                    "const": "nutrition_target"
+                  },
+                  "data": {
+                    "type": "object",
+                    "properties": {
+                      "authorship": {
+                        "type": "object",
+                        "properties": {
+                          "author": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "author_type": {
+                                    "type": "string",
+                                    "const": "athlete"
+                                  }
+                                },
+                                "required": [
+                                  "author_type"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "author_type": {
+                                    "type": "string",
+                                    "const": "agent"
+                                  },
+                                  "agent": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "agent_version": {
+                                    "type": "string",
+                                    "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                                  },
+                                  "model": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "model_version": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": [
+                                  "author_type",
+                                  "agent",
+                                  "model"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "author_type": {
+                                    "type": "string",
+                                    "const": "tool"
+                                  },
+                                  "tool": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "tool_version": {
+                                    "type": "string",
+                                    "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                                  },
+                                  "calculation_version": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": [
+                                  "author_type",
+                                  "tool",
+                                  "tool_version",
+                                  "calculation_version"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "author_type": {
+                                    "type": "string",
+                                    "const": "coach"
+                                  },
+                                  "coach": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "coach_id": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  }
+                                },
+                                "required": [
+                                  "author_type",
+                                  "coach",
+                                  "coach_id"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "authored_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                            "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+                          },
+                          "evidence": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "record_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                  "description": "Stable UUIDv7 record ID"
+                                },
+                                "revision": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "record_id",
+                                "revision"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "content_version": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "draft",
+                              "active",
+                              "completed",
+                              "superseded",
+                              "cancelled"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "author",
+                          "authored_at",
+                          "evidence",
+                          "content_version",
+                          "status"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "nutrient_name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "amount": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "unit": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "effective_date": {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                        "description": "ISO 8601 calendar date"
+                      },
+                      "note": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "authorship",
+                      "nutrient_name",
+                      "amount",
+                      "unit",
+                      "effective_date"
                     ],
                     "additionalProperties": false
                   }
@@ -17495,6 +19051,103 @@
                           }
                         },
                         "additionalProperties": false
+                      },
+                      "equipment": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "detail": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "place": {
+                              "type": "string",
+                              "enum": [
+                                "home",
+                                "gym",
+                                "work",
+                                "outdoors"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "name"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "training_schedule": {
+                        "type": "object",
+                        "properties": {
+                          "days_per_week": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 7
+                          },
+                          "session_duration_s": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "preferred_days": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "monday",
+                                "tuesday",
+                                "wednesday",
+                                "thursday",
+                                "friday",
+                                "saturday",
+                                "sunday"
+                              ]
+                            }
+                          },
+                          "note": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "nutrition": {
+                        "type": "object",
+                        "properties": {
+                          "diets": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "food_allergies": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "food_intolerances": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "foods_avoided": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          }
+                        },
+                        "additionalProperties": false
                       }
                     },
                     "additionalProperties": false
@@ -29786,6 +31439,348 @@
                       "window_ms",
                       "reading_count",
                       "blocks"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "extensions": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/athleticstandard.__schema0"
+                    }
+                  }
+                },
+                "required": [
+                  "record_id",
+                  "revision",
+                  "previous_revision",
+                  "became_known_at",
+                  "became_known_at_basis",
+                  "changed_by",
+                  "record_type",
+                  "data"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "record_id": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                    "description": "Stable UUIDv7 record ID"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "previous_revision": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "became_known_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                    "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+                  },
+                  "became_known_at_basis": {
+                    "type": "string",
+                    "enum": [
+                      "local_write",
+                      "provider_import",
+                      "package_restore",
+                      "package_merge"
+                    ]
+                  },
+                  "changed_by": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "author_type": {
+                            "type": "string",
+                            "const": "athlete"
+                          }
+                        },
+                        "required": [
+                          "author_type"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "author_type": {
+                            "type": "string",
+                            "const": "agent"
+                          },
+                          "agent": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "agent_version": {
+                            "type": "string",
+                            "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                          }
+                        },
+                        "required": [
+                          "author_type",
+                          "agent"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "author_type": {
+                            "type": "string",
+                            "const": "tool"
+                          },
+                          "tool": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "tool_version": {
+                            "type": "string",
+                            "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                          }
+                        },
+                        "required": [
+                          "author_type",
+                          "tool",
+                          "tool_version"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "author_type": {
+                            "type": "string",
+                            "const": "coach"
+                          },
+                          "coach": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "coach_id": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                          }
+                        },
+                        "required": [
+                          "author_type",
+                          "coach",
+                          "coach_id"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "record_type": {
+                    "type": "string",
+                    "const": "nutrition_target"
+                  },
+                  "data": {
+                    "type": "object",
+                    "properties": {
+                      "authorship": {
+                        "type": "object",
+                        "properties": {
+                          "author": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "author_type": {
+                                    "type": "string",
+                                    "const": "athlete"
+                                  }
+                                },
+                                "required": [
+                                  "author_type"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "author_type": {
+                                    "type": "string",
+                                    "const": "agent"
+                                  },
+                                  "agent": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "agent_version": {
+                                    "type": "string",
+                                    "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                                  },
+                                  "model": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "model_version": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": [
+                                  "author_type",
+                                  "agent",
+                                  "model"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "author_type": {
+                                    "type": "string",
+                                    "const": "tool"
+                                  },
+                                  "tool": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "tool_version": {
+                                    "type": "string",
+                                    "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                                  },
+                                  "calculation_version": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": [
+                                  "author_type",
+                                  "tool",
+                                  "tool_version",
+                                  "calculation_version"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "author_type": {
+                                    "type": "string",
+                                    "const": "coach"
+                                  },
+                                  "coach": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "coach_id": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  }
+                                },
+                                "required": [
+                                  "author_type",
+                                  "coach",
+                                  "coach_id"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "authored_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                            "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+                          },
+                          "evidence": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "record_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                  "description": "Stable UUIDv7 record ID"
+                                },
+                                "revision": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "record_id",
+                                "revision"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "content_version": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "draft",
+                              "active",
+                              "completed",
+                              "superseded",
+                              "cancelled"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "author",
+                          "authored_at",
+                          "evidence",
+                          "content_version",
+                          "status"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "nutrient_name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "amount": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "unit": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "effective_date": {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                        "description": "ISO 8601 calendar date"
+                      },
+                      "note": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "authorship",
+                      "nutrient_name",
+                      "amount",
+                      "unit",
+                      "effective_date"
                     ],
                     "additionalProperties": false
                   },
@@ -30523,7 +32518,7 @@
         }
       },
       "Error403": {
-        "description": "`permission_denied`: the route or permission is not the caller's. `app_disconnected`: the owner disconnected this app from the record.",
+        "description": "`permission_denied`: the route or permission is not the caller's, or the person deleted their account on this host and has not signed in on the host's own pages since. `app_disconnected`: the owner disconnected this app from the record.",
         "content": {
           "application/json": {
             "schema": {
@@ -30564,6 +32559,16 @@
       },
       "Error422": {
         "description": "`refused`: the library refused the change.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error429": {
+        "description": "`rate_limited`: the person or the address made more requests, or sent more bytes, than the host takes in a minute. `Retry-After` says how many seconds to wait.",
         "content": {
           "application/json": {
             "schema": {

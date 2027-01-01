@@ -117,10 +117,12 @@ The values depend on the host. Call `addSource` again, and the number of records
 
 The first app the athlete uses with a record becomes its first main app, which has the whole record. Any other app the athlete signs in with sees only the [data categories](/reference/format/data-categories/index) the athlete approved for it. Until the athlete approves, `records(athleteId)` and the other owner calls fail with the host code `app_limited`.
 
+The athlete can approve your app ahead, from a main app, before your app first opens the record. They name your app by the client ID the host's sign-in provider gave it. Your app then gets what was approved from its first call, with nothing to ask.
+
 - `requestAppAccess(athleteId, access)` asks the athlete for categories. `checkAppPermissions(permissions)` finds a request the host would refuse before you send it.
 - An approved app reads with `sharedRecordsJson(athleteId)` and writes with `prepareSharedRecordCreation`. A shared record leaves out every part the app may not see, so it can lack fields a full record needs. For that reason, the shared reads return the host's JSON rather than record types.
 
-A main app can do more. It can approve other apps, share with a coach by category, and run the yearly access review. It can also set up a guardian for a young athlete.
+A main app can do more. It can approve other apps, also before they first open the record, share with a coach by category, and run the yearly access review. It can also set up a guardian for a young athlete.
 
 [Ask for access](/developers/host/ask-for-access) explains the flow, and the [host client reference](/developers/api/phone/host-client) lists every call.
 

@@ -1,6 +1,6 @@
 ---
 title: "device_recording"
-description: "What a device_recording record holds, its class, and every field of its data, with each field's type and whether it is required."
+description: "What a device_recording record holds, which kind of record it is, and every field of its data, with each field's type and whether it is required."
 keywords: ["device_recording", "device recording record", "measured data", "record fields"]
 ---
 
@@ -84,7 +84,7 @@ These are the fields of the record's `data`. Every record also has the [fields a
   The source worked these values out instead of measuring them, such as a rowing machine's watts from pace.
 </ResponseField>
 
-<ResponseField name="pauses" type="list of object">
+<ResponseField name="pauses" type="list of objects">
   The times the device's timer was stopped. A pause is not a gap and not a zero.
 </ResponseField>
 
@@ -96,7 +96,7 @@ These are the fields of the record's `data`. Every record also has the [fields a
   When the timer started again, in milliseconds after the recording's `start_at`. Not before `start_offset_ms`.
 </ResponseField>
 
-<ResponseField name="blocks" type="list of object" required>
+<ResponseField name="blocks" type="list of objects" required>
   The blocks that hold this revision's readings, each once, in window and part order.
 </ResponseField>
 

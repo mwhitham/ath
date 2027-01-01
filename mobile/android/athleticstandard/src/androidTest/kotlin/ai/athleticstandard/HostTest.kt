@@ -9,6 +9,7 @@ import ai.athleticstandard.core.RecordType
 import ai.athleticstandard.core.SourceData
 import ai.athleticstandard.core.SourceType
 import ai.athleticstandard.host.AuthorizationBrowser
+import ai.athleticstandard.host.ConnectorCapabilities
 import ai.athleticstandard.host.HostClient
 import ai.athleticstandard.host.HostException
 import ai.athleticstandard.host.HostSignIn
@@ -25,11 +26,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -72,6 +76,42 @@ class HostTest {
         signIn.signIn(TestBrowser())
         return signIn
     }
+
+    /**
+     * The connector part of [body], read by the public client from a one-reply server on
+     * this device. The test host runs no connector, so this stands in for a host that does.
+     */
+    private fun connectorFrom(body: String): ConnectorCapabilities? =
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+            val reply = Thread {
+                // A client that fails before it connects leaves accept() waiting until
+                // the server closes. accept() then throws on this thread, where nothing
+                // else would catch it and the test process would stop, so the test
+                // reports the client's own failure instead.
+                try {
+                    server.accept().use { socket ->
+                        val request = socket.getInputStream().bufferedReader()
+                        do {
+                            val line = request.readLine()
+                        } while (!line.isNullOrEmpty())
+                        val bytes = body.toByteArray()
+                        socket.getOutputStream().apply {
+                            write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
+                                "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n").toByteArray())
+                            write(bytes)
+                            flush()
+                        }
+                    }
+                } catch (closed: java.io.IOException) {
+                }
+            }
+            reply.start()
+            try {
+                HostClient("http://127.0.0.1:${server.localPort}") { "" }.capabilities().connector
+            } finally {
+                reply.join(10_000)
+            }
+        }
 
     private fun code(body: () -> Unit): String? = try {
         body()
@@ -293,6 +333,41 @@ class HostTest {
         assertEquals(false, owner.removeMainApp(id, "tracker-app").main)
         assertEquals("app", tracker.athlete(id).role)
         assertEquals("refused", code { owner.removeMainApp(id, "athlete-app") })
+    }
+
+    @Test
+    fun capabilitiesReadTheConnectorOnlyWhenTheHostRunsOne() {
+        // The test host runs no connector.
+        assertNull(HostClient(hostUrl) { "" }.capabilities().connector)
+
+        val capabilities = """"api_version":1,"athleticstandard_version":"3.3.0","storage":"directory",""" +
+            """"permissions":["read_workout_summaries"],"operator_disclosure":"A test host.","open_enrollment":true"""
+        val connector = """"mcp":"https://records.example.org/mcp",""" +
+            """"protected_resource":"https://records.example.org/.well-known/oauth-protected-resource/mcp",""" +
+            """"links":"wss://records.example.org/v1/links","account":"https://records.example.org/account","link_protocol":1"""
+        assertNull(connectorFrom("{$capabilities}"))
+        assertEquals(
+            ConnectorCapabilities("https://records.example.org/mcp",
+                "https://records.example.org/.well-known/oauth-protected-resource/mcp", "wss://records.example.org/v1/links", 1,
+                "https://records.example.org/account", "computer-app"),
+            connectorFrom("""{$capabilities,"connector":{$connector,"computer_client_id":"computer-app"}}"""),
+        )
+        // A host that names no computer app links no computer.
+        val linksNone = connectorFrom("""{$capabilities,"connector":{$connector}}""")
+        assertEquals("https://records.example.org/mcp", linksNone?.mcp)
+        assertNull(linksNone?.computerClientId)
+    }
+
+    @Test
+    fun anAppApprovedAheadIsNotUsedUntilItOpensTheRecord() {
+        val person = "ahead-${UUID.randomUUID()}"
+        val owner = signIn("athlete-app", person).client()
+        val id = owner.createAthlete("Synthetic athlete").athleteId
+        owner.makeMainApp(id, "training-app")
+        fun used() = owner.apps(id).map { it.clientId to it.used }
+        assertEquals(listOf("athlete-app" to true, "training-app" to false), used())
+        signIn("training-app", person).client().recordsJson(id)
+        assertEquals(listOf("athlete-app" to true, "training-app" to true), used())
     }
 
     @Test

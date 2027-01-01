@@ -5,7 +5,7 @@ description: "Every type and call of the Athletic Standard host client for iPhon
 keywords: ["AthleticStandardHost", "ai.athleticstandard.host", "HostClient", "HostSignIn", "ath-host", "OAuth", "Keychain", "Android Keystore", "HostError", "HostException"]
 ---
 
-This page lists every type and call of the Athletic Standard host client for iPhone and Android apps. It is `AthleticStandardHost` in Swift and the package `ai.athleticstandard.host` in Kotlin. The libraries are version 3.2.1, and they read and write records in the record format 3.2.0.
+This page lists every type and call of the Athletic Standard host client for iPhone and Android apps. It is `AthleticStandardHost` in Swift and the package `ai.athleticstandard.host` in Kotlin. The libraries are version 3.3.0, and they read and write records in the record format 3.3.0.
 
 Each item gives the Swift name, the Kotlin name, and one line on what it does. A name shown once is the same in both languages. "Swift only" or "Kotlin only" marks a name that one platform does not have.
 
@@ -44,7 +44,7 @@ OAuth is the standard way an app gets permission to call a server for a person. 
 - `HostClient(baseURL:session:accessToken:)` in Swift, `HostClient(baseUrl, accessToken)` in Kotlin: A client that asks a function for a current token before each request.
 - `HostClient(baseURL:token:session:)`, Swift only: A client with one fixed access token.
 - `protectedResource()`: The host's resource identifier and its sign-in provider. It needs no token.
-- `capabilities()`: The API version, the storage kind, and who runs the host. It needs no token.
+- `capabilities()`: The API version, the storage kind, who runs the host, and its hosted connector, if it runs one. It needs no token.
 - `me()`: The signed-in person and the records they own.
 - `createAthlete(displayName:invitation:)` in Swift, `createAthlete(displayName, invitation)` in Kotlin: Creates an empty record owned by the signed-in person.
 - `athletes()`: The records the signed-in person owns, through this app.
@@ -70,12 +70,12 @@ OAuth is the standard way an app gets permission to call a server for a person. 
 
 ## Apps, sharing, and access
 
-- `apps(athleteID:)` in Swift, `apps(athleteId)` in Kotlin: The apps the owner used with a record, with what each asked for and was approved for.
+- `apps(athleteID:)` in Swift, `apps(athleteId)` in Kotlin: The apps on a record's list, with what each asked for and was approved for. The list holds each app the owner used with the record, and each app approved ahead that has not used it yet.
 - `requestAppAccess(athleteID:access:)` in Swift, `requestAppAccess(athleteId, access)` in Kotlin: An app that is not a main app asks the athlete for categories.
-- `approveApp(athleteID:clientID:access:confirmedRestricted:)` in Swift, `approveApp(athleteId, clientId, access, confirmedRestricted)` in Kotlin: Approves what an app may see and do, from a main app. The approval may trim the request.
-- `makeMainApp(athleteID:clientID:)` in Swift, `makeMainApp(athleteId, clientId)` in Kotlin: Gives an app the whole record, from a main app.
-- `removeMainApp(athleteID:clientID:)` in Swift, `removeMainApp(athleteId, clientId)` in Kotlin: Takes the main-app mark away. The last main app keeps its mark.
-- `disconnectApp(athleteID:clientID:)` in Swift, `disconnectApp(athleteId, clientId)` in Kotlin: Disconnects an app from a record. The last connected app cannot be disconnected.
+- `approveApp(athleteID:clientID:access:confirmedRestricted:)` in Swift, `approveApp(athleteId, clientId, access, confirmedRestricted)` in Kotlin: Approves what an app may see and do, from a main app. The approval may trim the request. It also works ahead, for an app that has not opened the record yet.
+- `makeMainApp(athleteID:clientID:)` in Swift, `makeMainApp(athleteId, clientId)` in Kotlin: Gives an app the whole record, from a main app. It also works ahead, so the new app's first sign-in gets the whole record.
+- `removeMainApp(athleteID:clientID:)` in Swift, `removeMainApp(athleteId, clientId)` in Kotlin: Takes the main-app mark away. The last connected main app that has used the record keeps its mark.
+- `disconnectApp(athleteID:clientID:)` in Swift, `disconnectApp(athleteId, clientId)` in Kotlin: Disconnects an app from a record. The last connected main app that has used the record cannot be disconnected.
 - `connectApp(athleteID:clientID:)` in Swift, `connectApp(athleteId, clientId)` in Kotlin: Connects a disconnected app again, from an app that is still connected.
 - `myAccess(athleteID:)` in Swift, `myAccess(athleteId)` in Kotlin: What the caller may see and do with a record.
 - `freshness(athleteID:)` in Swift, `freshness(athleteId)` in Kotlin: When each category the caller may see last arrived, and how each provider connection stands.
@@ -108,14 +108,15 @@ OAuth is the standard way an app gets permission to call a server for a person. 
 ## Host reply types
 
 - `ProtectedResource`: The host's resource identifier and the sign-in provider that issues tokens for it.
-- `Capabilities`: What a host offers: its API version, storage kind, who runs it, enrollment, categories, and guardian age.
+- `Capabilities`: What a host offers: its API version, storage kind, who runs it, enrollment, categories, guardian age, and its hosted connector. The connector is `nil` in Swift and `null` in Kotlin when the host runs none.
+- `ConnectorCapabilities`: The hosted connector: the address chat apps use, the address of its protected-resource metadata, the address a linked computer keeps open, the version of the link messages, and the account page. It also names the app that `ath mcp link` signs in with, when the host links computers.
 - `Me`: The signed-in person as the host knows them.
 - `CreatedAthlete`: A new, empty record owned by the caller.
 - `OwnedAthlete`: A record the caller owns, with its name and state.
 - `AthleteInfo`: One record's state and the caller's role in it, such as `owner` or `app`.
 - `ChangesPage`: The changes between two database revisions, and whether the list is complete.
 - `ChangesPage.Change` in Swift, `Change` in Kotlin: One change: the database revision, the record, its revision, and the kind of change.
-- `ConnectedApp`: An app the owner used with a record: its state, whether it is a main app, and what it asked for and was approved for.
+- `ConnectedApp`: An app on a record's list: its state, whether it is a main app, what it asked for and was approved for, and whether it has used the record. `used` is false for an app approved ahead that has not opened the record yet. It is `nil` in Swift and `null` in Kotlin from a host older than 3.3.0.
 - `MyAccess`: What the caller may see and do with one record.
 - `Freshness`: When each category last arrived, and how each provider connection stands. It names no devices.
 - `Freshness.CategoryArrival`: When one category last arrived.

@@ -103,6 +103,7 @@ const APP_STATES: &[&str] = &["connected", "disconnected"];
 const CONNECTION_STATES: &[&str] = &["working", "needs_reconnecting", "failing"];
 /// Every stable error code of version 1.
 pub const ERROR_CODES: &[&str] = &[
+    "rate_limited",
     "sign_in_required",
     "permission_denied",
     "app_disconnected",
@@ -458,6 +459,54 @@ model_object! {
         authorization_servers: Vec<String>,
         bearer_methods_supported: Vec<String>,
         resource_name: String,
+        /// The scopes a chat app asks for, for the hosted connector's resource.
+        scopes_supported?: Vec<String>,
+    }
+}
+
+model_object! {
+    /// `GET /v1/health`: the process is up.
+    pub struct Health {
+        status: String = one_of(&["ok"]),
+        /// The `ath-host` version.
+        version: String,
+    }
+}
+
+model_object! {
+    /// One check of `GET /v1/ready`.
+    pub struct ReadyCheck {
+        /// `directory`, `storage`, or `sign_in`.
+        name: String = one_of(&["directory", "storage", "sign_in"]),
+        ok: bool = boolean(),
+        /// What failed, in words. It names no path or address.
+        problem?: String,
+    }
+}
+
+model_object! {
+    /// `GET /v1/ready`: whether the host can serve requests now.
+    pub struct Ready {
+        ready: bool = boolean(),
+        checks: Vec<ReadyCheck>,
+    }
+}
+
+model_object! {
+    /// The hosted connector, when this host runs one (spec section 15).
+    pub struct ConnectorCapabilities {
+        /// The MCP address for chat apps, which is also the audience of their tokens.
+        mcp: String,
+        /// The protected-resource metadata of the MCP address (RFC 9728).
+        protected_resource: String,
+        /// The WebSocket address a linked computer keeps open (`ath mcp link`).
+        links: String,
+        /// The version of the messages on a computer link.
+        link_protocol: u64 = positive_int(),
+        /// The athlete's account page: approved chat apps, linked computers, and consents.
+        account: String,
+        /// The client ID of the public app that `ath mcp link` signs in with.
+        computer_client_id?: String,
     }
 }
 
@@ -473,6 +522,91 @@ model_object! {
         categories?: Vec<Category>,
         /// The age at which a guardian's control passes to the athlete (D346).
         guardian_age?: u64 = positive_int(),
+        /// The hosted connector, its computer links, and its account page. Absent when this host runs none.
+        connector?: ConnectorCapabilities,
+    }
+}
+
+// ---- The connector's page forms ---------------------------------------------------
+
+/// The access levels the approval page offers (spec section 13.1).
+const LEVELS: &[&str] = &["full", "read-only", "choose"];
+
+model_object! {
+    /// `POST /account/approve`: the athlete's choice for one chat app, sent as an HTML form.
+    pub struct ApproveForm {
+        /// The form token of the page session.
+        csrf: String,
+        /// The code from the approval link.
+        request: String,
+        /// The record's database ID.
+        record: String,
+        level: String = one_of(LEVELS),
+        /// A data category, repeated for each one, with `level` `choose`.
+        share?: Vec<Category>,
+        /// `yes` lets the app also add, change, and delete records in the chosen categories.
+        changes?: String,
+        /// `yes`: the athlete agrees to what the page says.
+        consent: String,
+    }
+}
+
+model_object! {
+    /// `POST /account/apps/withdraw`, as an HTML form.
+    pub struct WithdrawForm {
+        csrf: String,
+        client_id: String,
+        /// The record's database ID.
+        record: String,
+    }
+}
+
+model_object! {
+    /// The forms that act on one linked computer, as HTML forms.
+    pub struct ComputerForm {
+        csrf: String,
+        link_id: String,
+    }
+}
+
+model_object! {
+    /// `POST /account/invitation`, as an HTML form.
+    pub struct UseInvitationForm {
+        csrf: String,
+        /// The invitation code from `ath-host invite`.
+        code: String,
+    }
+}
+
+model_object! {
+    /// `POST /account/records/delete`, as an HTML form. It names a copy on
+    /// this host by `athlete`, or a record only on a linked computer by
+    /// `record`. Two copies on the host can share one database ID.
+    pub struct DeleteRecordForm {
+        csrf: String,
+        /// The athlete ID of a copy on this host.
+        athlete?: String,
+        /// The record's database ID. Without `athlete`, it names the record's
+        /// only copy on this host, or else the record on a linked computer.
+        record?: String,
+        /// `yes`: the athlete understands that it cannot be undone.
+        confirm: String,
+    }
+}
+
+model_object! {
+    /// `POST /account/delete`, as an HTML form.
+    pub struct DeleteAccountForm {
+        csrf: String,
+        /// `yes`: the athlete understands that it cannot be undone.
+        confirm: String,
+    }
+}
+
+model_object! {
+    /// `POST /account/sign-out`, as an HTML form.
+    pub struct SignOutForm {
+        csrf: String,
     }
 }
 
@@ -698,12 +832,17 @@ model_object! {
 }
 
 model_object! {
-    /// An app the owner has used with one record (D270).
+    /// An app on one record's list (D270): an app the owner has used with the
+    /// record, or one the athlete approved ahead, before its first use.
     pub struct AppView {
         client_id: String,
         state: String = one_of(APP_STATES),
+        /// When the app joined the list, by its first use or by an approval
+        /// ahead, or when it was last connected again.
         connected_at: String = utc_timestamp(),
-        /// Updated at most once an hour.
+        /// Updated at most once an hour. For an app with `used` false, the same
+        /// as `connected_at`: when the app joined the list, or was last
+        /// connected again.
         last_used_at: String = utc_timestamp(),
         disconnected_at: Option<String> = nullable(utc_timestamp()),
         /// True for the app that made the request.
@@ -716,6 +855,11 @@ model_object! {
         requested?: Vec<CategoryPermission>,
         requested_at?: String = utc_timestamp(),
         approved_at?: String = utc_timestamp(),
+        /// False for an app the athlete approved ahead that has not used this
+        /// record yet. Such an app never counts as the owner's last way in.
+        /// Hosts before 3.3.0 leave it out, and every app they list has used
+        /// the record.
+        used?: bool,
     }
 }
 
@@ -733,6 +877,7 @@ impl AppView {
             requested: app.requested.clone(),
             requested_at: app.requested_at.clone(),
             approved_at: app.approved_at.clone(),
+            used: Some(app.used()),
         }
     }
 }
@@ -1020,6 +1165,17 @@ pub fn named() -> Vec<(&'static str, SchemaRef)> {
         ("ErrorDetail", ErrorDetail::schema()),
         ("ProtectedResource", ProtectedResource::schema()),
         ("Capabilities", Capabilities::schema()),
+        ("Health", Health::schema()),
+        ("ReadyCheck", ReadyCheck::schema()),
+        ("Ready", Ready::schema()),
+        ("ConnectorCapabilities", ConnectorCapabilities::schema()),
+        ("ApproveForm", ApproveForm::schema()),
+        ("WithdrawForm", WithdrawForm::schema()),
+        ("ComputerForm", ComputerForm::schema()),
+        ("SignOutForm", SignOutForm::schema()),
+        ("UseInvitationForm", UseInvitationForm::schema()),
+        ("DeleteRecordForm", DeleteRecordForm::schema()),
+        ("DeleteAccountForm", DeleteAccountForm::schema()),
         ("Me", Me::schema()),
         ("CreatedAthlete", CreatedAthlete::schema()),
         ("AthleteEntry", AthleteEntry::schema()),

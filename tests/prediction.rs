@@ -14,7 +14,7 @@ use athleticstandard::model::{RecordActor, RecordData};
 use athleticstandard::prediction::backtest::{report_path, run_backtest, write_backtest_report, BacktestOptions};
 use athleticstandard::prediction::evidence::{build_evidence, EvidenceRequest};
 use athleticstandard::prediction::grade::{grade_prediction, plan_prediction_grade, GradeRequest, LinkAction};
-use athleticstandard::prediction::predict::{request_prediction, write_prediction};
+use athleticstandard::prediction::predict::{request_prediction, write_prediction, PredictionAgent};
 use athleticstandard::prediction::prediction_evidence;
 use athleticstandard::runtime::model_client::{ModelClient, ModelError, ModelReply, PromptRequest};
 use athleticstandard::store::Store;
@@ -337,14 +337,16 @@ fn a_model_reply_cannot_claim_authorship_or_move_the_benchmark() {
     let evidence = build_evidence(&store, &EvidenceRequest::new("fran", "2026-06-02T00:00:00.000Z")).unwrap();
     let claim = r#"{"authorship":{"author":{"author_type":"athlete"},"authored_at":"2026-06-02T00:00:00.000Z","evidence":[],"content_version":1,"status":"active"},"predicted_score":{"duration_s":280},"confidence":"high","reasoning":"x"}"#;
     let model = FakeModel::answering("m", claim);
-    let error = request_prediction(&evidence, &model, "m", "2026-06-02T00:00:00.000Z").unwrap_err();
+    let error = request_prediction(&evidence, &model, "m", "2026-06-02T00:00:00.000Z", &PredictionAgent::terminal())
+        .unwrap_err();
     assert_eq!(
         error.to_string(),
         "model prediction response cannot set authorship; ath sets the authorship and benchmark"
     );
     let moved = format!(r#"{{"benchmark_definition_id":"{}","predicted_score":{{"duration_s":280}}}}"#, id(0x902));
     let model = FakeModel::answering("m", &moved);
-    let error = request_prediction(&evidence, &model, "m", "2026-06-02T00:00:00.000Z").unwrap_err();
+    let error = request_prediction(&evidence, &model, "m", "2026-06-02T00:00:00.000Z", &PredictionAgent::terminal())
+        .unwrap_err();
     assert!(error.to_string().contains("cannot set benchmark_definition_id"));
 }
 
@@ -355,11 +357,13 @@ fn a_failed_model_call_or_invalid_reply_writes_nothing() {
     let evidence = build_evidence(&store, &EvidenceRequest::new("fran", "2026-06-02T00:00:00.000Z")).unwrap();
     let mut model = FakeModel::default();
     model.replies.insert("m".into(), Err("connection reset".into()));
-    let error = request_prediction(&evidence, &model, "m", "2026-06-02T00:00:00.000Z").unwrap_err();
+    let error = request_prediction(&evidence, &model, "m", "2026-06-02T00:00:00.000Z", &PredictionAgent::terminal())
+        .unwrap_err();
     assert_eq!(error.to_string(), "connection reset");
     assert_eq!(model.requests.borrow()[0].model, "m");
     let model = FakeModel::answering("m", r#"{"predicted_score":{"duration_s":280}}"#);
-    let error = request_prediction(&evidence, &model, "m", "2026-06-02T00:00:00.000Z").unwrap_err();
+    let error = request_prediction(&evidence, &model, "m", "2026-06-02T00:00:00.000Z", &PredictionAgent::terminal())
+        .unwrap_err();
     assert!(matches!(error, Error::Invalid(_)), "{error}");
     assert_eq!(store.database_revision().unwrap(), before);
 }
@@ -370,7 +374,9 @@ fn a_checked_prediction_is_written_as_one_agent_record() {
     let evidence = build_evidence(&store, &EvidenceRequest::new("fran", "2026-06-02T00:00:00.000Z")).unwrap();
     let reply = "```json\n{\"predicted_score\":{\"duration_s\":280},\"predicted_range\":{\"low\":{\"duration_s\":270},\"high\":{\"duration_s\":290}},\"confidence\":\"moderate\",\"reasoning\":\"Anchored on the June result.\"}\n```";
     let model = FakeModel::answering("test-model", reply);
-    let preview = request_prediction(&evidence, &model, "test-model", "2026-06-02T00:00:00.000Z").unwrap();
+    let preview =
+        request_prediction(&evidence, &model, "test-model", "2026-06-02T00:00:00.000Z", &PredictionAgent::terminal())
+            .unwrap();
     assert_eq!(model.requests.borrow()[0].user, evidence.model_text());
     assert_eq!(preview.benchmark, "fran");
     assert!(!preview.write_confirmed);
@@ -387,6 +393,29 @@ fn a_checked_prediction_is_written_as_one_agent_record() {
     assert_eq!(saved, &preview.data);
     let revision = store.revisions(&written.record.record_id).unwrap().remove(0);
     assert_eq!(json::to_value(&revision.changed_by)["agent"], "ath-terminal");
+}
+
+/// A prediction an AI app asks for through the connector names that app, with
+/// its version, as its agent, in the record and in its revision; the model is
+/// named apart (spec section 12.8).
+#[test]
+fn a_prediction_an_ai_app_asks_for_names_that_app() {
+    let (_directory, mut store) = replay_database();
+    let evidence = build_evidence(&store, &EvidenceRequest::new("fran", "2026-06-02T00:00:00.000Z")).unwrap();
+    let reply = "{\"predicted_score\":{\"duration_s\":280},\"confidence\":\"moderate\",\"reasoning\":\"Anchored on the June result.\"}";
+    let model = FakeModel::answering("test-model", reply);
+    let agent = PredictionAgent { name: "claude-code".into(), version: Some("2.1.4".into()) };
+    let preview = request_prediction(&evidence, &model, "test-model", "2026-06-02T00:00:00.000Z", &agent).unwrap();
+    let author = json::to_value(&preview.data.authorship.author);
+    assert_eq!((author["agent"].as_str(), author["agent_version"].as_str()), (Some("claude-code"), Some("2.1.4")));
+    assert_eq!(author["model"], "test-model");
+    let written = write_prediction(&mut store, &preview).unwrap();
+    let revision = store.revisions(&written.record.record_id).unwrap().remove(0);
+    let changed_by = json::to_value(&revision.changed_by);
+    assert_eq!(
+        (changed_by["agent"].as_str(), changed_by["agent_version"].as_str()),
+        (Some("claude-code"), Some("2.1.4"))
+    );
 }
 
 fn tool_actor() -> RecordActor {

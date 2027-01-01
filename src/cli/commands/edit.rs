@@ -45,6 +45,17 @@ fn check_correctable(store: &Store, record_id: &str, expected: PositiveInteger) 
     }
 }
 
+/// Who makes the change: the AI agent named with `--agent`, with the version
+/// the MCP connector gives, or else the athlete (spec section 12.8).
+fn actor(context: &Context<'_>, args: &Args) -> RecordActor {
+    match args.value("agent") {
+        None => RecordActor::Athlete,
+        Some(agent) => {
+            RecordActor::Agent { agent: agent.to_string(), agent_version: context.services.agent_version.clone() }
+        }
+    }
+}
+
 /// A correction of one record with the expected revision.
 fn correction(record_id: &str, expected: PositiveInteger, data: RecordData, changed_by: RecordActor) -> Changes {
     Changes {
@@ -68,6 +79,7 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let session_id = required_argument(args, "session-id").to_string();
     let expected = expected_revision(args);
     let flags = confirm_flags(args);
+    let actor = actor(context, args);
     with_store(context, args, Open::Write, |context, store, path| {
         let result = read_record(store, &result_id)?
             .filter(|record| record.record_type() == RecordType::BenchmarkResult && !record.is_deleted)
@@ -101,13 +113,10 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
         check_correctable(store, &result.record_id, expected)?;
         let mut linked = data.clone();
         linked.workout_session_id = Some(session.record_id.clone());
-        let applied = store.apply(correction(
-            &result.record_id,
-            expected,
-            RecordData::BenchmarkResult(linked),
-            RecordActor::Athlete,
-        ))?;
+        let applied =
+            store.apply(correction(&result.record_id, expected, RecordData::BenchmarkResult(linked), actor))?;
         let revision = written_revision(&applied.records, &result.record_id)?;
+        context.report(super::shared::applied_value(&applied));
         context.say(&format!("linked {} to {} at revision {revision}", result.record_id, session.record_id))
     })
 }
@@ -117,7 +126,7 @@ pub fn correct(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let record_id = required_argument(args, "record-id").to_string();
     let expected = expected_revision(args);
     let data_text = args.value("data").expect("the parser requires --data").to_string();
-    let agent = args.value("agent").map(ToString::to_string);
+    let actor = actor(context, args);
     let attachments = args.values("attachment");
     let flags = confirm_flags(args);
     with_store(context, args, Open::Write, |context, store, path| {
@@ -128,10 +137,6 @@ pub fn correct(context: &mut Context<'_>, args: &Args) -> CommandResult {
             let reason = error.message.strip_prefix("Invalid JSON: ").unwrap_or(&error.message).to_string();
             refuse(format!("--data is not valid JSON: {reason}"))
         })?;
-        let actor = match agent {
-            None => RecordActor::Athlete,
-            Some(agent) => RecordActor::Agent { agent, agent_version: None },
-        };
         let paths: Vec<PathBuf> = attachments.iter().map(|path| context.resolve(path)).collect();
         let prepared = prepare_attachments(store, &paths, &actor, &time::now_utc())?;
         let mut data = data;
@@ -221,6 +226,7 @@ pub fn correct(context: &mut Context<'_>, args: &Args) -> CommandResult {
         changes.creates = prepared.iter().map(|file| file.new_record()).collect();
         let applied = apply_with_attachments(store, &prepared, changes)?;
         let revision = written_revision(&applied.records, &current.record_id)?;
+        context.report(super::shared::applied_value(&applied));
         context.say(&format!(
             "corrected {} to revision {revision} (database revision {})",
             current.record_id, applied.database_revision
@@ -233,6 +239,7 @@ pub fn delete(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let record_id = required_argument(args, "record-id").to_string();
     let expected = expected_revision(args);
     let flags = confirm_flags(args);
+    let actor = actor(context, args);
     with_store(context, args, Open::Write, |context, store, path| {
         let current = read_record(store, &record_id)?
             .filter(|record| !record.is_deleted)
@@ -254,11 +261,16 @@ pub fn delete(context: &mut Context<'_>, args: &Args) -> CommandResult {
             deletions: vec![Deletion {
                 record_id: current.record_id.clone(),
                 expected_revision: expected.get(),
-                deleted_by: RecordActor::Athlete,
+                deleted_by: actor,
                 deleted_at: None,
             }],
             ..Changes::default()
         })?;
+        context.report(object(vec![
+            ("deleted_record_id", Value::String(current.record_id.clone())),
+            ("database_revision", Value::from(applied.database_revision)),
+            ("retained_history", Value::Bool(true)),
+        ]));
         context.say(&format!(
             "deleted {} at database revision {}; history retained",
             current.record_id, applied.database_revision

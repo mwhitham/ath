@@ -88,6 +88,27 @@ data class Capabilities(
     val categories: List<Category>?,
     /** The age at which a guardian's control passes to the athlete (D346). */
     val guardianAge: Int?,
+    /** The hosted connector, from a host of 3.3.0 or later that runs one. Null when the host runs none. */
+    val connector: ConnectorCapabilities? = null,
+)
+
+/**
+ * The hosted connector in `GET /v1/capabilities`: the address chat apps reach records
+ * through, and the one a computer keeps open after `ath mcp link`.
+ */
+data class ConnectorCapabilities(
+    /** The connector's address for chat apps, which is also the audience of their tokens. */
+    val mcp: String,
+    /** The address of the connector's protected-resource metadata (RFC 9728). */
+    val protectedResource: String,
+    /** The WebSocket address a linked computer keeps open. */
+    val links: String,
+    /** The version of the messages on a computer link. */
+    val linkProtocol: Int,
+    /** The athlete's account page: the approved chat apps, the linked computers, and the consents. */
+    val account: String,
+    /** The client ID of the app that `ath mcp link` signs in with. Null when the host links no computer. */
+    val computerClientId: String? = null,
 )
 data class Me(val principalId: String, val clientId: String, val coachId: String, val athletes: List<String>)
 data class CreatedAthlete(val athleteId: String, val databaseRevision: Long, val operatorDisclosure: String)
@@ -109,15 +130,22 @@ data class AthleteInfo(
 data class Change(val databaseRevision: Long, val recordId: String, val recordRevision: Long, val kind: String)
 data class ChangesPage(val from: Long, val to: Long, val complete: Boolean, val changes: List<Change>)
 
-/** An app the owner used with a record (D270, D343). */
+/**
+ * An app on a record's list (D270, D343): an app the owner used with the record, or one
+ * the athlete approved ahead, before the app first opened it.
+ */
 data class ConnectedApp(
     val clientId: String,
     /** `connected` or `disconnected`. */
     val state: String,
     /** True for the app that made the request. */
     val thisApp: Boolean,
+    /**
+     * When the app joined the record's list, by its first use or by an approval ahead, or
+     * when it was last connected again.
+     */
     val connectedAt: String,
-    /** The host updates it at most once an hour. */
+    /** The host updates it at most once an hour. For an app approved ahead that has not used the record yet, the same as [connectedAt]. */
     val lastUsedAt: String,
     val disconnectedAt: String?,
     /**
@@ -131,6 +159,12 @@ data class ConnectedApp(
     val requested: List<CategoryPermission>?,
     val requestedAt: String?,
     val approvedAt: String?,
+    /**
+     * False for an app the athlete approved ahead that has not used this record yet. Such
+     * an app never counts as the athlete's last way in. Null from a host older than 3.3.0,
+     * where every app on the list has used the record.
+     */
+    val used: Boolean? = null,
 )
 
 /** What the caller may see and do with one record. */
@@ -294,13 +328,8 @@ class HostClient(
     }
 
     /** The API version, the storage kind, and who runs the host. No token. */
-    fun capabilities(): Capabilities {
-        val json = JSONObject(send("GET", listOf("v1", "capabilities"), signedIn = false).text())
-        return Capabilities(json.getInt("api_version"), json.getString("athleticstandard_version"),
-            json.getString("storage"), json.getString("operator_disclosure"), json.getBoolean("open_enrollment"),
-            json.optJSONArray("categories")?.let { names -> names.strings().map { category(it) } },
-            if (json.isNull("guardian_age")) null else json.getInt("guardian_age"))
-    }
+    fun capabilities(): Capabilities =
+        capabilitiesFromJson(send("GET", listOf("v1", "capabilities"), signedIn = false).text())
 
     fun me(): Me {
         val json = JSONObject(send("GET", listOf("v1", "me")).text())
@@ -375,12 +404,21 @@ class HostClient(
     fun export(athleteId: String): ByteArray =
         send("GET", listOf("v1", "athletes", athleteId, "export"), accept = "application/zip")
 
+    /**
+     * The apps on a record's list: each app the owner has used with it, and each app
+     * approved ahead that has not used it yet.
+     */
     fun apps(athleteId: String): List<ConnectedApp> {
         val list = JSONObject(send("GET", listOf("v1", "athletes", athleteId, "apps")).text()).getJSONArray("apps")
         return List(list.length()) { app(list.getJSONObject(it)) }
     }
 
-    /** Disconnect an app from a record (D270). Its next request gets `app_disconnected`. */
+    /**
+     * Disconnect an app from a record (D270). Its next request gets `app_disconnected`. The
+     * last connected main app that has used the record cannot be disconnected: the host
+     * answers `refused`. A main app approved ahead that has not used the record does not
+     * count.
+     */
     fun disconnectApp(athleteId: String, clientId: String): ConnectedApp =
         app(JSONObject(send("DELETE", listOf("v1", "athletes", athleteId, "apps", clientId)).text()).getJSONObject("app"))
 
@@ -403,6 +441,8 @@ class HostClient(
      * the app asked for, which [apps] lists as `requested`. `restrictedCategories` names
      * the categories the athlete must confirm first; pass them as [confirmedRestricted]
      * once the athlete has confirmed each one. The host refuses an approval without them.
+     * The app need not have opened the record yet: approved ahead, its first sign-in reads
+     * what the athlete chose.
      */
     fun approveApp(
         athleteId: String,
@@ -418,14 +458,19 @@ class HostClient(
         return app(JSONObject(send("PUT", path, body = joined(fields)).text()))
     }
 
-    /** Make an app a main app, from a main app. A main app has the whole record. */
+    /**
+     * Make an app a main app, from a main app. A main app has the whole record. The app
+     * need not have opened the record yet: marked ahead, its first sign-in gets the whole
+     * record.
+     */
     fun makeMainApp(athleteId: String, clientId: String): ConnectedApp =
         app(JSONObject(send("PUT", listOf("v1", "athletes", athleteId, "apps", clientId, "main")).text()))
 
     /**
      * Remove the main-app mark from an app, from a main app. The app keeps only what the
-     * athlete approved for it. The last connected main app keeps its mark: the host
-     * answers `refused`.
+     * athlete approved for it. The last connected main app that has used the record keeps
+     * its mark: the host answers `refused`. A main app approved ahead that has not used the
+     * record does not count.
      */
     fun removeMainApp(athleteId: String, clientId: String): ConnectedApp =
         app(JSONObject(send("DELETE", listOf("v1", "athletes", athleteId, "apps", clientId, "main")).text()))
@@ -868,6 +913,7 @@ class HostClient(
         json.optJSONArray("requested")?.let { permissions(it) },
         json.optStringOrNull("requested_at"),
         json.optStringOrNull("approved_at"),
+        if (json.isNull("used")) null else json.getBoolean("used"),
     )
 
     private fun offer(json: JSONObject) = GrantOffer(
@@ -909,10 +955,6 @@ class HostClient(
         json.getString("created_at"),
         json.optStringOrNull("ended_at"),
     )
-
-    /** The generated category a stored name names. */
-    private fun category(name: String): Category =
-        categoryFromName(name) ?: throw JSONException("$name is not a data category")
 
     /** Permissions from the host's JSON, read and checked by the core. */
     private fun permissions(array: JSONArray): List<CategoryPermission> =
@@ -989,6 +1031,24 @@ class HostClient(
 }
 
 internal fun ByteArray.text(): String = decodeToString()
+
+/** `GET /v1/capabilities` from the host's JSON text. */
+internal fun capabilitiesFromJson(text: String): Capabilities {
+    val json = JSONObject(text)
+    return Capabilities(json.getInt("api_version"), json.getString("athleticstandard_version"),
+        json.getString("storage"), json.getString("operator_disclosure"), json.getBoolean("open_enrollment"),
+        json.optJSONArray("categories")?.let { names -> names.strings().map { category(it) } },
+        if (json.isNull("guardian_age")) null else json.getInt("guardian_age"),
+        json.optJSONObject("connector")?.let { connector ->
+            ConnectorCapabilities(connector.getString("mcp"), connector.getString("protected_resource"),
+                connector.getString("links"), connector.getInt("link_protocol"), connector.getString("account"),
+                connector.optStringOrNull("computer_client_id"))
+        })
+}
+
+/** The generated category a stored name names. */
+private fun category(name: String): Category =
+    categoryFromName(name) ?: throw JSONException("$name is not a data category")
 
 internal fun JSONArray.strings(): List<String> = List(length()) { getString(it) }
 

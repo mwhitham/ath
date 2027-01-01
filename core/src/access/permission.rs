@@ -119,6 +119,21 @@ impl AccessDescription {
         self.is_full() || self.permission(category, operation, now).is_some()
     }
 
+    /// Whether the recipient may `operation` in `category` at `level` or a
+    /// lower one at `now`. A permission's level covers every operation it
+    /// lists, so a route, which is `location` at the detail level, needs more
+    /// than `location` at the summary level.
+    pub fn allows_at(&self, category: Category, level: DetailLevel, operation: AccessOperation, now: &str) -> bool {
+        self.is_full()
+            || (!self.has_ended(now)
+                && self.permissions.iter().any(|permission| {
+                    permission.category == category
+                        && permission.operations.contains(&operation)
+                        && permission.detail >= level
+                        && !permission.ends_at.as_deref().is_some_and(|end| end <= now)
+                }))
+    }
+
     /// Whether the recipient may read `category` at `level` for a record about
     /// `day` (`YYYY-MM-DD`, or `None` for a record with no day of its own).
     pub fn reads(&self, category: Category, level: DetailLevel, day: Option<&str>, now: &str) -> bool {

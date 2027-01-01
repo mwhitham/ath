@@ -249,13 +249,42 @@ pub fn repair_provider_encoding(store: &mut Store) -> Result<ProviderEncodingRep
 /// database revision must still match the backup; otherwise nothing is
 /// repaired and the caller must preview again.
 pub fn execute_confirmed_repair(store: &mut Store, options: &RepairOptions) -> Result<ConfirmedRepairResult> {
+    execute_agreed_repair(store, options, None)
+}
+
+/// The code of the records a repair from their saved versions rebuilds
+/// (D403).
+pub fn revision_align_list(candidates: &RepairCandidates) -> String {
+    super::fingerprint::revision_align(candidates.revision_align_record_ids.iter().map(String::as_str))
+}
+
+/// [`execute_confirmed_repair`], refused before the backup when the records
+/// it would rebuild from their saved versions are not the list `agreed`
+/// names, which the person confirmed (D403). The list
+/// is made after the database revision is read, and the repair runs only at
+/// that revision, so the check and the repair are one step.
+pub fn execute_agreed_repair(
+    store: &mut Store,
+    options: &RepairOptions,
+    agreed: Option<&str>,
+) -> Result<ConfirmedRepairResult> {
     if store.is_read_only() {
         return Err(Error::refused("This database was opened read-only"));
     }
     let layout = store.layout();
     let path = store.path().to_path_buf();
     let metadata = read_metadata(store.connection())?;
+    let revision_before = database_revision(store.connection())?;
     let candidates = repair_candidates(store)?;
+    if let Some(agreed) = agreed {
+        if agreed != revision_align_list(&candidates) {
+            let count = candidates.revision_align_candidates();
+            return Err(Error::stale(format!(
+                "The records to rebuild from their saved versions changed after the preview, so nothing was repaired. It now lists {count} record{}. Preview it again, and confirm the new list.",
+                if count == 1 { "" } else { "s" }
+            )));
+        }
+    }
     if candidates.is_empty() {
         return Ok(ConfirmedRepairResult {
             backup_path: String::new(),
@@ -272,7 +301,6 @@ pub fn execute_confirmed_repair(store: &mut Store, options: &RepairOptions) -> R
         )));
     }
 
-    let revision_before = database_revision(store.connection())?;
     let backup_path = options.backup_path.clone().unwrap_or_else(|| {
         backup::default_repair_backup_path(&path, options.now_millis.unwrap_or_else(time::now_millis))
     });

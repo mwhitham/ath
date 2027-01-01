@@ -7,11 +7,17 @@ keywords: ["add data", "import", "connect", "sync", "log", "providers", "Strava"
 
 You can add data to your record in three ways: import an export file, connect a provider, or log it yourself. You can use more than one, such as a watch connection for workouts and `ath log` for benchmark results.
 
-Every way shows you a preview first. Nothing in your record changes until you confirm.
+When you run `ath import`, `ath pull`, or `ath log` yourself, it shows you a preview first. `ath log` then asks you to confirm. `ath import` and `ath pull` write only when you run the same command again with `--yes`.
+
+Three ways can save without showing you a preview:
+
+- **Pulls on a schedule.** You approve them once, when you turn them on with [`ath sync on`](/cli/sync).
+- **`ath pull --date`.** It reads one day from Garmin and writes it at once.
+- **An AI app.** `ath` asks the app to show you a preview, but the app decides how it asks you to approve a save. [Connect an AI app](/guides/ai/connect-an-ai-app) explains its prompts.
 
 ## The three ways compared
 
-A [provider](/reference/help/glossary) is a company whose device or app records your data, such as Garmin, WHOOP, or Oura. An export file is a copy of your data that the provider lets you download. A developer app is an app you register with a provider, so that `ath` can sign in to your own account.
+A [provider](/reference/help/glossary#p) is a company whose device or app records your data, such as Garmin, WHOOP, or Oura. An export file is a copy of your data that the provider lets you download. A developer app is an app you register with a provider, so that `ath` can sign in to your own account.
 
 ### Import a file
 

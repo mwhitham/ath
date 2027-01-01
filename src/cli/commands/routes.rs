@@ -100,6 +100,10 @@ pub fn import_mapped(context: &mut Context<'_>, args: &Args, athlete_path: &Path
             preview.apply(store)?;
         }
         let result = preview.report_value(!preview_only)?;
+        if !preview_only {
+            // The MCP connector returns what was saved (spec section 12.3).
+            context.report(result.clone());
+        }
         if json {
             return context.say_json(&unconfirmed(result));
         }
@@ -134,6 +138,7 @@ pub fn import_shared(
         }
         preview.apply(store)?;
         let written = preview.report_value(true)?;
+        context.report(written.clone());
         context.say(&format!("imported {}: {}", kind.as_str(), json::to_string(&written)))
     })
 }

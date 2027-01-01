@@ -19,7 +19,7 @@ describe.skipIf(!existsSync(modulePath))("the WebAssembly core", () => {
     expect(core.call({ op: "version" })).toEqual({
       ok: true,
       // The record format version, and the software version of this build (D366).
-      result: { athleticstandard_version: "3.2.0", sql_schema_version: 10, software_version: ATH_PACKAGE_VERSION },
+      result: { athleticstandard_version: "3.3.0", sql_schema_version: 11, software_version: ATH_PACKAGE_VERSION },
     });
     const fit = core.call({
       op: "thresholds.critical_power_linear_work_time",

@@ -59,12 +59,22 @@ model_object! {
         sex?: Sex,
         /// The units an app shows numbers in. Stored values keep their standard units.
         display_units?: DisplayUnits,
-        /// The IANA time zone name, such as `America/Chicago`, that calendar calculations
-        /// use when no time zone is given.
+        /// The time zone name, such as `America/Chicago`, from the IANA list that
+        /// computers share. Calendar calculations use it when no time zone is given.
         default_time_zone?: String = iana_time_zone(),
         /// The athlete's own preferences (D297). New in 3.0.0.
         preferences?: AthletePreferences,
+        /// The equipment the athlete has or can use (D371). When present, it has at
+        /// least one item, and it cannot list the same item at the same place twice.
+        /// New in 3.3.0.
+        equipment?: Vec<EquipmentItem>,
+        /// When the athlete can train (D371). New in 3.3.0.
+        training_schedule?: TrainingSchedule,
+        /// What the athlete eats, and the foods they must or want to avoid (D371).
+        /// New in 3.3.0.
+        nutrition?: NutritionNeeds,
     }
+    refine(refine_equipment)
 }
 
 model_enum! {

@@ -1,10 +1,11 @@
 ---
 title: "Set up your AI agent"
+sidebarTitle: "Let an agent run commands"
 description: "Get Claude Code, Codex, Cursor, Gemini CLI, or another AI agent ready to read your Athletic Standard record, and approve the commands it runs."
 keywords: ["AI agent", "Claude Code", "Codex", "Cursor", "Gemini CLI", "GitHub Copilot", "agent skills", "AI coach", "LLM", "ChatGPT"]
 ---
 
-This guide gets your AI agent ready to answer questions from your record. When you finish, your agent runs `ath` in your training folder and tells you which records its answers come from.
+This guide gets your AI agent ready to answer questions from your record. When you finish, your agent runs `ath` in your training folder and tells you which records its answers come from. To give the agent the commands as tools instead, see [Connect an AI app](/guides/ai/connect-an-ai-app).
 
 It takes about 5 minutes. Your agent needs no special settings. It needs to start in the folder that holds your record and skills.
 
@@ -16,13 +17,13 @@ It takes about 5 minutes. Your agent needs no special settings. It needs to star
 
 - The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - You have a record in a folder such as `~/my-training`. See [Create your record](/guides/basics/create-your-record).
-- You have an AI agent that can run commands on your computer. Claude Code, Codex, Cursor, Gemini CLI, and GitHub Copilot in Visual Studio Code all can. A chat in a web browser cannot run `ath`, so it cannot read your record.
+- You have an AI agent that can run commands on your computer. Claude Code, Codex, Cursor, Gemini CLI, and GitHub Copilot in Visual Studio Code all can. A chat in a web browser cannot run `ath`. It can reach your record through a hosted connector instead, as [Connect an AI app](/guides/ai/connect-an-ai-app) shows.
 
 ## Steps
 
 <Steps>
   <Step title="Check that the skills are in your folder">
-    A [skill](/reference/help/glossary) is a folder of instructions your agent reads. `ath init` puts the Athletic Standard skills in your training folder. Check them:
+    A [skill](/reference/help/glossary#s) is a folder of instructions your agent reads. `ath init` puts the Athletic Standard skills in your training folder. Check them:
 
     ```bash
     cd ~/my-training
@@ -32,11 +33,11 @@ It takes about 5 minutes. Your agent needs no special settings. It needs to star
     The first lines list the skills and whether each is there:
 
     ```text
-    agent skill, version 3.2.0 shipped with this ath
+    agent skill, version 3.3.0 shipped with this ath
 
-      .agents/skills/athletic-standard         installed (3.2.0)
-      .agents/skills/baseline                  installed (3.2.0)
-      .agents/skills/best-efforts              installed (3.2.0)
+      .agents/skills/athletic-standard         installed (3.3.0)
+      .agents/skills/baseline                  installed (3.3.0)
+      .agents/skills/best-efforts              installed (3.3.0)
     ```
 
     If a line says `missing`, run `ath skill install`. [Add the skills to your agent](/guides/ai/add-the-skills) explains each kind of skill.
@@ -60,9 +61,9 @@ It takes about 5 minutes. Your agent needs no special settings. It needs to star
     The command prints a line for each skill it adds. The output starts like this:
 
     ```text
-    added skill files into /Users/alex/my-training/.claude/skills/athletic-standard
-    added skill files into /Users/alex/my-training/.claude/skills/baseline
-    added skill files into /Users/alex/my-training/.claude/skills/best-efforts
+    added skill files into /Users/you/my-training/.claude/skills/athletic-standard
+    added skill files into /Users/you/my-training/.claude/skills/baseline
+    added skill files into /Users/you/my-training/.claude/skills/best-efforts
     ```
   </Step>
   <Step title="Start your agent in your training folder">
@@ -105,7 +106,7 @@ It takes about 5 minutes. Your agent needs no special settings. It needs to star
 
 ## Check that it worked
 
-Your agent's answer names your sources and gives counts that match what [`ath stats`](/cli/stats) prints in your terminal. It should also say the version, such as `3.2.1`.
+Your agent's answer names your sources and gives counts that match what [`ath stats`](/cli/stats) prints in your terminal. It should also say the version, such as `3.3.0`.
 
 ## What can go wrong
 

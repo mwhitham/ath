@@ -2,9 +2,9 @@
 name: crossfit
 description: Coaches one CrossFit athlete from their Athletic Standard record. Assesses goals, training age, and movement competence; plans weeks and blocks across strength, gymnastics, and conditioning; scales workouts to keep the intended stimulus; fits extra work around gym classes; compares benchmark attempts only when the versions match; prepares for the CrossFit Open under the named season's rules; and reviews a training week. Use when someone asks for a CrossFit plan, scaling advice, a benchmark comparison such as Fran or Helen, Open preparation, or a weekly review. Not for HYROX (use hyrox), one calculation (use the calculation skills), or medical questions.
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Install with ath skill install crossfit.
+compatibility: Requires the ath CLI 3.3.0 or later (npm package athleticstandard) and an Athletic Standard database. Install with ath skill install crossfit.
 metadata:
-  version: "3.2.0"
+  version: "3.3.0"
   kind: coaching
 ---
 
@@ -54,6 +54,10 @@ Stop planning and refer the athlete when any of these is present. Say plainly wh
 - Pregnancy or the months after giving birth, eating concerns, heat illness, or any
   diagnosed medical condition.
 
+Never set a calorie or nutrient target. Record one only when the athlete or their
+coach has set it. Respect the diets, food allergies, and foods avoided in the
+profile; do not ask why.
+
 Never assign an adaptive division or eligibility. Use only a classification the
 athlete says the organiser confirmed. The full list of red flags and the
 questions to ask are in [references/assessment.md](references/assessment.md).
@@ -77,16 +81,16 @@ What research supports, and what it does not, is in
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the Athletic Standard program, version 3.3.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package
   `athleticstandard`. The npm package named `ath` is a different program. Install it
   with `npm install -g athleticstandard`, which needs Node.js 22 or later. Other ways
   to install it are at https://www.npmjs.com/package/athleticstandard.
-- If the version is older than 3.2.0, update it with `ath --update`.
+- If the version is older than 3.3.0, update it with `ath --update`.
 - Install or update only after the person agrees. Then run `ath --version` again. If
-  it is still older than 3.2.0, say so and stop.
+  it is still older than 3.3.0, say so and stop.
 
 If the answer needs the athlete's records or a calculation and `ath` cannot run, stop.
 Tell the person what is missing and how to fix it. Do not read the database another
@@ -109,7 +113,13 @@ ath records list --type coaching_note --limit 10000 --json
 ath records list --type benchmark_result --limit 10000 --json
 ath records list --type workout_session --limit 10000 --json
 ath records list --type athlete_report --limit 10000 --json
+ath records list --type nutrition_target --limit 10000 --json
 ```
+
+`ath stats --json` returns the athlete profile under `athlete`. Its `equipment`,
+`training_schedule`, and `nutrition` hold what the athlete already said about their
+equipment, when they can train, and what they eat or avoid. Use them, and do not ask
+again for what they already answer.
 
 For recovery data, see which HRV statistic the device records: nightly
 `hrv_rmssd` in `point_measurement`, or Apple Watch `hrv_sdnn` in
@@ -117,13 +127,20 @@ For recovery data, see which HRV statistic the device records: nightly
 
 ## Ask before you plan
 
-Do not write a plan until you know these. Ask one question at a time.
+Do not write a plan until you know these. Ask one question at a time, and skip any
+question the profile already answers.
 
 1. The goal, and any date that matters (a retest, the Open, an event).
-2. Training days, minutes per session, and which days are classes.
-3. Equipment the athlete can use outside class.
+2. Training days, minutes per session, and which days are classes. The profile's
+   `training_schedule` may already say.
+3. Equipment the athlete can use outside class. The profile's `equipment` may
+   already say.
 4. Training age: years of CrossFit and other sport, and recent weeks trained.
 5. Pain, injuries, and medical guidance from a clinician.
+
+Offer to save new answers about equipment and the schedule to the athlete profile,
+so the next app or coach can read them. Show the preview and save only after the
+athlete agrees. [references/records.md](references/records.md) shows how.
 
 If an answer is missing, you may give a provisional outline. Label it provisional
 and list the assumptions it rests on.

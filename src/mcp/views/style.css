@@ -1,0 +1,71 @@
+/* The views use the app's light or dark theme and the system's own fonts and
+   colours, and nothing else. Every value is in words or numbers, never in
+   colour alone. */
+:root {
+  color-scheme: light dark;
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+body {
+  margin: 0;
+  padding: 12px 14px;
+  color: CanvasText;
+  background: transparent;
+}
+h1 {
+  font-size: 1.05rem;
+  margin: 0 0 6px;
+}
+h2 {
+  font-size: 1rem;
+  margin: 0;
+}
+p {
+  margin: 4px 0;
+}
+.note,
+svg text {
+  color: GrayText;
+  fill: GrayText;
+  font-size: 0.85rem;
+}
+.id {
+  overflow-wrap: anywhere;
+}
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+li.item {
+  border-top: 1px solid GrayText;
+  padding: 10px 0;
+}
+li.item ul {
+  margin-top: 4px;
+}
+li.item li {
+  margin: 2px 0;
+}
+svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 6px 0;
+  overflow: visible;
+}
+svg .axis {
+  stroke: GrayText;
+  stroke-width: 1;
+}
+svg .line {
+  fill: none;
+  stroke: CanvasText;
+  stroke-width: 2;
+}
+svg .range {
+  stroke: CanvasText;
+  stroke-width: 1;
+}
+svg .point {
+  fill: CanvasText;
+}

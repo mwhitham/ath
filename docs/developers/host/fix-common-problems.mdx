@@ -16,6 +16,14 @@ The host writes its own messages to standard error, the program's error output. 
 
 **`ath-host: the environment variable ATH_HOST_DATABASE_TOKEN is not set`.** A field whose name ends in `_env` names a variable that the host's environment does not hold. Set it in the service's environment file, such as systemd's `EnvironmentFile`.
 
+**The host will not start, because `sign_in.audience` is the connector's address.**
+
+```text wrap
+ath-host: sign_in.audience is the connector's address, https://records.example.org/mcp, so a chat app's token would also work on the host API. Set it to public_url, or with WorkOS to the environment's client ID
+```
+
+A chat app's token for the hosted connector would then work on the host API too, so the host refuses to start. Set `audience` to your `public_url`, or with WorkOS to your environment's client ID.
+
 **`ath-host: another ath-host is using this data folder`.** A host already serves from this data folder. Only one may. Stop the other one, or give each copy its own data folder, as libSQL storage allows.
 
 **`ath-host: cannot listen on 127.0.0.1:8080: Address already in use (os error 48)`.** Another program uses the port in `listen`. Stop it, or choose another port and point the HTTPS proxy, the web server in front of the host, at it. The error number differs between systems.
@@ -26,7 +34,7 @@ The host checks every token, and the message says which check failed:
 
 - `Sign in and send the access token as a Bearer token`: The request had no `Authorization: Bearer` header. Check that the HTTPS proxy passes the header on.
 - `The access token cannot be read`: What came in is not a token. Check that the app sends the access token, not the provider's other two tokens: the ID token or the refresh token.
-- `The access token was refused: InvalidAudience`: The token is meant for another address. Make `sign_in.audience` and `public_url` the same value, and set the provider to put that value in `aud`.
+- `The access token was refused: InvalidAudience`: The token is meant for something else. The host API takes a token whose `aud` is `sign_in.audience` or `public_url`. With most providers, set both to the same address, and set the provider to put it in `aud`. With WorkOS, set `sign_in.audience` to your environment's client ID, as [Sign in with WorkOS](/developers/host/sign-in-with-workos) explains.
 - `The access token was refused: InvalidIssuer`: `sign_in.issuer` differs from the `iss` in the token. Copy the issuer exactly as the token has it. Even one extra `/` at the end makes them differ.
 - `The access token was refused: ExpiredSignature`: The token ran out. The app must renew it. Check the server's clock too: the host allows only 30 seconds of difference.
 - `The access token was signed with a key this host does not know`: The provider changed its signing key, or `jwks_uri` points elsewhere. The host reads the keys again at most every 30 seconds.
@@ -61,13 +69,15 @@ The app sees only `The host could not finish this request`. The host's log has o
 
 ## Why does a command refuse to run?
 
-**`ath-host: stop ath-host before restoring: it is using this data folder`**, or the same for `migrating`. `restore` and `migrate` need the host stopped. Stop it, run the command, then start it again. `backup`, `setup`, and `invite` can run while the host serves.
+**`ath-host: stop ath-host before restoring: it is using this data folder`**, or the same for `migrating`. `restore` and `migrate` need the host stopped. Stop it, run the command, then start it again. `setup` and `invite` can run while the host serves. So can `backup` with folder storage. With libSQL storage, `backup` refuses a data folder that a running host uses, so give it a data folder of its own, as [Back up with libSQL storage](/developers/host/back-up-and-restore#back-up-with-libsql-storage) shows.
 
 **`ath-host: this host already has its first owner; use ath-host invite for more athletes`.** `setup` runs once per host. Invite everyone else.
 
 ## What can go wrong for apps?
 
 **`413 limit_reached`.** The request is larger than `limits.body_bytes`, 64 mebibytes (MiB) by default. Raise the limit for large packages, and size the machine's memory to match.
+
+**`429 rate_limited`.** The person or the address sent more requests, or more bytes, than the host takes in a minute. Wait the number of seconds in the `Retry-After` header. Behind a proxy, set `limits.address_from_forwarded_for`, or every request counts against the proxy's own address.
 
 **`400 invalid`: `There is no upload …`.** The host removes uploads one hour after they arrive, used or not, and every time it starts. Upload the file again.
 

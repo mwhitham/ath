@@ -1,0 +1,97 @@
+---
+title: "MCP tools to fix your data"
+sidebarTitle: "Fix your data"
+description: "The MCP tools to fix your data: what each one does, its inputs, its hints, and which access levels list it."
+keywords: ["MCP tools", "correct", "delete", "erase", "conflicts_show", "conflicts_resolve"]
+---
+
+{/* Generated from `src/mcp/catalog.rs` and `src/cli/spec.rs` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files. */}
+
+These tools run the `ath` commands in the "Fix your data" group of [the command reference](/cli/index). [MCP tools](/developers/api/mcp/index) explains the kinds of tool, the hints, the preview, and the access levels.
+
+## `correct`
+
+**Correct a record.** Change what one record says by replacing all of its data; the earlier version stays in the record's history. Call the preview tool first with the same inputs, and show the athlete what will be saved. Then call this tool to save it. Returns what was saved.
+
+- Runs: [`ath correct`](/cli/correct)
+- Kind: save
+- Hints: changes something and stays inside the record and this computer
+- Access levels that list it: full access and chosen data with changes
+- Through a hosted connector: `attachment` is not offered, because it names a file or folder on the athlete's computer. It also takes `photos`, the photos or PDF files the athlete sent in the chat. The host downloads each one and attaches it.
+
+**Inputs**
+
+| Input | What it holds |
+| --- | --- |
+| `record_id` | Text. Required. The ID of the record to correct. |
+| `revision` | A whole number, 1 or more. Required. The record's current revision, its version number, as the `records_list` tool shows it. |
+| `data` | A JSON object. Required. All of the record's new data, as JSON; a field you leave out is not in the new version. |
+| `attachment` | A list, each item text. Pictures or documents to attach: PNG, JPEG, WebP, or PDF files; each a full path on the athlete's computer. |
+
+## `delete`
+
+**Delete a record.** Hide one record from your current data; `ath` keeps the record and its whole history. Call the preview tool first with the same inputs, and show the athlete what will change. Then call this tool to make the change. Returns what changed.
+
+- Runs: [`ath delete`](/cli/delete)
+- Kind: save
+- Hints: changes something, deletes or overwrites, and stays inside the record and this computer
+- Access levels that list it: full access and chosen data with changes
+
+**Inputs**
+
+| Input | What it holds |
+| --- | --- |
+| `record_id` | Text. Required. The ID of the record to hide. |
+| `revision` | A whole number, 1 or more. Required. The record's current revision, its version number, as the `records_list` tool shows it. |
+
+## `erase`
+
+**Erase a record permanently.** Remove one record, its history, and every record that depends on it, for good; this cannot be undone. Call the preview tool first with the same inputs, and show the athlete everything that will be erased. Then call this tool. The athlete must type the record ID in a form to confirm. Returns what was erased.
+
+- Runs: [`ath erase`](/cli/erase)
+- Kind: save
+- Hints: changes something, deletes or overwrites, and stays inside the record and this computer
+- Access levels that list it: full access
+- Through a hosted connector: when the record is a copy kept on the host, it erases through the host's own erasure. Before it erases, the host notes each record the erasure removes, so a restore from an older backup erases those records again. No terminal reaches a copy on the host. So an app that cannot show forms gets no command to run there, and is told what works instead.
+
+**Inputs**
+
+| Input | What it holds |
+| --- | --- |
+| `record_id` | Text. Required. The ID of the record to erase. |
+| `revision` | A whole number, 1 or more. Required. The record's current revision, its version number, as the `records_list` tool shows it. |
+| `reason` | One of `athlete_request`, `legal_requirement`, `recorded_in_error`, `other`. Why you erase it. Default: `athlete_request`. |
+
+## `conflicts_show`
+
+**Show import conflicts.** Show both versions of each conflicting record: yours, and the package's. Returns the command's full result as JSON.
+
+- Runs: [`ath conflicts show`](/cli/conflicts#ath-conflicts-show)
+- Kind: read
+- Hints: read only, safe to repeat, and stays inside the record and this computer
+- Access levels that list it: full access and read only
+- Through a hosted connector: refused when the record is a copy kept on the host, because it needs the athlete's computer.
+
+**Inputs**
+
+| Input | What it holds |
+| --- | --- |
+| `record_id` | Text. The ID of one conflicting record to show. |
+
+## `conflicts_resolve`
+
+**Resolve an import conflict.** Choose which version to keep for one conflict: yours, the package's, or one you correct. Returns the command's result.
+
+- Runs: [`ath conflicts resolve`](/cli/conflicts#ath-conflicts-resolve)
+- Kind: direct
+- Hints: changes something and stays inside the record and this computer
+- Access levels that list it: full access
+- Through a hosted connector: refused when the record is a copy kept on the host, because it needs the athlete's computer.
+
+**Inputs**
+
+| Input | What it holds |
+| --- | --- |
+| `record_id` | Text. Required. The ID of the conflicting record. |
+| `choice` | One of `local`, `imported`, `corrected`. Required. `local` keeps yours, `imported` takes the package's, and `corrected` uses the `data` input. |
+| `data` | A JSON object. All of the corrected record's data, as JSON; needed when `choice` is `corrected`. |

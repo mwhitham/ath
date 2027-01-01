@@ -12,7 +12,7 @@ use crate::json;
 use crate::model::*;
 
 /// The SQL schema step this core writes.
-pub const SQL_SCHEMA_VERSION: u32 = 10;
+pub const SQL_SCHEMA_VERSION: u32 = 11;
 
 /// One SQL value, as SQLite stores it.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -70,6 +70,7 @@ pub fn table_for(record_type: RecordType) -> &'static str {
         Approval => "approvals",
         CalculationResult => "calculation_results",
         DeviceRecording => "device_recordings",
+        NutritionTarget => "nutrition_targets",
     }
 }
 
@@ -86,6 +87,9 @@ const STEP_8_TABLES: &[&str] = &[
     "device_recordings",
     "device_recording_blocks",
 ];
+
+/// Tables that SQL schema steps before 11 do not have.
+const STEP_11_TABLES: &[&str] = &["nutrition_targets"];
 
 /// Columns that SQL schema steps before 8 do not have.
 const STEP_8_COLUMNS: &[(&str, &str)] = &[
@@ -352,6 +356,16 @@ pub fn typed_columns(data: &RecordData) -> Vec<(&'static str, Sql)> {
             columns
         }
         RecordData::Approval(d) => authored(&d.authorship).to_vec(),
+        RecordData::NutritionTarget(d) => {
+            let mut columns = vec![
+                ("nutrient_name", text(&d.nutrient_name)),
+                ("amount", real(d.amount)),
+                ("unit", text(&d.unit)),
+                ("effective_date", text(&d.effective_date)),
+            ];
+            columns.extend(authored(&d.authorship));
+            columns
+        }
         RecordData::DeviceRecording(d) => vec![
             ("source_id", text(&d.source_id)),
             ("workout_session_id", opt_text(&d.workout_session_id)),
@@ -624,7 +638,8 @@ impl Layout {
         let before_step_7 = self.sql_schema_version < 7
             && matches!(table, "internal_change_log" | "internal_write_receipts" | "internal_access_state");
         let before_step_8 = self.sql_schema_version < 8 && STEP_8_TABLES.contains(&table);
-        !(before_step_3 || before_step_7 || before_step_8)
+        let before_step_11 = self.sql_schema_version < 11 && STEP_11_TABLES.contains(&table);
+        !(before_step_3 || before_step_7 || before_step_8 || before_step_11)
     }
 }
 

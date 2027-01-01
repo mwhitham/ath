@@ -249,7 +249,7 @@ pub static ROOT: CommandSpec = CommandSpec {
     ],
     // The order sets the help groups and the order within each group.
     subcommands: &[
-        INIT, SKILL, KEY, MODELS, // Set up
+        INIT, SKILL, KEY, MODELS, MCP, // Set up
         IMPORT, CONNECT, DISCONNECT, PULL, SYNC, LOG, LINK, // Add your data
         STATS, SERIES, RECORDINGS, RECORDS, LOOKUP, CHECK, // Look at your data
         APPLY, CALCULATE, PREDICT, GRADE, BACKTEST, SHARE, // Calculate and predict
@@ -296,8 +296,8 @@ pub const INIT: CommandSpec = CommandSpec {
     options: &[
         value("name", "--name <name>", "your name, so the record says whose it is"),
         value("birth_year", "--birth-year <year>", "your birth year, which some calculations need, such as maximum heart rate by age"),
-        value("sex", "--sex <sex>", "male or female, which some calculations also need"),
-        value("units", "--units <units>", "metric or imperial, for showing values; your record always stores them in metric units")
+        value("sex", "--sex <sex>", "your sex, male or female, which some calculations also need"),
+        value("units", "--units <units>", "the units for showing values, metric or imperial; your record always stores them in metric units")
             .default_text("metric"),
         value("timezone", "--timezone <name>", "your usual time zone, such as America/Chicago, which decides where each day starts and ends"),
         value("file", "--file <path>", "create the record at this path instead")
@@ -310,6 +310,161 @@ pub const INIT: CommandSpec = CommandSpec {
     subcommands: &[],
     action: true,
     examples: Some(include_str!("examples/init.txt")),
+};
+
+pub const MCP: CommandSpec = CommandSpec {
+    name: "mcp",
+    description: "use your record from an AI app, such as Claude Code, Codex, Claude, or ChatGPT, through MCP, the Model Context Protocol that AI apps use to call other programs",
+    group: Some(GROUP_SET_UP),
+    arguments: &[],
+    options: &[],
+    subcommands: &[MCP_INSTALL, MCP_STATUS, MCP_ACCESS, MCP_REMOVE, MCP_SERVE, MCP_LINK, MCP_UNLINK],
+    action: false,
+    examples: Some(include_str!("examples/mcp.txt")),
+};
+
+pub const MCP_LINK: CommandSpec = CommandSpec {
+    name: "link",
+    description: "link this computer to a hosted connector, so Claude, or ChatGPT on the web, can use your record while this computer is on; a login item starts the link each time you log in",
+    group: None,
+    arguments: &[required(
+        "address",
+        "the hosted connector's address, such as https://records.example.org/mcp, or the host's own address",
+    )],
+    options: &[
+        value("file", "--file <path>", "the record chat apps use; without it, the one in this folder"),
+        flag("json", "--json", "print the result as JSON, for an agent or a script"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const MCP_UNLINK: CommandSpec = CommandSpec {
+    name: "unlink",
+    description: "end this computer's link to a hosted connector, and remove its sign-in and its login item; your record stays as it is",
+    group: None,
+    arguments: &[],
+    options: &[flag("json", "--json", "print the result as JSON, for an agent or a script")],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const MCP_INSTALL: CommandSpec = CommandSpec {
+    name: "install",
+    description: "set up the connector in AI apps on this computer, such as Claude Code, and choose their access and record",
+    group: None,
+    arguments: &[optional_variadic(
+        "app",
+        "set up only the apps you name: claude-code, codex, claude-desktop, cursor, vscode, gemini, antigravity, devin, or grok",
+    )],
+    options: &[
+        value(
+            "file",
+            "--file <path>",
+            "the record the apps use; without it, you choose, or with --yes the one in this folder",
+        ),
+        value("access", "--access <level>", "full, read-only, or choose; without it, you are asked"),
+        value(
+            "share",
+            "--share <category>",
+            "a kind of data the apps may read, such as completed_workouts, with --access choose",
+        )
+        .repeatable(),
+        flag(
+            "changes",
+            "--changes",
+            "with --access choose, let the apps also add, change, and delete records of those kinds",
+        ),
+        flag(
+            "yes",
+            "-y, --yes",
+            "ask nothing: set up the apps you name, or every app found here, with --access and the record",
+        ),
+        flag("json", "--json", "print the result as JSON, for an agent or a script"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const MCP_STATUS: CommandSpec = CommandSpec {
+    name: "status",
+    description:
+        "show which AI apps have the connector, the record and access each uses, and any link to a hosted connector",
+    group: None,
+    arguments: &[],
+    options: &[flag("json", "--json", "print the result as JSON, for an agent or a script")],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const MCP_REMOVE: CommandSpec = CommandSpec {
+    name: "remove",
+    description: "take the connector out of AI apps; your record stays as it is",
+    group: None,
+    arguments: &[optional_variadic("app", "take it out of only the apps you name; without it, every app that has it")],
+    options: &[
+        flag("yes", "-y, --yes", "do not ask before taking it out of every app that has it"),
+        flag("json", "--json", "print the result as JSON, for an agent or a script"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const MCP_ACCESS: CommandSpec = CommandSpec {
+    name: "access",
+    description:
+        "show or change what your AI apps may see and do: full access, read only, or only the kinds of data you choose",
+    group: None,
+    arguments: &[optional(
+        "app",
+        "change one app, such as codex; without it, every app you set up. A new name sets up an app you added by hand",
+    )],
+    options: &[
+        value("access", "--access <level>", "full, read-only, or choose; without it, you are asked at a terminal"),
+        value(
+            "file",
+            "--file <path>",
+            "for an app you added by hand, the record it uses; without it, the record in this folder",
+        ),
+        value(
+            "share",
+            "--share <category>",
+            "a kind of data the apps may read, such as completed_workouts, with --access choose",
+        )
+        .repeatable(),
+        flag(
+            "changes",
+            "--changes",
+            "with --access choose, let the apps also add, change, and delete records of those kinds",
+        ),
+        flag("json", "--json", "print every app's settings as JSON, for an agent or a script"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const MCP_SERVE: CommandSpec = CommandSpec {
+    name: "serve",
+    description: "run the connector for one AI app; the app starts it and talks to it, so you do not run it yourself",
+    group: None,
+    arguments: &[],
+    options: &[
+        value(
+            "app",
+            "--app <name>",
+            "the AI app that started the connector, such as codex; each entry it saves names this app as the agent that wrote it",
+        ),
+        value("file", "--file <path>", "the record the app uses; without it, the one in the folder the app started in"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
 };
 
 pub const SKILL: CommandSpec = CommandSpec {
@@ -360,7 +515,7 @@ pub const MIGRATE: CommandSpec = CommandSpec {
 
 pub const REPAIR: CommandSpec = CommandSpec {
     name: "repair",
-    description: "fix the copy of each record that commands read when it differs from the record's saved version; some npm 1.0.0 imports left such copies",
+    description: "check that what commands read matches each record's saved version, and rebuild it where it does not, such as after some npm 1.0.0 imports",
     group: Some(GROUP_SHARE),
     arguments: &[optional("file", "the record file to repair; without it, the one in this folder")],
     options: &[
@@ -369,12 +524,17 @@ pub const REPAIR: CommandSpec = CommandSpec {
         flag(
             "from_revision",
             "--from-revision",
-            "also rebuild copies whose values differ from the saved version, such as after a direct edit to the database",
+            "also rebuild the part that commands read where its values differ from the saved version, such as after a direct edit to the database file",
         ),
         value(
             "confirm_revision_align",
             "--confirm-revision-align <database-id>",
             "the record's database ID from the preview, typed exactly, to confirm --from-revision",
+        ),
+        value(
+            "expect_revision_align",
+            "--expect-revision-align <code>",
+            "the code of the list of records the person agreed to rebuild, which the MCP connector passes; nothing is repaired when that list has changed",
         ),
         flag("dry_run", "--dry-run", "show how many records would change, and change nothing"),
         flag("json", "--json", "print the preview as JSON, for an agent or a script; it never repairs"),
@@ -480,7 +640,8 @@ pub const HOST_CONNECT: CommandSpec = CommandSpec {
 
 pub const HOST_SIGN_IN: CommandSpec = CommandSpec {
     name: "sign-in",
-    description: "sign in to the host again, in your browser",
+    description:
+        "sign in to the host again in your browser, when your saved sign-in has ended or is not on this computer",
     group: None,
     arguments: &[],
     options: &[value("file", "--file <path>", "a record file connected to a host, other than the one in this folder")],
@@ -597,7 +758,7 @@ pub const LOG: CommandSpec = CommandSpec {
     arguments: &[optional_variadic("entry", "what to write, in your own words, with no quotes needed; leave it off to paste it instead, then press Ctrl-D")],
     options: &[
         value("benchmark", "--benchmark <name>", "the name of the workout for a result you type, instead of a name made from the day"),
-        value("at", "--at <timestamp>", "when it happened, as an exact UTC time with milliseconds; without it, now"),
+        value("at", "--at <timestamp>", "when it happened, as an exact UTC time with milliseconds, such as 2026-12-08T18:30:00.000Z; without it, now"),
         value("agent", "--agent <name>", "the name of the AI agent writing the record"),
         value(
             "answer",
@@ -608,7 +769,7 @@ pub const LOG: CommandSpec = CommandSpec {
         value(
             "assume",
             "--assume <question>=<answer>",
-            "an agent's best guess for a question it may answer for you, only when you chose to be asked no questions (ask_none)",
+            "an agent's best guess for a question it may answer for you; allowed only when your athlete profile's follow_up_questions preference is ask_none, which means ask no follow-up questions",
         )
         .repeatable(),
         value(
@@ -643,6 +804,7 @@ pub const LINK: CommandSpec = CommandSpec {
         )
         .mandatory()
         .positive_integer(),
+        value("agent", "--agent <name>", "the name of the AI agent making the link"),
         value("file", "--file <path>", "change a record file other than the one in this folder"),
         flag("yes", "-y, --yes", "write it without asking, after you read the preview"),
         flag("dry_run", "--dry-run", "show what would change, and change nothing"),
@@ -703,6 +865,7 @@ pub const DELETE: CommandSpec = CommandSpec {
         )
         .mandatory()
         .positive_integer(),
+        value("agent", "--agent <name>", "the name of the AI agent hiding the record"),
         value("file", "--file <path>", "change a record file other than the one in this folder"),
         flag("yes", "-y, --yes", "hide it without asking, after you read the preview"),
         flag("dry_run", "--dry-run", "show what would change, and change nothing"),
@@ -736,6 +899,11 @@ pub const ERASE: CommandSpec = CommandSpec {
             "confirm_erasure",
             "--confirm-erasure <record-id>",
             "the second confirmation: the record ID again, typed exactly",
+        ),
+        value(
+            "expect_erasure",
+            "--expect-erasure <code>",
+            "the code of the list of records and files the person agreed to erase, which the MCP connector passes; nothing is erased when that list has changed",
         ),
         value("file", "--file <path>", "change a record file other than the one in this folder"),
         flag("yes", "-y, --yes", "give the first confirmation, after you read the preview"),
@@ -839,6 +1007,7 @@ pub const PREDICT: CommandSpec = CommandSpec {
         value("as_of", "--as-of <time>", "predict as of an earlier day, such as 2026-01-31, or an exact UTC time; ath hides everything after it"),
         value("timezone", "--timezone <name>", "the time zone for an --as-of day, such as America/Chicago"),
         value("file", "--file <path>", "use a record file other than the one in this folder"),
+        value("agent", "--agent <name>", "the name of the AI agent asking for the prediction; without it, ath-terminal"),
         flag("yes", "-y, --yes", "save the prediction without asking"),
         flag("dry_run", "--dry-run", "show the prediction, and save nothing"),
         flag("json", "--json", "print the evidence as JSON for your AI agent to predict from; no model or key is needed"),
@@ -868,7 +1037,7 @@ pub const BACKTEST: CommandSpec = CommandSpec {
 
 pub const SHARE: CommandSpec = CommandSpec {
     name: "share",
-    description: "not built yet; for now, it names your latest backtest report",
+    description: "not built yet; for now, it shows where your newest backtest report is",
     group: Some(GROUP_CALCULATE),
     arguments: &[],
     options: &[
@@ -1133,7 +1302,7 @@ pub const CALCULATE: CommandSpec = CommandSpec {
         value("from", "--from <time>", "the first day to read, such as 2026-01-31, or an exact UTC time"),
         value("to", "--to <time>", "the last day to read, such as 2026-01-31, or an exact UTC time"),
         value("timezone", "--timezone <name>", "the time zone that decides where each day starts, such as America/Chicago; without it, the one in your athlete profile"),
-        value("group", "--group <period>", "group the results by none, day, week, or month").default_text("none"),
+        value("group", "--group <period>", "how to group the results: none, day, week, or month").default_text("none"),
         value("file", "--file <path>", "use a record file other than the one in this folder"),
         flag("json", "--json", "print the result as JSON, with every record it read, for an agent or a script"),
     ],
@@ -1223,13 +1392,18 @@ pub const RECORDS: CommandSpec = CommandSpec {
 
 pub const RECORDS_LIST: CommandSpec = CommandSpec {
     name: "list",
-    description: "list the current records with their IDs, always in the same order",
+    description: "list the current records with their IDs, in the order they were saved",
     group: None,
     arguments: &[],
     options: &[
         value("type", "--type <record-type>", "show only one record type, such as workout_session"),
         flag("include_deleted", "--include-deleted", "also show records hidden with ath delete"),
         value("limit", "--limit <count>", "the most records to show").positive_integer().default_integer(100),
+        flag(
+            "newest",
+            "--newest",
+            "list the most recently saved records first, by when each was added, not when it happened",
+        ),
         value("file", "--file <path>", "use a record file other than the one in this folder"),
         flag("json", "--json", "print the result as JSON, for an agent or a script"),
     ],

@@ -22,7 +22,7 @@ Each section below names the import path and the file it points to in the packag
 The JSON Schema for `athlete.ath.json`, the main file of an exported package.
 
 - Import path: `athleticstandard/json-schema`
-- File in the package: `./schema/3.2.0/athleticstandard.schema.json`
+- File in the package: `./schema/3.3.0/athleticstandard.schema.json`
 
 JSON Schema is a standard way to describe the shape of a JSON file, so other programs can check one. This schema follows draft 2020-12. It checks the main package document: every current record, its saved revisions, deletions, erasure markers, and import keys. The `ath` program checks more rules than JSON Schema can express, so a file that passes this schema can still be refused on import.
 
@@ -31,7 +31,7 @@ JSON Schema is a standard way to describe the shape of a JSON file, so other pro
 The JSON Schema for `export-manifest.json`, the list of files and record counts in an exported package.
 
 - Import path: `athleticstandard/json-schema/export-manifest`
-- File in the package: `./schema/3.2.0/export-manifest.schema.json`
+- File in the package: `./schema/3.3.0/export-manifest.schema.json`
 
 An export writes the manifest last. It lists every other file in the package with its size and SHA-256 hash, a fingerprint that changes when any byte of the file changes, and counts the records of each type.
 
@@ -40,7 +40,7 @@ An export writes the manifest last. It lists every other file in the package wit
 The JSON Schema for the measurement-series files in an exported package's `series/` folder.
 
 - Import path: `athleticstandard/json-schema/measurement-series`
-- File in the package: `./schema/3.2.0/measurement-series.schema.json`
+- File in the package: `./schema/3.3.0/measurement-series.schema.json`
 
 A measurement-series file holds the `measurement_sample` records of one source and one quantity, such as the heart rate samples from one watch. A large series is split across numbered files. The main package document lists each file in `measurement_series_files`.
 

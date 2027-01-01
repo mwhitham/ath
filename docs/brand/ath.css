@@ -103,11 +103,16 @@ html:not(.dark) #content .code-block { background: var(--ath-white) !important; 
 /* (fields: rows of names and what they are, ruled between; the name in white mono) */
 #content .field { border-bottom: 1px solid var(--ath-line); margin: 0 !important; padding: 12px 0 !important; }
 .dark #content .field .param-head button, .dark #content .field .param-head [data-component-part="field-name"] { color: var(--ath-white) !important; }
-#content .field .param-head :is(span, div)[class*="rounded"] { background: none !important; padding: 0 !important; color: var(--ath-slate) !important; font-family: var(--ath-mono) !important; }
+#content .field .param-head :is(span, div)[class*="rounded"]:not([data-component-part="field-required-pill"]) { background: none !important; padding: 0 !important; color: var(--ath-slate) !important; font-family: var(--ath-mono) !important; }
+/* (required is a mark of its own, not more of the type: a small mono label in capitals, in the text colour, inside a
+   1px box, so a required field is known at a glance and "text, not empty" never reads as "text, not empty required") */
+#content .field [data-component-part="field-required-pill"] { background: none !important; border: 1px solid color-mix(in srgb, var(--ath-slate) 60%, transparent); border-radius: 4px !important; padding: 0 5px !important; font: 500 11px/16px var(--ath-mono) !important; letter-spacing: .1em; text-transform: uppercase; color: var(--ath-white) !important; }
+html:not(.dark) #content .field [data-component-part="field-required-pill"] { color: var(--ath-blue-black) !important; }
 
-/* (tabs inside a page: mono labels, the open one white and underlined) */
-#content .tab-container ul { border-color: var(--ath-line) !important; }
-#content .tab-container li { font: 500 var(--ath-label-size)/var(--ath-label-line) var(--ath-mono) !important; letter-spacing: var(--ath-label-track); text-transform: uppercase; }
+/* (tabs inside a page: mono labels, the open one white and underlined. Only the tab names take the label: a list or a
+   command inside a tab keeps its own type, so it reads as written and is typed as shown) */
+#content .tab-container > [data-component-part="tabs-list"] { border-color: var(--ath-line) !important; }
+#content .tab-container > [data-component-part="tabs-list"] > li { font: 500 var(--ath-label-size)/var(--ath-label-line) var(--ath-mono) !important; letter-spacing: var(--ath-label-track); text-transform: uppercase; }
 
 /* (cards: the site's tile: raised, lined, 12px corners, no colour) */
 #content .card { background: var(--ath-raised) !important; border: 1px solid var(--ath-line) !important; border-radius: 12px !important; }
@@ -1323,3 +1328,97 @@ html.dark, html.dark body { background-color: var(--ath-blue-black) !important; 
 html.dark body #content#content .card { background: var(--ath-black) !important; }
 html.dark body #content#content :not(pre) > code, html.dark body #content#content .callout[data-ath-beat] .ath-lead code { background: var(--ath-black) !important; }
 html.dark body #search-bar-entry, html.dark body #search-bar-entry:hover:where(.ath-hov *) { background: var(--ath-black) !important; }
+
+/* Inline code is inline text, so a full stop, a comma or a bracket next to a chip stays on the chip's line, and the
+   lines of a long chip keep the body's line spacing. A chip too long for its line wraps as words do, each piece in a
+   box of its own, and breaks inside a word only where nothing else fits. A chip held as a block broke away from the
+   punctuation beside it and left a lone "." at the start of the next line. ath.js marks a chip that must not split
+   (data-ath-whole): a short one with a space or a hyphen, such as `ath mcp`, `ath --update` or `2025-03-26`, when it
+   fits its line, and in a table any chip that fits its share of the table. A marked chip moves to the next line
+   whole. The page description, in #header, gets the same rule. */
+html body #content#content :not(pre) > code, html body #header#header :not(pre) > code { display: inline; word-break: normal !important; overflow-wrap: anywhere !important; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+html body #content#content :not(pre) > code[data-ath-whole], html body #header#header :not(pre) > code[data-ath-whole] { white-space: nowrap !important; }
+/* (a chip keeps 3px clear of the words beside it, but not of punctuation that touches it: ath.js marks the side where a
+   comma, a full stop or a closing bracket follows the chip, or an opening bracket comes before it, and that side drops
+   its margin, so "`ath check`, which" has no gap that reads as a space before the comma) */
+html body #content#content :not(pre) > code[data-ath-tight~="end"] { margin-right: 0 !important; }
+html body #content#content :not(pre) > code[data-ath-tight~="start"] { margin-left: 0 !important; }
+
+/* A table whose first column holds names (options, arguments, fields, or a short word such as Optional): ath.js marks
+   it (data-ath-names), and that column is only as wide as its longest name, so the rest of the row goes to the words
+   beside it. Mintlify gives every cell at least 150px, which left a short name such as `app` in a wide column and
+   squeezed the description beside it on a phone. A name stays on one line while it fits in a little under half the
+   table; a longer name wraps at its spaces, and ath.js keeps the column as wide as its longest word
+   (--ath-name-w). A chip in another column stays whole only up to its share of the rest. So a table fits its column
+   at any width, and scrolls sideways only when its words cannot fit at all. */
+html body #content#content table[data-ath-names] > :is(thead, tbody) > tr > :first-child { min-width: var(--ath-name-w, 0px) !important; width: 1%; }
+html body #content#content table[data-ath-names] td[data-ath-whole] { white-space: nowrap; }
+
+/* On a phone, code in a section heading is a step smaller, so a long name such as nutrition_model_interpretation fits
+   on one line instead of leaving its last letter alone on the next. */
+@media (max-width: 800px) { html body #content#content h2 code { font-size: .8em !important; } }
+
+/* Menu names wrap at spaces and are never hyphenated. Mintlify hyphenates them, which put a hyphen into code names such
+   as nutrition_model_interpretation that the real name does not have. A name too long for its row still breaks, with
+   no hyphen added. The desktop rows keep 4px clear at the right, not 10px, so the longest record type name fits on
+   one line. */
+html body :is(#sidebar, #mobile-nav) li > :is(a, button), html body :is(#sidebar, #mobile-nav) li > :is(a, button) * { -webkit-hyphens: manual !important; hyphens: manual !important; }
+html body #sidebar li > :is(a, button) { padding-right: 4px !important; }
+
+/* Every code box has a slim head, as a terminal and a file already do. A block with no title names its language in the
+   head, in the head's mono, and its copy button sits there. With no head, the button floated over the first line and
+   hid what was under it, such as the unit in a one-line type or the end of a one-line output. */
+html body #content#content .code-block:not([data-has-header]):not(:is([language="shellscript"], [language="bash"], [language="sh"], [language="powershell"])):not(.code-group .code-block) { position: relative; padding-top: 36px !important; }
+html body #content#content .code-block:not([data-has-header]):not(:is([language="shellscript"], [language="bash"], [language="sh"], [language="powershell"])):not(.code-group .code-block)::before { content: attr(language); position: absolute; left: 0; right: 0; top: 0; height: 36px; display: flex; align-items: center; padding: 0 14px; border-bottom: 1px solid var(--ath-line); font: 400 12px var(--ath-mono); letter-spacing: .04em; color: #7D94B1; } /* (the terminal's slate in both modes: these blocks are dark on the light page too) */
+html body #content#content .code-block:not([data-has-header]):not(:is([language="shellscript"], [language="bash"], [language="sh"], [language="powershell"])):not(.code-group .code-block) [data-floating-buttons] { top: 4px !important; right: 8px !important; }
+html body #content#content .code-block:not([data-has-header]):not(:is([language="shellscript"], [language="bash"], [language="sh"], [language="powershell"])):not(.code-group .code-block) [data-floating-buttons] button { background: transparent !important; }
+
+/* From 1024px to 1599px wide, the Search button drops its shortcut hint, so the button and the glass behind its group
+   end clear of the text column. With the hint, the button ran 8px to 16px over the right edge of the text, and lines
+   passed under it as the page scrolled. The shortcut still opens search. From 1600px the column leaves room for it. */
+@media (min-width: 1024px) and (max-width: 1599px) {
+  html body #search-bar-entry [data-search-item="trigger-hint"] { display: none !important; }
+  html body #navbar::after { width: calc(32px + 4px + 32px + 12px + 87px + 8px + 93px + 18px); }
+}
+
+/* The copy button stays in view in every slim head. Mintlify hides it until the pointer is over a block marked wrap, so
+   on a phone such a block showed no way to copy it, unlike the untitled blocks round it. */
+html body #content#content .code-block:not([data-has-header]):not(:is([language="shellscript"], [language="bash"], [language="sh"], [language="powershell"])):not(.code-group .code-block) [data-floating-buttons] { opacity: 1 !important; }
+
+/* A block marked wrap (an error message, a line of output) and a block of one line show no line numbers. Mintlify draws
+   the number inside the line, so a wrapped line went back under the number, and the numbers no longer matched the lines
+   on screen; a block of one line needs no number. A line that wraps carries on 2ch in, so it reads as the same line. A
+   block of one line wraps too, as a long type or message would in a terminal, so nothing runs past the box unseen.
+   Terminals keep their prompt and scroll, and questions to ask your agent keep their own layout. */
+html body #content#content .code-block:is([wrap="true"], [numberoflines="1"]):not(:is([language="shellscript"], [language="bash"], [language="sh"], [language="powershell"])):not(:has(pre:is([language="shellscript"], [language="bash"], [language="sh"], [language="powershell"]))):not(:has([title="Ask your agent"])) pre .line::before { content: none !important; }
+html body #content#content .code-block:is([wrap="true"], [numberoflines="1"]):not(:is([language="shellscript"], [language="bash"], [language="sh"], [language="powershell"])):not(:has(pre:is([language="shellscript"], [language="bash"], [language="sh"], [language="powershell"]))):not(:has([title="Ask your agent"])) pre code { text-indent: 2ch hanging each-line; }
+html body #content#content .code-block[numberoflines="1"]:not(:is([language="shellscript"], [language="bash"], [language="sh"], [language="powershell"])):not(:has(pre:is([language="shellscript"], [language="bash"], [language="sh"], [language="powershell"]))):not(:has([title="Ask your agent"])) :is([data-component-part="scroll-area-content"], pre, pre code) { min-width: 0 !important; width: auto !important; }
+html body #content#content .code-block[numberoflines="1"]:not(:is([language="shellscript"], [language="bash"], [language="sh"], [language="powershell"])):not(:has(pre:is([language="shellscript"], [language="bash"], [language="sh"], [language="powershell"]))):not(:has([title="Ask your agent"])) :is(.whitespace-pre, pre, pre code) { white-space: pre-wrap !important; overflow-wrap: anywhere; }
+/* (in those blocks ath.js holds a word with a hyphen, such as --config, ath-host or a path, on one line, so a wrapped
+   line never splits an option between its two hyphens or a name at its hyphen; the text itself is unchanged) */
+html body #content .code-block pre .ath-nobr { white-space: nowrap; }
+
+/* A code box wider than its column shows that it scrolls sideways: its slim scroll bar stays in view under the lines,
+   and the edge fades on the side where more is hidden. Mintlify showed the bar only while scrolling, so a cut line
+   looked like the whole line. */
+html body #content .code-block [data-component-part="scroll-area-viewport"][data-overflow-x-end] { -webkit-mask-image: linear-gradient(to left, transparent, #000 40px); mask-image: linear-gradient(to left, transparent, #000 40px); }
+html body #content .code-block [data-component-part="scroll-area-viewport"][data-overflow-x-start] { -webkit-mask-image: linear-gradient(to right, transparent, #000 40px); mask-image: linear-gradient(to right, transparent, #000 40px); }
+html body #content .code-block [data-component-part="scroll-area-viewport"][data-overflow-x-start][data-overflow-x-end] { -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
+html body #content .code-block [data-component-part="scroll-area-scrollbar"][data-orientation="horizontal"][data-has-overflow-x] { opacity: 1 !important; background: transparent !important; }
+html body #content .code-block [data-component-part="scroll-area-scrollbar"][data-orientation="horizontal"] [data-component-part="scroll-area-thumb"] { background: color-mix(in srgb, #7D94B1 45%, transparent) !important; } /* (the terminal's slate, quiet: these boxes are dark on the light page too) */
+
+/* (phone menu: room at the foot of the list, so its last rows scroll clear of the colour mode, which floats at the
+   panel's foot, right: the pill's 52px, 12px off the edge, and 16px clear above it) */
+@media (max-width: 1023px) { html body #mobile-nav .size-full[class*="scroll-area-fade-size"] { padding-bottom: 52px !important; } }
+
+/* (light mode, phone: the bar's glass has a light tint, so a dark code block passing under it never turns the bar dark
+   behind its blue-black mark, name and icons) */
+@media (max-width: 1023px) { html:not(.dark) body #navbar::before { background: color-mix(in srgb, var(--ath-page) 80%, transparent); } }
+
+/* On this page uses the room at its right: the panel ends 16px from the screen's edge, not 40px, and its words start
+   24px in, not 40px, so it is 240px wide and a long name such as POINT_MEASUREMENT_UNITS fits on one line instead of
+   leaving its last letter alone on the next. The page's column keeps its place. */
+@media (min-width: 1280px) {
+  html body #content-side-layout:not(:has(.code-group)) { right: 16px !important; width: 264px !important; }
+  html body #content-side-layout:not(:has(.code-group)) #table-of-contents-layout { padding-left: 24px !important; }
+}

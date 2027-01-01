@@ -26,6 +26,20 @@ mod collate;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+/// On Windows, start a console program with no console window
+/// (`CREATE_NO_WINDOW`). A program that `ath` runs for its own work, such as
+/// PowerShell for the password store, then never opens a window of its own.
+pub fn no_window(command: &mut std::process::Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    let _ = command;
+}
+
 /// Read access to environment variables. Tests pass a map instead of
 /// changing the process environment.
 pub trait Environment {
@@ -64,8 +78,13 @@ impl<const N: usize> Environment for [(&str, &str); N] {
 /// The first executable named `name` on `PATH`, as `which` or `where` finds it.
 /// On Windows each `PATHEXT` extension is tried.
 pub fn find_on_path(name: &str) -> Option<PathBuf> {
-    let path = std::env::var_os("PATH")?;
-    for directory in std::env::split_paths(&path) {
+    find_in_path(name, &std::env::var_os("PATH")?)
+}
+
+/// The first executable named `name` in the directories of `path`, a value
+/// like `PATH`'s.
+pub fn find_in_path(name: &str, path: &std::ffi::OsStr) -> Option<PathBuf> {
+    for directory in std::env::split_paths(path) {
         if directory.as_os_str().is_empty() {
             continue;
         }

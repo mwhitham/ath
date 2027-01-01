@@ -1,6 +1,6 @@
 {
   "contract": "athleticstandard-sql",
-  "sql_schema_version": 10,
+  "sql_schema_version": 11,
   "minimum_sqlite_version": "3.45.0",
   "user_version_mirror": {
     "description": "On local SQLite files, PRAGMA user_version equals database_metadata.sql_schema_version after creation.",
@@ -66,6 +66,11 @@
       "version": 10,
       "file": "migrations/010-version-3-2-0.sql",
       "description": "Upgrade the database to software version 3.2.0. No table or column changes. The step records the version, and ath moves the route of each current workout into position recordings, with a new workout revision without the route."
+    },
+    {
+      "version": 11,
+      "file": "migrations/011-version-3-3-0.sql",
+      "description": "Upgrade the database to software version 3.3.0. Adds the nutrition_target record type and its nutrition_targets table. No existing table, column, or row changes."
     }
   ],
   "metadata_insert": {
@@ -76,7 +81,7 @@
     ],
     "header_pragmas": [
       "PRAGMA application_id = 1096042545;",
-      "PRAGMA user_version = 10;"
+      "PRAGMA user_version = 11;"
     ]
   },
   "file_header_pragmas": {
@@ -233,7 +238,8 @@
     "calculation_result_values",
     "record_links",
     "device_recordings",
-    "device_recording_blocks"
+    "device_recording_blocks",
+    "nutrition_targets"
   ],
   "internal_tables": [
     "database_metadata",

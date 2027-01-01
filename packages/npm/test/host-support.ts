@@ -111,7 +111,8 @@ export class TestHost {
     this.#folder = folder;
   }
 
-  static async start(signIn: SignIn): Promise<TestHost> {
+  /** Start a host. `settings` adds to or replaces its settings, such as a `connector` section. */
+  static async start(signIn: SignIn, settings: Record<string, unknown> = {}): Promise<TestHost> {
     // The library refuses a path through a link, and the temporary folder is
     // often one on macOS, so use its real path.
     const folder = mkdtempSync(join(realpathSync(tmpdir()), "ath-npm-host-"));
@@ -127,6 +128,7 @@ export class TestHost {
         sign_in: { issuer: ISSUER, audience: AUDIENCE, jwks_uri: signIn.jwksUri },
         operator_disclosure: "Test host run by the npm tests, storing records on this machine.",
         open_enrollment: true,
+        ...settings,
       }),
     );
     const child = spawn(hostExecutable, ["serve", "--config", config], { stdio: ["ignore", "ignore", "pipe"] });

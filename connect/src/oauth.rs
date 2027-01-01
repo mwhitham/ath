@@ -197,18 +197,25 @@ pub fn code_from_address(address: &str, state: &str) -> Result<String> {
 }
 
 /// Wait on `listener` for the browser to come back with a code. `open` is
-/// called once, on another thread, with nothing to wait for.
+/// called once, on another thread. When it fails, for example because the
+/// person declined to open the sign-in page, the wait ends with its message.
 pub fn wait_for_code(
     listener: TcpListener,
     state: &str,
     wait: Duration,
-    open: &mut (dyn FnMut() + Send),
+    open: &mut (dyn FnMut() -> std::result::Result<(), String> + Send),
 ) -> Result<String> {
     listener.set_nonblocking(true).map_err(|_| listener_error())?;
+    let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::scope(|scope| {
-        scope.spawn(open);
+        scope.spawn(move || {
+            let _ = sender.send(open());
+        });
         let deadline = Instant::now() + wait;
         loop {
+            if let Ok(Err(message)) = receiver.try_recv() {
+                return Err(ConnectError::SignIn(message));
+            }
             match listener.accept() {
                 Ok((stream, _)) => {
                     let _ = stream.set_nonblocking(false);

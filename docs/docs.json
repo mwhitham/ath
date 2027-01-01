@@ -67,6 +67,7 @@
               {
                 "group": "Use it with AI",
                 "pages": [
+                  "guides/ai/connect-an-ai-app",
                   "guides/ai/set-up-your-agent",
                   "guides/ai/add-the-skills",
                   "guides/ai/questions-to-ask",
@@ -215,7 +216,8 @@
                       "cli/init",
                       "cli/skill",
                       "cli/key",
-                      "cli/models"
+                      "cli/models",
+                      "cli/mcp"
                     ]
                   },
                   {
@@ -352,6 +354,7 @@
               {
                 "group": "Upgrade guides",
                 "pages": [
+                  "reference/upgrades/upgrade-to-3-3-0",
                   "reference/upgrades/upgrade-to-3-2-0",
                   "reference/upgrades/upgrade-to-3-0-0",
                   "reference/upgrades/upgrade-to-2-1-2",
@@ -381,7 +384,8 @@
                 "group": "Build with AI",
                 "pages": [
                   "developers/ai/docs-for-your-coding-agent",
-                  "developers/ai/the-ath-agent-skill"
+                  "developers/ai/the-ath-agent-skill",
+                  "developers/ai/add-ath-to-an-mcp-client"
                 ]
               },
               {
@@ -468,6 +472,7 @@
                 "group": "Set up",
                 "pages": [
                   "developers/host/install-and-start",
+                  "developers/host/run-with-docker",
                   "developers/host/store-records-in-a-folder",
                   "developers/host/store-records-in-libsql",
                   "developers/host/store-attachments-in-s3",
@@ -486,6 +491,7 @@
                   "developers/host/move-records-between-hosts",
                   "developers/host/upgrade-a-host",
                   "developers/host/security-checklist",
+                  "developers/host/duties-of-an-operator",
                   "developers/host/fix-common-problems"
                 ]
               },
@@ -513,6 +519,18 @@
                   "source": "api/host-api.json",
                   "slug": "operationId"
                 }
+              },
+              {
+                "group": "MCP tools",
+                "pages": [
+                  "developers/api/mcp/index",
+                  "developers/api/mcp/set-up",
+                  "developers/api/mcp/add-your-data",
+                  "developers/api/mcp/look-at-your-data",
+                  "developers/api/mcp/calculate-and-predict",
+                  "developers/api/mcp/fix-your-data",
+                  "developers/api/mcp/share-and-back-up"
+                ]
               },
               {
                 "group": "JavaScript API",
@@ -628,7 +646,8 @@
                       "reference/format/record-types/intensity-reference",
                       "reference/format/record-types/event",
                       "reference/format/record-types/approval",
-                      "reference/format/record-types/calculation-result"
+                      "reference/format/record-types/calculation-result",
+                      "reference/format/record-types/nutrition-target"
                     ]
                   },
                   {
@@ -661,7 +680,7 @@
                 ]
               },
               {
-                "group": "Files",
+                "group": "Files and versions",
                 "pages": [
                   "reference/format/json-schema",
                   "reference/format/database-tables",

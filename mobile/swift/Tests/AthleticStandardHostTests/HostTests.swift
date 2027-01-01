@@ -316,11 +316,28 @@ struct HostTests {
         #expect(await code { try await owner.removeMainApp(athleteID: id, clientID: "athlete-app") } == "refused")
     }
 
+    @Test func anAppApprovedAheadIsNotUsedUntilItOpensTheRecord() async throws {
+        let environment = try TestEnvironment.load()
+        let person = "ahead-\(UUID().uuidString)"
+        let owner = try await AthleticStandardHostTests.signIn(environment, client: "athlete-app", person: person).client()
+        let id = try await owner.createAthlete(displayName: "Synthetic athlete").athleteID
+        _ = try await owner.makeMainApp(athleteID: id, clientID: "training-app")
+        var apps = try await owner.apps(athleteID: id)
+        #expect(apps.map(\.clientID) == ["athlete-app", "training-app"])
+        #expect(apps.map(\.used) == [true, false])
+        let training = try await AthleticStandardHostTests.signIn(environment, client: "training-app", person: person).client()
+        _ = try await training.recordsJSON(athleteID: id)
+        apps = try await owner.apps(athleteID: id)
+        #expect(apps.map(\.used) == [true, true])
+    }
+
     @Test func anAthleteSharesByCategoryAndReviewsWhoCanSee() async throws {
         let environment = try TestEnvironment.load()
         let capabilities = try await HostClient(baseURL: environment.hostURL, token: "").capabilities()
         #expect(capabilities.categories?.count == dataCategories().count)
         #expect(capabilities.guardianAge != nil)
+        // The test host runs no connector.
+        #expect(capabilities.connector == nil)
 
         let owner = try await AthleticStandardHostTests.signIn(
             environment, client: "athlete-app", person: "sharer-\(UUID().uuidString)"
@@ -421,5 +438,47 @@ struct HostTests {
         #expect(try await client.me().clientID == "athlete-app")
         let refused = HostClient(baseURL: environment.hostURL, token: "not-a-token")
         #expect(await code { try await refused.me() } == "sign_in_required")
+    }
+}
+
+/// The reply types read the host's JSON as `host/src/shapes.rs` writes it, with
+/// and without the fields newer hosts add. These need no host.
+struct HostReplyTests {
+    let decoder = JSONDecoder()
+    let capabilities =
+        #""api_version":1,"athleticstandard_version":"3.3.0","storage":"directory","permissions":["read_workout_summaries"],"operator_disclosure":"A test host.","open_enrollment":true"#
+    let connector =
+        #""mcp":"https://records.example.org/mcp","protected_resource":"https://records.example.org/.well-known/oauth-protected-resource/mcp","links":"wss://records.example.org/v1/links","link_protocol":1,"account":"https://records.example.org/account""#
+    let app =
+        #""client_id":"training-app","state":"connected","this_app":false,"connected_at":"2026-12-01T08:00:00.000Z","last_used_at":"2026-12-01T08:00:00.000Z","disconnected_at":null,"main":true"#
+
+    @Test func capabilitiesReadTheConnectorOnlyWhenTheHostRunsOne() throws {
+        let without = try decoder.decode(Capabilities.self, from: Data("{\(capabilities)}".utf8))
+        #expect(without.connector == nil)
+
+        let reply = #"{\#(capabilities),"connector":{\#(connector),"computer_client_id":"computer-app"}}"#
+        let found = try #require(try decoder.decode(Capabilities.self, from: Data(reply.utf8)).connector)
+        #expect(found.mcp == "https://records.example.org/mcp")
+        #expect(found.protectedResource == "https://records.example.org/.well-known/oauth-protected-resource/mcp")
+        #expect(found.links == "wss://records.example.org/v1/links")
+        #expect(found.linkProtocol == 1)
+        #expect(found.account == "https://records.example.org/account")
+        #expect(found.computerClientID == "computer-app")
+
+        // A host that names no computer app links no computer.
+        let noComputers = #"{\#(capabilities),"connector":{\#(connector)}}"#
+        let linksNone = try #require(try decoder.decode(Capabilities.self, from: Data(noComputers.utf8)).connector)
+        #expect(linksNone.mcp == found.mcp)
+        #expect(linksNone.computerClientID == nil)
+    }
+
+    @Test func connectedAppsSayWhetherTheAppHasUsedTheRecord() throws {
+        func decoded(_ extra: String) throws -> ConnectedApp {
+            try decoder.decode(ConnectedApp.self, from: Data("{\(app)\(extra)}".utf8))
+        }
+        #expect(try decoded(#","used":false"#).used == false)
+        #expect(try decoded(#","used":true"#).used == true)
+        // Hosts before 3.3.0 leave it out.
+        #expect(try decoded("").used == nil)
     }
 }

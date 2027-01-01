@@ -11,7 +11,7 @@ use crate::model::ErasureReasonCode;
 use crate::package::{
     apply_package_import, assert_conflict_set_current, clear_conflict_set, conflict_resolutions, erase_record,
     export_package, preview_erasure, preview_package_import, read_conflict_set, resolve_conflict, save_conflict_set,
-    show_conflicts, ConflictChoice, ExportOptions, PackageImportPreview,
+    show_conflicts, ConflictChoice, ErasurePreview, ExportOptions, PackageImportPreview,
 };
 use crate::store::Store;
 
@@ -57,6 +57,10 @@ pub fn import_package(context: &mut Context<'_>, store: &mut Store, input: &Path
         if json {
             return context.say_json(&json::to_value(&preview));
         }
+        // The MCP connector reads the preview as the result, which says
+        // `write_confirmed: false`, so chat says nothing was saved
+        // (D415). A person reads the same text as before.
+        context.report(json::to_value(&preview));
         context.say(&render_package_preview(&preview))?;
         return context.say("nothing written; every unknown field and unrepresentable record must be resolved");
     }
@@ -86,6 +90,10 @@ pub fn import_package(context: &mut Context<'_>, store: &mut Store, input: &Path
     }
     let applied = apply_package_import(store, &preview, &resolutions)?;
     clear_conflict_set(store)?;
+    context.report(object(vec![
+        ("restored", Value::Bool(applied.restored)),
+        ("database_revision", Value::from(applied.database_revision)),
+    ]));
     context.say(&format!(
         "{} package at database revision {}",
         if applied.restored { "restored" } else { "imported" },
@@ -198,6 +206,17 @@ pub fn erase(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let flags = confirm_flags(args);
     with_store(context, args, Open::Write, |context, store, path| {
         let preview = preview_erasure(store, &record_id, expected.get())?;
+        // The list the person agreed to erase in the MCP connector's form. The
+        // erasure below is refused when the database changed after this
+        // preview, so this check and the erasure are one step.
+        if let Some(agreed) = args.value("expect_erasure") {
+            if agreed != erasure_list(&preview) {
+                return Err(refuse(format!(
+                    "the records and files to erase changed after the preview, so nothing was erased. It now lists {}. Preview it again, and confirm the new list",
+                    erasure_counts(&preview)
+                )));
+            }
+        }
         context.say_json(&object(vec![
             ("file", Value::String(path.display().to_string())),
             ("root_record_id", Value::String(preview.root_record_id.clone())),
@@ -239,6 +258,11 @@ pub fn erase(context: &mut Context<'_>, args: &Args) -> CommandResult {
             return Err(refuse("second confirmation did not exactly match the record ID; nothing was erased"));
         }
         let erased = erase_record(store, &preview, reason, None)?;
+        context.report(object(vec![
+            ("erased_record_ids", json::to_value(&erased.erased_record_ids)),
+            ("erased_attachment_count", Value::from(erased.erased_attachment_count)),
+            ("database_revision", Value::from(erased.database_revision)),
+        ]));
         let records = erased.erased_record_ids.len();
         let files = erased.erased_attachment_count;
         context.say(&format!(
@@ -248,4 +272,18 @@ pub fn erase(context: &mut Context<'_>, args: &Args) -> CommandResult {
             erased.database_revision
         ))
     })
+}
+
+/// The code of what this erasure removes: each record with its revision, and
+/// each attached file (D403).
+fn erasure_list(preview: &ErasurePreview) -> String {
+    crate::store::fingerprint::erasure(
+        preview.records.iter().map(|record| (record.record_id.as_str(), record.current_revision)),
+        preview.attachments.iter().map(|file| file.record_id.as_str()),
+    )
+}
+
+/// "10 records and no files", as the MCP connector's form says it.
+fn erasure_counts(preview: &ErasurePreview) -> String {
+    crate::mcp::confirm::counted(preview.records.len() as u64, preview.attachments.len() as u64)
 }

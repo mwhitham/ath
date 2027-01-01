@@ -4,11 +4,10 @@ description: "Pull new data from a provider every 6 hours, through this computer
 keywords: ["ath sync", "ath sync on", "ath sync off", "ath sync status"]
 ---
 
-{/* Generated from `src/cli/spec.rs` and `src/cli/examples/sync.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/sync.mdx`. */}
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/sync.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/sync.mdx` and `docs/snippets/cli/what-can-go-wrong/sync.mdx`. */}
 
 import Notes from "/snippets/cli/sync.mdx";
-
-Pull new data from a provider every 6 hours, through this computer's scheduler; it stays off until you switch it on.
+import Problems from "/snippets/cli/what-can-go-wrong/sync.mdx";
 
 <Notes />
 
@@ -48,7 +47,7 @@ ath sync off polar
 
 ## Details
 
-Scheduled pulls stay off until you switch them on, one provider at a time. Nothing else switches them on: not ath connect, not ath pull, and not an import.
+Scheduled pulls stay off until you switch them on, one provider at a time. Nothing else switches them on: not `ath connect`, not `ath pull`, and not an import.
 
 They run through this computer's own scheduler: launchd on a Mac, a systemd user timer on Linux, or Task Scheduler on Windows. You can see and remove them there too.
 
@@ -68,7 +67,7 @@ ath sync on [options] <provider>
 
 | Argument | What it is |
 | --- | --- |
-| `provider` | The provider to pull from: garmin, polar, whoop, withings, ultrahuman, or google. Required. |
+| `provider` | The provider to pull from: `garmin`, `polar`, `whoop`, `withings`, `ultrahuman`, or `google`. Required. |
 
 ### Options
 
@@ -93,7 +92,7 @@ ath sync off [options] <provider>
 
 | Argument | What it is |
 | --- | --- |
-| `provider` | The provider to stop: garmin, polar, whoop, withings, ultrahuman, or google. Required. |
+| `provider` | The provider to stop: `garmin`, `polar`, `whoop`, `withings`, `ultrahuman`, or `google`. Required. |
 
 ### Options
 
@@ -118,3 +117,5 @@ ath sync status [options]
 | --- | --- |
 | `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
+
+<Problems />

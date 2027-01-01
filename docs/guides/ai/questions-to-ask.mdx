@@ -23,7 +23,7 @@ Three habits make answers better:
 Your agent runs [`ath stats`](/cli/stats):
 
 ```text
-Alex Rivera · Athletic Standard 3.2.0
+Alex Rivera · Athletic Standard 3.3.0
 database revision: 5
 
 current records: 431
@@ -48,15 +48,15 @@ sources: 2
 
 This is a shortened copy. A careful answer says the record holds 37 workouts and 43 nights of sleep from WHOOP, from 26 October to 8 December 2026. It also says two results were typed by hand.
 
-A [baseline](/reference/help/glossary) is the usual level of a reading. Here it is the average, and how much the reading varies (`sd`, the standard deviation), over `n` days.
+A [baseline](/reference/help/glossary#b) is the usual level of a reading. Here it is the average, and how much the reading varies (`sd`, the standard deviation), over `n` days.
 
 ## Ask how you recovered
 
-[Heart rate variability](/reference/help/glossary) (HRV) is the small change in the time between heartbeats. WHOOP measures it as [RMSSD](/reference/help/glossary), one of two common ways to measure HRV.
+[Heart rate variability](/reference/help/glossary#h) (HRV) is the small change in the time between heartbeats. WHOOP measures it as [RMSSD](/reference/help/glossary#r), one of two common ways to measure HRV.
 
 > Was my HRV low this morning, 8 December 2026? And my resting heart rate?
 
-Your agent finds the morning's readings with `ath records list`. Then it runs a [calculation skill](/reference/help/glossary), a file that describes one calculation, on each one:
+Your agent finds the morning's readings with `ath records list`. Then it runs a [calculation skill](/reference/help/glossary#c), a file that describes one calculation, on each one:
 
 ```bash
 ath apply hrv-change --record 01a2711a-382f-73e1-8d2b-8442d8485051
@@ -185,7 +185,7 @@ You can log how you feel the same way, such as "Log sore quads, 3 out of 5". You
 - **Write a training plan with no coaching skill.** The Athletic Standard tool skill gives no training advice. If you ask for a plan, your agent should offer to install the [CrossFit](/guides/ai/crossfit) or [HYROX](/guides/ai/hyrox) coaching skill.
 - **Mix two kinds of HRV.** RMSSD and SDNN are two different measures of HRV. An Apple Watch records SDNN, and WHOOP and Oura record RMSSD. Your agent never averages or compares them.
 - **Treat a missing day as a rest day.** No recorded workout means nothing was recorded. It does not prove you rested.
-- **Write without your yes.** Every write starts with a preview. If your agent writes without showing one, stop it and check with [`ath records`](/cli/records).
+- **Write without your yes.** A careful agent shows you a preview and waits for your yes before each write. An app that you set to always allow can save without asking. If your agent writes without showing a preview, stop it and check with [`ath records`](/cli/records).
 
 ## Related pages
 

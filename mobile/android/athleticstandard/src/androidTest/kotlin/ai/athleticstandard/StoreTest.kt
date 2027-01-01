@@ -1,14 +1,25 @@
 package ai.athleticstandard
 
+import ai.athleticstandard.core.AthleteProfileData
+import ai.athleticstandard.core.AuthoredRecordAuthor
+import ai.athleticstandard.core.AuthoredRecordMetadata
+import ai.athleticstandard.core.AuthoredRecordStatus
 import ai.athleticstandard.core.CurrentRecord
+import ai.athleticstandard.core.DisplayUnits
+import ai.athleticstandard.core.EquipmentItem
+import ai.athleticstandard.core.EquipmentPlace
 import ai.athleticstandard.core.InputTimestampReceipt
 import ai.athleticstandard.core.MissingReason
+import ai.athleticstandard.core.NutritionNeeds
+import ai.athleticstandard.core.NutritionTargetData
 import ai.athleticstandard.core.ReceivedAtBasis
 import ai.athleticstandard.core.RecordActor
 import ai.athleticstandard.core.RecordData
 import ai.athleticstandard.core.RecordType
 import ai.athleticstandard.core.SourceData
 import ai.athleticstandard.core.SourceType
+import ai.athleticstandard.core.TrainingSchedule
+import ai.athleticstandard.core.Weekday
 import ai.athleticstandard.core.WorkoutSessionData
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -279,6 +290,73 @@ class StoreTest {
         assertEquals(RecordType.WORKOUT_SESSION, recordTypeOf(record.data))
         assertEquals("workout_session", recordTypeName(RecordType.WORKOUT_SESSION))
         assertEquals(RecordType.WORKOUT_SESSION, recordTypeFromName("workout_session"))
+        database.closeDatabase()
+    }
+
+    /** The 3.3.0 profile fields and a food target (D371, D372). Every value is invented. */
+    @Test
+    fun profileFieldsAndFoodTargetsRoundTrip() {
+        val profileId = "01890f3e-e7d3-7cc0-88c8-000000000065"
+        val targetId = "01890f3e-e7d3-7cc0-88c8-000000000066"
+        val profile = RecordData.AthleteProfile(
+            AthleteProfileData(
+                displayUnits = DisplayUnits.METRIC,
+                equipment = listOf(
+                    EquipmentItem(name = "dumbbells", detail = "pairs from 5 to 25 kg", place = EquipmentPlace.HOME),
+                    EquipmentItem(name = "rowing machine", place = EquipmentPlace.GYM),
+                ),
+                trainingSchedule = TrainingSchedule(
+                    daysPerWeek = 4u,
+                    sessionDurationS = 3600.0,
+                    preferredDays = listOf(Weekday.MONDAY, Weekday.THURSDAY),
+                    note = "Mornings",
+                ),
+                nutrition = NutritionNeeds(
+                    diets = listOf("vegetarian"),
+                    foodAllergies = listOf("peanuts"),
+                    foodIntolerances = listOf("lactose"),
+                    foodsAvoided = listOf("peanuts", "mushrooms"),
+                ),
+            ),
+        )
+        val target = RecordData.NutritionTarget(
+            NutritionTargetData(
+                authorship = AuthoredRecordMetadata(
+                    author = AuthoredRecordAuthor.Athlete,
+                    authoredAt = CREATED_AT,
+                    evidence = emptyList(),
+                    contentVersion = 1uL,
+                    status = AuthoredRecordStatus.ACTIVE,
+                ),
+                nutrientName = "protein",
+                amount = 140.0,
+                unit = "g",
+                effectiveDate = "2026-01-02",
+                note = "For the build block.",
+            ),
+        )
+        val database = create(File(folder(), "athlete.ath.sqlite"))
+        database.writeRecords(
+            listOf(
+                NewRecord(data = profile, changedBy = RecordActor.Athlete, recordId = profileId, createdAt = CREATED_AT),
+                NewRecord(data = target, changedBy = RecordActor.Athlete, recordId = targetId, createdAt = CREATED_AT),
+            ),
+        )
+        val savedProfile = database.getRecord(profileId)!!
+        assertEquals(profile, savedProfile.data)
+        val data = (savedProfile.data as RecordData.AthleteProfile).v1
+        assertEquals(listOf(EquipmentPlace.HOME, EquipmentPlace.GYM), data.equipment!!.map { it.place })
+        assertEquals(4u, data.trainingSchedule!!.daysPerWeek)
+        assertEquals(listOf("peanuts"), data.nutrition!!.foodAllergies)
+        val json = recordDataToJson(savedProfile.data)
+        val schedule = JSONObject(json.decodeToString()).getJSONObject("training_schedule")
+        assertEquals(3600.0, schedule.getDouble("session_duration_s"), 0.0)
+        assertEquals(profile, recordDataFromJson(RecordType.ATHLETE_PROFILE, json))
+
+        val savedTarget = database.getRecord(targetId)!!
+        assertEquals(target, savedTarget.data)
+        assertEquals(RecordType.NUTRITION_TARGET, recordTypeOf(savedTarget.data))
+        assertEquals(target, recordDataFromJson(RecordType.NUTRITION_TARGET, recordDataToJson(savedTarget.data)))
         database.closeDatabase()
     }
 }

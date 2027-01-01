@@ -14,6 +14,11 @@
 //! callback. `login_hint` names the person; `login_hint=cancel` answers with
 //! `access_denied`, as a person who closes the sign-in page does.
 //!
+//! It also answers chat apps for the hosted connector (spec section 15.1). It
+//! names itself in each sign-in reply (RFC 9207), and `/oauth2/register`
+//! registers an app, as dynamic registration does. A token asked for the
+//! connector's `/mcp` address has that address as its audience.
+//!
 //! Usage: `cargo run -p athleticstandard-host --example test-sign-in-provider --
 //! [--listen 127.0.0.1:0] [--token-seconds 3600]`. The first line printed is
 //! `issuer <url>`.
@@ -117,11 +122,15 @@ async fn discovery(State(provider): State<Arc<Provider>>) -> Json<Value> {
         "issuer": issuer,
         "authorization_endpoint": format!("{issuer}/oauth2/authorize"),
         "token_endpoint": format!("{issuer}/oauth2/token"),
+        "registration_endpoint": format!("{issuer}/oauth2/register"),
         "jwks_uri": format!("{issuer}/oauth2/jwks"),
         "response_types_supported": ["code"],
         "grant_types_supported": ["authorization_code", "refresh_token"],
         "code_challenge_methods_supported": ["S256"],
         "token_endpoint_auth_methods_supported": ["none"],
+        "scopes_supported": ["openid", "profile", "email", "offline_access"],
+        "authorization_response_iss_parameter_supported": true,
+        "client_id_metadata_document_supported": true,
     }))
 }
 
@@ -163,7 +172,20 @@ async fn authorize(State(provider): State<Arc<Provider>>, Query(query): Query<Ha
             subject,
         },
     );
-    redirect(format!("code={code}&state={state}"))
+    let issuer: String = url::form_urlencoded::byte_serialize(provider.issuer.as_bytes()).collect();
+    redirect(format!("code={code}&state={state}&iss={issuer}"))
+}
+
+/// Register a chat app, as dynamic registration does (RFC 7591). The app gets
+/// a new public client ID.
+async fn register(Json(request): Json<Value>) -> Response {
+    let registered = json!({
+        "client_id": format!("chat-{}", uuid::Uuid::new_v4().simple()),
+        "client_name": request["client_name"],
+        "redirect_uris": request["redirect_uris"],
+        "token_endpoint_auth_method": "none",
+    });
+    (StatusCode::CREATED, Json(registered)).into_response()
 }
 
 async fn token(State(provider): State<Arc<Provider>>, Form(form): Form<HashMap<String, String>>) -> Response {
@@ -236,6 +258,7 @@ async fn main() {
         .route("/oauth2/jwks", get(jwks))
         .route("/oauth2/authorize", get(authorize))
         .route("/oauth2/token", post(token))
+        .route("/oauth2/register", post(register))
         .route("/test/revoke-refresh-tokens", post(revoke_all))
         .with_state(provider);
     axum::serve(listener, router).await.unwrap();

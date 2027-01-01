@@ -21,7 +21,7 @@ It takes about 5 minutes. Installing Athletic Standard adds one program to your 
 
 There are two ways to install `ath`. Use npm if you can, because then [`ath --update`](/guides/basics/keep-ath-up-to-date) can update it for you later.
 
-[npm](/reference/help/glossary) is the tool that installs `ath`. It comes with Node.js, a program that runs JavaScript. If you do not want Node.js, [install from a download](#install-from-a-download) instead.
+[npm](/reference/help/glossary#n) is the tool that installs `ath`. It comes with Node.js, a program that runs JavaScript. If you do not want Node.js, [install from a download](#install-from-a-download) instead.
 
 ## Install with npm
 
@@ -97,22 +97,24 @@ There are two ways to install `ath`. Use npm if you can, because then [`ath --up
 
 Each release of Athletic Standard has a download for each system on its [releases page](https://github.com/mwhitham/ath/releases/latest). The download holds the `ath` program, with its license and a README file. You put the program in a folder where your terminal looks for programs.
 
-The file names include the version number, such as `3.2.1`. If you download a newer version, use its name in the commands below.
+The releases page also has files whose names start with `ath-host-`. They hold `ath-host`, the server program for sharing a record with a coach or an app, which you do not need here. Download only the file named in the steps below.
+
+The file names include the version number, such as `3.3.0`. If you download a newer version, use its name in the commands below.
 
 <Tabs>
   <Tab title="macOS">
     <Steps>
       <Step title="Download Athletic Standard">
-        On the [releases page](https://github.com/mwhitham/ath/releases/latest), download the file whose name ends in `aarch64-apple-darwin.tar.gz`. Your browser saves it in your Downloads folder.
+        On the [releases page](https://github.com/mwhitham/ath/releases/latest), download `ath-3.3.0-aarch64-apple-darwin.tar.gz`. Your browser saves it in your Downloads folder.
       </Step>
       <Step title="Unpack it and move ath into place">
         In Terminal, type these commands one at a time:
 
         ```bash
         cd ~/Downloads
-        tar -xzf ath-3.2.1-aarch64-apple-darwin.tar.gz
+        tar -xzf ath-3.3.0-aarch64-apple-darwin.tar.gz
         sudo mkdir -p /usr/local/bin
-        sudo mv ath-3.2.1-aarch64-apple-darwin/ath /usr/local/bin/
+        sudo mv ath-3.3.0-aarch64-apple-darwin/ath /usr/local/bin/
         ```
 
         `sudo` asks for the password you use to log in to your Mac. Nothing appears on the screen while you type it. Press Enter when you finish.
@@ -122,16 +124,16 @@ The file names include the version number, such as `3.2.1`. If you download a ne
   <Tab title="Windows">
     <Steps>
       <Step title="Download Athletic Standard">
-        On the [releases page](https://github.com/mwhitham/ath/releases/latest), download the file whose name ends in `x86_64-pc-windows-msvc.zip`. Your browser saves it in your Downloads folder.
+        On the [releases page](https://github.com/mwhitham/ath/releases/latest), download `ath-3.3.0-x86_64-pc-windows-msvc.zip`. Your browser saves it in your Downloads folder.
       </Step>
       <Step title="Unpack it and move ath into place">
         In PowerShell, type these commands one at a time. They unpack the download and move `ath.exe` into a new folder called `bin` in your home folder:
 
         ```powershell
         cd $HOME\Downloads
-        Expand-Archive ath-3.2.1-x86_64-pc-windows-msvc.zip -DestinationPath .
+        Expand-Archive ath-3.3.0-x86_64-pc-windows-msvc.zip -DestinationPath .
         New-Item -ItemType Directory -Force $HOME\bin
-        Move-Item ath-3.2.1-x86_64-pc-windows-msvc\ath.exe $HOME\bin\
+        Move-Item ath-3.3.0-x86_64-pc-windows-msvc\ath.exe $HOME\bin\
         ```
       </Step>
       <Step title="Tell Windows where to find ath">
@@ -148,16 +150,16 @@ The file names include the version number, such as `3.2.1`. If you download a ne
   <Tab title="Linux">
     <Steps>
       <Step title="Download Athletic Standard">
-        On the [releases page](https://github.com/mwhitham/ath/releases/latest), download the file whose name ends in `x86_64-unknown-linux-gnu.tar.gz`.
+        On the [releases page](https://github.com/mwhitham/ath/releases/latest), download `ath-3.3.0-x86_64-unknown-linux-gnu.tar.gz`.
       </Step>
       <Step title="Unpack it and move ath into place">
         These commands put `ath` in the `.local/bin` folder in your home folder:
 
         ```bash
         cd ~/Downloads
-        tar -xzf ath-3.2.1-x86_64-unknown-linux-gnu.tar.gz
+        tar -xzf ath-3.3.0-x86_64-unknown-linux-gnu.tar.gz
         mkdir -p ~/.local/bin
-        mv ath-3.2.1-x86_64-unknown-linux-gnu/ath ~/.local/bin/
+        mv ath-3.3.0-x86_64-unknown-linux-gnu/ath ~/.local/bin/
         ```
 
         Many Linux systems search `~/.local/bin` for programs once you log out and back in. If yours does not, see [What can go wrong](#what-can-go-wrong).
@@ -177,7 +179,7 @@ ath --version
 It prints the version you installed:
 
 ```text
-3.2.1
+3.3.0
 ```
 
 Then type `ath` on its own. In a folder with no record yet, it prints a short guide to the first commands:
@@ -197,17 +199,35 @@ This is the start of the output.
 
 **The terminal says `command not found`, or on Windows, `The term 'ath' is not recognized`.** The terminal cannot find the program. Close the terminal and open a new one, because a terminal reads the list of program folders only when it starts. If you used a download, check that you moved `ath` into the folder named in the steps.
 
-**`npm.ps1 cannot be loaded because running scripts is disabled on this system`.** Windows PowerShell blocks the small script that starts npm. Run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, answer `Y`, and run the install again. This lets PowerShell run scripts made on your computer, and signed scripts from the internet, for your account only.
+**`npm.ps1 cannot be loaded because running scripts is disabled on this system`.** Windows PowerShell blocks the small script that starts npm. Run this command, answer `Y`, and run the install again:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
+This lets PowerShell run scripts made on your computer, and signed scripts from the internet, for your account only.
 
 **`EACCES: permission denied` during `npm install -g`.** Some ways of installing Node.js keep its programs in a folder your account cannot change. Install Node.js with a version manager, a tool that keeps Node.js in your own folders, as [nodejs.org](https://nodejs.org) describes. Then run the install again, and do not add `sudo` to it.
 
 **`athleticstandard has no native ath for darwin-x64`.** The ending names your system, and `ath` has no version for it. `darwin-x64` is a Mac with an Intel processor. The systems `ath` supports are listed in [Before you start](#before-you-start).
 
-**macOS says it cannot verify the developer of `ath`.** This can happen with a file downloaded in a web browser. Remove the download mark that macOS adds with `xattr -d com.apple.quarantine /usr/local/bin/ath`, then run `ath --version` again.
+**macOS says it cannot verify the developer of `ath`.** This can happen with a file downloaded in a web browser. Remove the download mark that macOS adds:
+
+```bash
+xattr -d com.apple.quarantine /usr/local/bin/ath
+```
+
+Then run `ath --version` again.
 
 **`ath --version` prints something other than a version number.** You may have the other npm package called `ath`. Remove it with `npm uninstall -g ath`, then run `npm install -g athleticstandard`.
 
-**On Linux, `ath` is not found after a download.** Your system does not search `~/.local/bin`. Add this line to the end of `.bashrc`, the settings file in your home folder that the terminal reads when it starts: `export PATH="$HOME/.local/bin:$PATH"`. Then open a new terminal.
+**On Linux, `ath` is not found after a download.** Your system does not search `~/.local/bin`. This command adds a line to the end of `.bashrc`, the settings file in your home folder that the terminal reads when it starts. The line tells the terminal to look for programs in `~/.local/bin`:
+
+```bash
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+```
+
+Then open a new terminal.
 
 ## Next steps
 

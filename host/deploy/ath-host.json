@@ -1,0 +1,12 @@
+{
+  "listen": "0.0.0.0:8080",
+  "public_url": "https://records.example.org",
+  "data_directory": "/data",
+  "storage": { "kind": "directory" },
+  "sign_in": {
+    "issuer": "https://sign-in.example.org",
+    "audience": "https://records.example.org"
+  },
+  "operator_disclosure": "This host is run by Example Rowing Club on a virtual machine the club rents. Records and their backups are stored on that machine's disk.",
+  "limits": { "address_from_forwarded_for": true }
+}

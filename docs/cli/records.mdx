@@ -4,11 +4,10 @@ description: "List your records and their IDs, or show one record and every earl
 keywords: ["ath records", "ath records list", "ath records show"]
 ---
 
-{/* Generated from `src/cli/spec.rs` and `src/cli/examples/records.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/records.mdx`. */}
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/records.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/records.mdx` and `docs/snippets/cli/what-can-go-wrong/records.mdx`. */}
 
 import Notes from "/snippets/cli/records.mdx";
-
-List your records and their IDs, or show one record and every earlier version of it.
+import Problems from "/snippets/cli/what-can-go-wrong/records.mdx";
 
 <Notes />
 
@@ -22,7 +21,7 @@ ath records [options] [command]
 
 | Subcommand | What it does |
 | --- | --- |
-| [`ath records list`](#ath-records-list) | List the current records with their IDs, always in the same order. |
+| [`ath records list`](#ath-records-list) | List the current records with their IDs, in the order they were saved. |
 | [`ath records show`](#ath-records-show) | Show one record, an earlier version of it, its history, or the records it links to. |
 
 ## Examples
@@ -61,7 +60,7 @@ For an overview of your whole record, use `ath stats`. For frequent readings suc
 
 ## ath records list
 
-List the current records with their IDs, always in the same order.
+List the current records with their IDs, in the order they were saved.
 
 ### Usage
 
@@ -73,9 +72,10 @@ ath records list [options]
 
 | Option | What it does |
 | --- | --- |
-| `--type <record-type>` | Show only one record type, such as workout_session. |
-| `--include-deleted` | Also show records hidden with ath delete. |
+| `--type <record-type>` | Show only one record type, such as `workout_session`. |
+| `--include-deleted` | Also show records hidden with `ath delete`. |
 | `--limit <count>` | The most records to show. Default: `100`. |
+| `--newest` | List the most recently saved records first, by when each was added, not when it happened. |
 | `--file <path>` | Use a record file other than the one in this folder. |
 | `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
@@ -94,7 +94,7 @@ ath records show [options] <record-id>
 
 | Argument | What it is |
 | --- | --- |
-| `record-id` | The ID of the record, from ath records list. Required. |
+| `record-id` | The ID of the record, from `ath records list`. Required. |
 
 ### Options
 
@@ -106,3 +106,5 @@ ath records show [options] <record-id>
 | `--file <path>` | Use a record file other than the one in this folder. |
 | `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
+
+<Problems />

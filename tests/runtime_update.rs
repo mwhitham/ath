@@ -155,6 +155,32 @@ fn follows_a_bin_symlink_to_the_global_package() {
     assert_eq!(choose_install(&paths), InstallKind::Npm);
 }
 
+/// A global npm install on Windows outside `%APPDATA%\npm`, as nvm-windows
+/// or a changed `prefix` makes it, is still global: npm's `ath.cmd` sits
+/// beside its `node_modules` folder. A project's copy, whose shim is in
+/// `node_modules/.bin`, stays a local copy.
+#[test]
+fn an_npm_shim_beside_node_modules_marks_a_global_install() {
+    let dir = tempdir();
+    let prefix = dir.path().join("nodejs");
+    let package = prefix.join("node_modules/athleticstandard");
+    let program = package.join("native/win32-x64/ath.exe");
+    fs::create_dir_all(program.parent().unwrap()).unwrap();
+    fs::write(&program, "").unwrap();
+    let as_text = |path: &std::path::Path| path.display().to_string();
+    assert_eq!(classify_install_path(&as_text(&package)), InstallKind::Local, "no shim yet");
+    fs::create_dir_all(prefix.join("node_modules/.bin")).unwrap();
+    fs::write(prefix.join("node_modules/.bin/ath.cmd"), "").unwrap();
+    assert_eq!(classify_install_path(&as_text(&package)), InstallKind::Local, "a project's shim");
+    fs::write(prefix.join("ath.cmd"), "").unwrap();
+    assert_eq!(classify_install_path(&as_text(&package)), InstallKind::Npm);
+    assert_eq!(classify_install_path(&as_text(&program)), InstallKind::Npm, "the program inside the package");
+    let windows_style = as_text(&package).replace('/', "\\");
+    assert_eq!(classify_install_path(&windows_style), InstallKind::Npm, "a path with backslashes");
+    let other = prefix.join("node_modules/athleticstandard-tools");
+    assert_eq!(classify_install_path(&as_text(&other)), InstallKind::Local, "another package's name");
+}
+
 #[test]
 fn orders_dotted_versions() {
     assert_eq!(compare_versions("0.4.1", "0.4.2"), -1);
@@ -471,6 +497,8 @@ fn a_release_archive_gets_download_instructions_and_is_not_mistaken_for_npm() {
     let text = outcome.lines(Stream::Stderr).join("\n");
     assert!(text.starts_with("ath: This ath was installed from a release archive, so nothing was changed."));
     assert!(text.contains(BUILD_TARGET));
+    assert!(text.contains(&format!("download the newest ath-<version>-{BUILD_TARGET}.")), "{text}");
+    assert!(text.contains("not an ath-host- file"), "{text}");
     assert!(text.contains("https://github.com/mwhitham/ath/releases/latest"));
     assert!(text.contains(&executable.display().to_string()));
     assert!(!dir.path().join(ALWAYS_DIR).exists());

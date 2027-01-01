@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { connectHost, HostError, type HostConnection } from "../src/index.js";
 import {
   ATHLETE_APP,
+  AUDIENCE,
   COACH_APP,
   demoPhotoPath,
   hostAvailable,
@@ -117,10 +118,35 @@ describe.skipIf(!hostAvailable)(hostTitle, () => {
     return connectHost({ url: server.url, token: signIn.token(subject, app) });
   }
 
+  it("reads the hosted connector from a host that runs one, and none from a host that does not", async () => {
+    expect((await as("athlete-1", ATHLETE_APP).capabilities()).connector).toBeUndefined();
+    const connectorHost = await TestHost.start(signIn, {
+      operator: {
+        name: "The test operator",
+        contact: "operator@example.org",
+        services: [{ name: "This test machine", purpose: "stores the records" }],
+      },
+      connector: { pages_client_id: "pages-app", computer_client_id: "computer-app" },
+    });
+    try {
+      const capabilities = await connectHost({ url: connectorHost.url, token: "t" }).capabilities();
+      expect(capabilities.connector).toEqual({
+        mcp: `${AUDIENCE}/mcp`,
+        protected_resource: `${AUDIENCE}/.well-known/oauth-protected-resource/mcp`,
+        links: "wss://host.test/v1/links",
+        link_protocol: 1,
+        account: `${AUDIENCE}/account`,
+        computer_client_id: "computer-app",
+      });
+    } finally {
+      await connectorHost.stop();
+    }
+  });
+
   it("lets an owner save a report with a photo, retry it, export it, and restore it", async () => {
     const owner = as("athlete-1", ATHLETE_APP);
     const capabilities = await owner.capabilities();
-    expect(capabilities).toMatchObject({ api_version: 1, athleticstandard_version: "3.2.0", storage: "directory" });
+    expect(capabilities).toMatchObject({ api_version: 1, athleticstandard_version: "3.3.0", storage: "directory" });
 
     const { athlete_id: id } = await owner.createAthlete({ display_name: "Test athlete" });
     expect((await owner.me()).athletes).toEqual([id]);
@@ -291,6 +317,22 @@ describe.skipIf(!hostAvailable)(hostTitle, () => {
 
     await phone.connectApp(id, "training-app");
     expect((await watch.listRecords(id, { record_type: "athlete_report" })).records).toHaveLength(1);
+  });
+
+  it("lists an app approved ahead as not used until it opens the record", async () => {
+    const phone = as("athlete-ahead", ATHLETE_APP);
+    const { athlete_id: id } = await phone.createAthlete();
+    await phone.makeMainApp(id, "training-app");
+    const used = async () => (await phone.listApps(id)).apps.map((app) => [app.client_id, app.used]);
+    expect(await used()).toEqual([
+      [ATHLETE_APP, true],
+      ["training-app", false],
+    ]);
+    await as("athlete-ahead", "training-app").listRecords(id);
+    expect(await used()).toEqual([
+      [ATHLETE_APP, true],
+      ["training-app", true],
+    ]);
   });
 
   it("lets an app read only the categories the athlete approved", async () => {

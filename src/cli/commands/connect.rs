@@ -149,6 +149,8 @@ fn connect_oauth(context: &mut Context<'_>, args: &Args, provider: ProviderId, j
     let state = oauth::random_text();
     let pkce = oauth.pkce.then(Pkce::new);
     let opener = context.services.open_browser;
+    let person = context.services.person.clone();
+    let purpose = format!("sign in to {} and let ath read your data", connection.label);
     let (code, redirect_uri) = match oauth.redirect {
         Redirect::Loopback => {
             let port = context.services.connect_callback_port.unwrap_or(CALLBACK_PORT);
@@ -160,8 +162,14 @@ fn connect_oauth(context: &mut Context<'_>, args: &Args, provider: ProviderId, j
             let address = oauth::authorize_address(&oauth, &endpoints, &client_id, &redirect, &state, pkce.as_ref());
             context.note(&format!("ath: opening your browser to sign in to {}.", connection.label));
             context.note(&format!("ath: if the browser does not open, visit this address:\n{address}"));
-            let mut open = move || {
-                let _ = opener(&address);
+            // Through the MCP connector, the chat app opens the link, and a
+            // declined link ends the wait at once.
+            let mut open = move || match &person {
+                Some(person) => person.open(&address, &purpose),
+                None => {
+                    let _ = opener(&address);
+                    Ok(())
+                }
             };
             let code = oauth::wait_for_code(listener, &state, oauth::SIGN_IN_WAIT, &mut open)?;
             (code, redirect)
@@ -183,11 +191,20 @@ fn connect_oauth(context: &mut Context<'_>, args: &Args, provider: ProviderId, j
             let address = oauth::authorize_address(&oauth, &endpoints, &client_id, &redirect, &state, pkce.as_ref());
             context.note(&format!("ath: opening your browser to sign in to {}.", connection.label));
             context.note(&format!("ath: if the browser does not open, visit this address:\n{address}"));
-            let _ = opener(&address);
-            let pasted = context
-                .ask("Paste the address the browser landed on: ")
-                .filter(|text| !text.is_empty())
-                .ok_or_else(|| refuse("no address was pasted, so nothing was saved"))?;
+            let question = "Paste the address the browser landed on: ";
+            let pasted = match &person {
+                // The address holds a one-time code, so a page takes it, not the chat.
+                Some(person) => {
+                    person.open(&address, &purpose).map_err(refuse)?;
+                    Some(person.paste(question).map_err(refuse)?)
+                }
+                None => {
+                    let _ = opener(&address);
+                    context.ask(question)
+                }
+            }
+            .filter(|text| !text.is_empty())
+            .ok_or_else(|| refuse("no address was pasted, so nothing was saved"))?;
             (oauth::code_from_address(&pasted, &state)?, redirect)
         }
     };
@@ -501,15 +518,19 @@ pub fn sync_on(context: &mut Context<'_>, args: &Args) -> CommandResult {
     runtime::refuse_if_service_fetches(provider, &services_fetching(context, &database)?)?;
     let scheduler = scheduler(context)?;
     let entry = Entry::new(provider.as_str(), &database);
+    let json = args.flag("json");
+    let yes = args.flag("yes");
     if scheduler.list()?.iter().any(|known| known.label == entry.label) {
+        if json {
+            return context.say_json(&sync_on_value(provider, &entry, &scheduler, true, ("already_on", true)));
+        }
         return context.say(&format!(
             "scheduled pulls of {} are already on for {}. Switch them off with ath sync off {provider}",
             provider.label(),
             entry.database
         ));
     }
-    let json = args.flag("json");
-    if !json || args.flag("yes") {
+    if !json {
         context.say(&format!(
             "This adds an entry to {}. Every {} hours it runs:\n  {}\nIt reads your {} data while nobody watches, and writes it into {}.\nSwitch it off at any time with ath sync off {provider}.",
             scheduler.name(),
@@ -519,29 +540,22 @@ pub fn sync_on(context: &mut Context<'_>, args: &Args) -> CommandResult {
             entry.database
         ))?;
     }
+    // `--json` alone is a preview, as rule S18 makes it. With `--yes` too, the
+    // athlete asked to switch it on, as `ath pull --json --yes` writes (D358).
+    // The MCP connector saves this way (D406).
     if !context.confirm(
-        Confirm { yes: args.flag("yes"), dry_run: false, json },
+        Confirm { yes, dry_run: false, json: json && !yes },
         &format!("Switch on scheduled pulls of {}?", provider.label()),
     )? {
         if json {
-            return context.say_json(&object(vec![
-                ("provider", Value::String(provider.as_str().into())),
-                ("sync_on", Value::Bool(false)),
-                ("write_confirmed", Value::Bool(false)),
-            ]));
+            return context.say_json(&sync_on_value(provider, &entry, &scheduler, false, ("write_confirmed", false)));
         }
         return context.say("nothing changed");
     }
     let program = std::env::current_exe().map_err(|_| refuse("the path of this ath program is not known"))?;
     scheduler.install(&entry, &program)?;
     if json {
-        return context.say_json(&object(vec![
-            ("provider", Value::String(provider.as_str().into())),
-            ("sync_on", Value::Bool(true)),
-            ("database", Value::String(entry.database.clone())),
-            ("every_hours", Value::from(entry.every_hours)),
-            ("scheduler", Value::String(scheduler.name().into())),
-        ]));
+        return context.say_json(&sync_on_value(provider, &entry, &scheduler, true, ("write_confirmed", true)));
     }
     context.say(&format!(
         "scheduled pulls of {} are on, every {} hours through {}. Switch them off with ath sync off {provider}",
@@ -549,6 +563,21 @@ pub fn sync_on(context: &mut Context<'_>, args: &Args) -> CommandResult {
         entry.every_hours,
         scheduler.name()
     ))
+}
+
+/// What `ath sync on --json` prints: whether scheduled pulls are on, the entry
+/// the scheduler holds or would hold, and one more flag. A preview shows the
+/// same entry its save adds (spec section 12.4).
+fn sync_on_value(provider: ProviderId, entry: &Entry, scheduler: &Scheduler, on: bool, flag: (&str, bool)) -> Value {
+    object(vec![
+        ("provider", Value::String(provider.as_str().into())),
+        ("sync_on", Value::Bool(on)),
+        ("database", Value::String(entry.database.clone())),
+        ("every_hours", Value::from(entry.every_hours)),
+        ("scheduler", Value::String(scheduler.name().into())),
+        ("command", Value::String(entry.command())),
+        (flag.0, Value::Bool(flag.1)),
+    ])
 }
 
 /// `ath sync off <provider>`.

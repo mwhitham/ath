@@ -42,31 +42,78 @@ Keep backups where the host's own passwords and keys cannot change them. For exa
     ath_5295f09496a949b08d39c326f2adb678	8b70c77bebbe6f3de519cffb0745e4a4e9e930a288e198a1ca8637efc6973ff7	/srv/ath-host-backups/ath_5295f09496a949b08d39c326f2adb678/20261213T210142Z-8b70c77bebbe.zip
     ```
 
-    Before it keeps a file, the command restores the package into an empty database and runs the database check. It keeps only a package that passes, and makes each file readable by its owner only. It skips records that are moving in or have moved away.
+    Before it keeps a file, the command restores the package into an empty database and runs the database check. It keeps only a package that passes, and makes each file readable by its owner only.
 
-    With libSQL storage, give the backup its own data folder. Copy the configuration file, and change `data_directory` in the copy. The backup builds a working copy of each record there, and two programs must not share one.
+    It makes and checks each package in `staging/verify/` in the data folder, and removes it after. If a backup stops partway, the next one removes what it left. A host that starts while a backup runs leaves that folder to the backup.
+
+    It leaves out records that have moved away. It also leaves out a record that is moving in, and one whose deletion has not finished. For each of those, it prints `skipped`, the athlete ID, and the reason:
+
+    ```text
+    skipped	ath_0123456789abcdef0123456789abcdef	its deletion is not finished
+    ```
+
+    With libSQL storage, the backup needs a data folder of its own. See [Back up with libSQL storage](#back-up-with-libsql-storage).
   </Step>
   <Step title="Back up the directory">
     With folder storage, copy `host.sqlite` with SQLite's own backup command, which is safe while the host runs:
 
     ```bash
-    sudo -u ath-host sqlite3 /var/lib/ath-host/host.sqlite ".backup /srv/ath-host-backups/host-$(date -u +%Y%m%dT%H%M%SZ).sqlite"
+    sudo -u ath-host sh -c 'copy=/srv/ath-host-backups/host-$(date -u +%Y%m%dT%H%M%SZ).sqlite && sqlite3 "file:/var/lib/ath-host/host.sqlite?mode=rw" ".backup $copy.partial" && mv "$copy.partial" "$copy"'
     ```
+
+    The command saves the copy as `host-<time>.sqlite.partial`. It gives the copy its final name only when SQLite ends without an error. So a run that fails leaves no file that looks like a copy.
+
+    `?mode=rw` tells SQLite to open `host.sqlite` only if it is there. So when the folder that the command names has no `host.sqlite`, SQLite reports an error and makes no file there.
+
+    Keep the name `host-<time>.sqlite` and the backups folder. Then `ath-host backup` deletes each copy once it is older than the retention setting, as for the records.
+
+    It always keeps the newest good copy, even when that copy is older than the setting. A good copy is a SQLite database that passes SQLite's quick check and has the directory's tables of settings, people, and records. The cleanup does not check that a copy holds every entry, so check a copy yourself now and then, as [Check that it worked](#check-that-it-worked) shows.
 
     With libSQL storage, use the provider's backup of the directory database.
   </Step>
   <Step title="Run it every day">
-    Run both commands on a schedule, such as a systemd timer or a line in the `ath-host` user's crontab. A crontab is the list of commands the system runs for a user at set times. This line runs the backup at 03:15 every day:
+    Run both commands on a schedule, such as a systemd timer or lines in the `ath-host` user's crontab. A crontab is the list of commands the system runs for a user at set times. These lines run the directory copy at 03:10 and the backup at 03:15 every day:
 
     ```text
+    10 3 * * * copy=/srv/ath-host-backups/host-$(date -u +\%Y\%m\%dT\%H\%M\%SZ).sqlite && sqlite3 "file:/var/lib/ath-host/host.sqlite?mode=rw" ".backup $copy.partial" && mv "$copy.partial" "$copy"
     15 3 * * * /usr/local/bin/ath-host backup --config /etc/ath-host/ath-host.json --output /srv/ath-host-backups
     ```
 
-    The command never deletes an older backup. Remove old files yourself, by the rule you keep for health data.
+    The lines have no `sudo`, because the crontab already runs them as the `ath-host` user. Cron turns each `%` sign into a new line unless a `\` comes before it, so each one has a `\`.
+
+    Each run then deletes the backups in its folder that are older than `backup_retention_days`, a setting in the configuration file. It is 30 days unless you set it. It prints `removed` and the file for each one.
+
+    So keep every backup in one folder, and set the number of days by the rule you keep for health data. When an athlete deletes a record, its backups go once they are that old.
+
+    The cleanup deletes only files that a backup makes. Those are the files in each `ath_…` folder named `<time>-<12 characters>.zip`, and the copies of the directory named `host-<time>.sqlite`. Every other file and folder stays, and the cleanup does not follow a symbolic link, a name that points to another folder.
+
+    It also deletes a half-written file once nothing has changed it for an hour. That is a backup ending in `.zip.partial`, or a copy of the directory ending in `.sqlite.partial`.
+
+    The cleanup always keeps the newest backup of each record on the host, even when that backup is older than the setting. So when an athlete's backup fails, the athlete's last good backup stays. That file goes under the setting again once a newer backup of the athlete works, or when the athlete deletes the record.
+
+    It also keeps the newest good copy of the directory, until a newer good copy is in the folder. For each file it keeps past the setting, the cleanup prints `kept` and the file.
+
+    A `kept` line for a copy of the directory means that the directory has not been backed up for longer than the setting. Until a newer copy is saved, that copy still holds the entries of accounts deleted since it was made. Check the command that saves it.
+
+    A newer copy that is not good does not count. Such a copy can come from an older form of the command, without `?mode=rw` and the `.partial` name. That form saved an empty file when SQLite failed, and a database with no tables when the folder it named had no `host.sqlite`.
+
+    The cleanup names a copy that is not good with `not cleaned`, and the command exits with status 1.
+
+    To back up one athlete, add `--athlete` and the athlete ID. The cleanup still covers the whole folder, and still keeps each other athlete's newest backup.
+
+    When the cleanup cannot read a folder or delete a file, it names it and goes on with the rest. See [What can go wrong](#what-can-go-wrong).
   </Step>
 </Steps>
 
 Your IDs, fingerprints, and times will be different.
+
+## Back up with libSQL storage
+
+With libSQL storage, run the backup with a data folder of its own. Copy the configuration file, change `data_directory` in the copy, and name the copy with `--config`.
+
+The backup builds a working copy of each record in that folder: a full copy of the record and its attachment files. It removes each copy after that record's backup, and every copy and temporary file when it ends, also after a failure. When it starts, it removes what a backup that stopped partway left.
+
+So the backup refuses a data folder that a running host uses. Deleting a record on the host cannot reach a copy in the backup's own folder, so the backup leaves none there.
 
 ## Check that it worked
 
@@ -83,8 +130,23 @@ The last lines are:
 
 ```text
 restored package at database revision 10
-/home/you/restore-test/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (36 records)
+/home/you/restore-test/athlete.ath.sqlite: valid Athletic Standard 3.3.0 database (36 records)
 ```
+
+To check a copy of the directory, run SQLite's full check on it and count the records it lists. `immutable=1` opens the copy without changing it or making a file beside it:
+
+```bash
+sqlite3 "file:/srv/ath-host-backups/host-20261213T210000Z.sqlite?immutable=1" "PRAGMA integrity_check; SELECT count(*) FROM athletes WHERE state <> 'retired'"
+```
+
+```text
+ok
+2
+```
+
+`ok` means that the database is whole. The number is how many records the directory lists, leaving out the records that moved to another host.
+
+Compare it with a run of `ath-host backup` soon after the copy was made. Count the lines that name an athlete: one for each record it backed up, plus its `skipped` and `failed` lines. For the example run above, with its two lines, the count is 2.
 
 To check that a host lets each owner download the complete record, run [`ath host test-kit`](/cli/host) as an athlete. It ends with `The host passes: the owner can take the complete record away.` when every required check passes.
 
@@ -122,8 +184,11 @@ What a restore does:
 
 - It restores the package into a new folder, then swaps it in. The replaced record stays beside it as `athletes/<athlete id>.replaced-<time>/` until you remove it.
 - It applies again every erasure ever noted for that athlete, oldest first. The host notes each erasure in the directory before it applies it, so a record erased after the backup stays erased.
+- An erasure can stop before the host can tell whether it erased anything. The restore then erases only the records the athlete confirmed. A record in the backup may be at an older revision than the one the athlete saw, and it is still erased. A record stays if it changed after the athlete confirmed, or if a new record depends on it. Each confirmed record that it depends on stays too, and the host's log says how many records stayed.
 - It raises the record's access counter, `access_epoch`, so a coach write that started before the restore cannot finish after it.
 - It changes no other athlete. Grants live in the directory, so a restore neither brings back a revoked grant nor removes a newer one.
+
+A restore refuses a record that the athlete deleted on the account page. It also refuses a record whose deletion stopped partway. The host finishes that deletion after it next starts.
 
 ## Restore with libSQL storage
 
@@ -138,17 +203,72 @@ UPDATE erasure_intents SET completed_at = NULL
 WHERE resource_id = 'ath_0123456789abcdef0123456789abcdef';
 ```
 
-Then start one host, and wait for its log line `finished N erasure(s) that an earlier run did not complete`, before you start the others.
+Then start one host, and wait for its log line `finished N erasure(s) that an earlier run did not complete`, before you start the others. Another copy of the host may still be making an erasure that is less than half an hour old. So the host finishes such an erasure half an hour after it was noted, and the log line comes then.
 
 This procedure follows from the code. The project has not run it against a real libSQL server.
 
 Copy the bucket with the provider's own tools. Some services keep no earlier versions of a file.
+
+Never restore the database of a record that the athlete deleted. `ath-host` cannot refuse a restore that the provider runs. The `deletions` table in the directory database lists each deleted athlete ID. The `deletion_requests` table lists each athlete ID whose deletion is not finished yet.
 
 ## What a backup does not cover
 
 - **A new directory.** If you lose the directory and start with an empty one, the host gets a new receipt key. That key matches a retried request to its first answer. So a request that an app retries across that change gets `409 request_conflict` instead.
 - **Sign-in sessions.** The host has none of its own. They belong to the sign-in provider.
 - **Continuous copies.** A tool such as Litestream, which copies SQLite changes as they happen, is not supported with the host yet. Litestream needs to decide when SQLite tidies its change log, and the host does that itself each time it closes a record.
+
+## What can go wrong
+
+**One athlete's backup failed.** The command names the athlete on standard error, goes on with the others, and ends like this:
+
+```text wrap
+failed	ath_5295f09496a949b08d39c326f2adb678	File is not an Athletic Standard database: metadata table is missing
+ath-host: 1 of 2 backups failed, each named above. The newest earlier backup of each is kept until a backup works
+```
+
+It exits with status 1, so a scheduler can tell you. The host's log line before the message says more about the cause. Fix the record, then run the backup again.
+
+**Another backup is running.**
+
+```text wrap
+ath-host: another ath-host backup is using this data folder
+```
+
+One backup at a time uses a data folder. A backup holds the file `.ath-host-backup.lock` there while it runs. Wait for the other one to end, or change the time in your schedule so the two do not meet.
+
+**The cleanup could not clean a folder.**
+
+```text wrap
+not cleaned	/srv/ath-host-backups/ath_0123456789abcdef0123456789abcdef	Permission denied (os error 13)
+ath-host: the cleanup could not clean each folder or file named above, for the reason given. It cleaned the others
+```
+
+The command prints the other `removed` and `kept` lines, then exits with status 1. Most often another user owns the folder, such as after a backup run as `root`. Give the folder back to the `ath-host` user, then run the backup again:
+
+```bash
+sudo chown -R ath-host:ath-host /srv/ath-host-backups
+```
+
+**A copy of the directory is not good.**
+
+```text wrap
+not cleaned	/srv/ath-host-backups/host-20261214T031000Z.sqlite	it is empty, so it is not a good copy of the directory. The newest good copy stays. Check the command that saves the directory
+ath-host: the cleanup could not clean each folder or file named above, for the reason given. It cleaned the others
+```
+
+The reason says what is wrong, such as `it is empty` or `it has none of the directory's tables`. When the folder has no good copy at all, the reason says `The cleanup found no good copy` instead.
+
+Such a copy can come from an older form of the command that saves the directory. Use the command in [Back up every record](#back-up-every-record) instead, with `?mode=rw` and the `.partial` name. With it, SQLite reports a missing `host.sqlite` as an error, and saves no copy.
+
+The cleanup leaves the copy so you can look at it, and deletes it once it is older than the setting. The newest good copy stays until a newer good copy is saved.
+
+**With libSQL storage, a host uses the backup's data folder.**
+
+```text wrap
+ath-host: a running ath-host is using this data folder. With libSQL storage, give the backup a data folder of its own: https://ath.fit/docs/developers/host/back-up-and-restore#back-up-with-libsql-storage
+```
+
+Give the backup its own data folder, as [Back up with libSQL storage](#back-up-with-libsql-storage) shows.
 
 ## Next steps
 

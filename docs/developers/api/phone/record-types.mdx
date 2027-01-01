@@ -7,7 +7,7 @@ keywords: ["Swift types", "Kotlin types", "record types", "RecordData", "Current
 
 This page lists every type in the Athletic Standard libraries for iPhone and Android apps. That covers record types, parts of records, calculation results, access types, and lists of allowed values.
 
-UniFFI, a code generator, makes these types from the Athletic Standard record model, so each one has the same name in Swift and Kotlin. The libraries are version 3.2.1, and they read and write records in the record format 3.2.0. Each item gives the type's name, which is the same in both languages, and one line on what it is.
+UniFFI, a code generator, makes these types from the Athletic Standard record model, so each one has the same name in Swift and Kotlin. The libraries are version 3.3.0, and they read and write records in the record format 3.3.0. Each item gives the type's name, which is the same in both languages, and one line on what it is.
 
 A Swift record type is a struct and a Kotlin one is a data class. A list of allowed values is a Swift enum and a Kotlin enum class.
 
@@ -24,7 +24,7 @@ A Swift record type is a struct and a Kotlin one is a data class. A list of allo
 - `ErasureReasonCode`: Why a record was erased for privacy.
 - `RecordImportKey`: A provider's key for matching a record on the next import. It is separate from the record ID.
 - `RecordLinkRole`: Why one record names another inside its data, such as an approval naming what it approves.
-- `RecordFormatVersion`: A version of the record format, such as `3.2.0`.
+- `RecordFormatVersion`: A version of the record format, such as `3.3.0`.
 - `EvidenceReference`: A record and the exact revision that was used.
 - `FieldBasis`: How the library knows some stored values, such as where a workout's activity type came from.
 - `ValueBasis`: How a stored value was found, such as reported by the provider or calculated on import.
@@ -62,6 +62,7 @@ Each type is the data of one record type. The linked page lists every field.
 - [`EventData`](/reference/format/record-types/event): A race or competition.
 - [`ApprovalData`](/reference/format/record-types/approval): The exact versions a coach or the athlete approved.
 - [`CalculationResultData`](/reference/format/record-types/calculation-result): One saved calculation result, with every record and revision it read.
+- [`NutritionTargetData`](/reference/format/record-types/nutrition-target): One amount of a nutrient the athlete aims to eat each day, set by the athlete or a coach.
 
 ## Parts of records
 
@@ -98,6 +99,11 @@ These types are parts of record data. The [shared objects page](/reference/forma
 - `ReportedNutritionItem`: One food or drink, with any amount and nutrients given for it.
 - `ReportedNutrient`: One nutrient amount in a food or drink, such as its protein.
 - `AthletePreferences`: The athlete's own statements about how they train and want to be asked.
+- `EquipmentItem`: One piece of equipment the athlete has or can use, with an optional detail and place.
+- `EquipmentPlace`: Where the athlete can use equipment: home, gym, work, or outdoors.
+- `TrainingSchedule`: When the athlete can train: days a week, how long a session can last, preferred days, and a note.
+- `Weekday`: A day of the week, from Monday to Sunday.
+- `NutritionNeeds`: The athlete's diets, food allergies and intolerances, and foods they avoid.
 
 ## Package files
 

@@ -1,0 +1,11 @@
+## What can go wrong
+
+**`ath: Database SQL schema 3 must be upgraded to 10 before other commands can run. Run ath migrate.`** Another command found an older record, and could not ask you whether to upgrade it. Run `ath migrate` in that folder.
+
+**`ath: second confirmation is required in non-interactive use; pass --confirm-migration …`.** The command could not ask you to type your record's [database ID](/reference/help/glossary), for example because an agent ran the command. Add `--confirm-migration` with the ID the message names.
+
+**`ath: second confirmation did not exactly match the database ID; nothing was migrated`.** The ID you typed is not your record's ID. Copy it from the `database_id` line of the preview, and try again.
+
+**`… has a typed-table mismatch that is not key-order only; run ath repair --from-revision …`.** Part of the record does not agree with its own history, so the command stopped before it changed anything. Fix it with [`ath repair`](/cli/repair), then upgrade.
+
+**`ath: database metadata is invalid during export`.** You tried to back up a record that is not upgraded yet. Upgrade it first, or export it with the older version of Athletic Standard.

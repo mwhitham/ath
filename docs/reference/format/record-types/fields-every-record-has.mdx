@@ -32,7 +32,7 @@ Every record has these fields around its `data`.
   Extra values under names such as `owner.example/name`. They take the class of their record, so an athlete report's extensions cannot name a source.
 </ResponseField>
 
-<ResponseField name="record_type" type="one of the 29 record type names" required>
+<ResponseField name="record_type" type="one of the 30 record type names" required>
   The record type. It selects the shape of `data`.
 </ResponseField>
 
@@ -96,7 +96,7 @@ Athletic Standard keeps each earlier version of a record as a revision. A correc
   The ID the host that accepted the change gave the coach: a lowercase UUID in the 8-4-4-4-12 form. It grants no access. Only when `author_type` is `coach`.
 </ResponseField>
 
-<ResponseField name="record_type" type="one of the 29 record type names" required>
+<ResponseField name="record_type" type="one of the 30 record type names" required>
   The record type. It must match the current record.
 </ResponseField>
 

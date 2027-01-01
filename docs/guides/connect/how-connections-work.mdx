@@ -7,7 +7,7 @@ keywords: ["connect a provider", "sync", "developer app", "client ID", "client s
 
 Athletic Standard can read new data straight from six providers: Garmin, Polar, WHOOP, Withings, Ultrahuman, and Google Health. A provider is a company whose device or app records your training. You connect each one once, with your own developer app or key, and then [`ath pull`](/cli/pull) reads what is new.
 
-Nothing is read until you ask. Each pull shows a preview before it writes, and pulls on a schedule stay off until you switch them on.
+Nothing is read until you ask. A pull you run shows a preview, and writes only when you run it again with `--yes`. Pulls on a schedule stay off until you switch them on. They save without a preview, and so does `ath pull --date`, which reads one Garmin day.
 
 ## Your own developer app or key
 
@@ -97,7 +97,7 @@ Some providers cannot be connected. In each case the provider's rules or design 
 | Samsung Health | The data lives only on the phone. There is no import yet. |
 | Fitbit | Fitbit shut its service for developers on 2 November 2026. Instead: [connect Google Health](/guides/connect/google-health), which replaced it. |
 
-Athletic Standard exists so that [AI agents](/reference/help/glossary), AI assistants that run commands on your computer, can read your record. So Athletic Standard cannot connect a provider that bans AI use, even with your consent. `ath connect list` prints every provider in the terminal, with these reasons.
+Athletic Standard exists so that [AI agents](/reference/help/glossary#a), AI assistants that run commands on your computer, can read your record. So Athletic Standard cannot connect a provider that bans AI use, even with your consent. `ath connect list` prints every provider in the terminal, with these reasons.
 
 ## Related pages
 

@@ -18,6 +18,8 @@ pub mod import;
 pub mod input_policy;
 #[cfg(feature = "cli")]
 pub mod log;
+#[cfg(feature = "cli")]
+pub mod mcp;
 pub use athleticstandard_core::{access, json, mdx, model, model_enum, model_object};
 pub mod package;
 #[cfg(feature = "cli")]

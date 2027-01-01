@@ -11,6 +11,8 @@ use axum::routing::{on, MethodFilter, MethodRouter};
 
 use crate::access_routes as access;
 use crate::api::{self, Shared};
+use crate::connector::{self, account, links, pages};
+use crate::health;
 use crate::moves;
 use crate::shapes::{self, Permission};
 
@@ -40,6 +42,12 @@ pub enum Who {
     Service,
     /// Anyone holding the single-use activation code. The destination host calls it.
     CodeHolder,
+    /// A person signed in to a chat app, with a token whose audience is the `/mcp`
+    /// address. Any app the sign-in provider registered may call (spec section 15.1).
+    ChatApp,
+    /// A person in a browser, signed in on the host's pages, with the session
+    /// cookie (spec section 15.5).
+    Page,
 }
 
 /// A request or response body.
@@ -55,6 +63,23 @@ pub enum Body {
     Zip,
     /// An attachment file: PNG, JPEG, WebP, or PDF.
     File,
+    /// A JSON-RPC message of the Model Context Protocol. An answer is JSON or an
+    /// event stream.
+    Mcp,
+    /// A page for a person in a browser.
+    Html,
+    /// An HTML form, with the fields its shape names.
+    Form {
+        schema: fn() -> SchemaRef,
+    },
+    /// A WebSocket the client keeps open.
+    WebSocket,
+    /// A redirect to another address, in `Location`.
+    Redirect,
+}
+
+const fn form(schema: fn() -> SchemaRef) -> Body {
+    Body::Form { schema }
 }
 
 const fn json(schema: fn() -> SchemaRef) -> Body {
@@ -205,6 +230,37 @@ const LOG_QUERY: &[Query] = &[
     },
 ];
 
+const SIGN_IN_QUERY: &[Query] = &[Query {
+    name: "next",
+    required: false,
+    schema: text,
+    description: "The account page to show after the sign-in, such as `/account/approve?request=…`.",
+}];
+
+const CALLBACK_QUERY: &[Query] = &[
+    Query { name: "code", required: false, schema: text, description: "The code the sign-in provider gives." },
+    Query {
+        name: "state",
+        required: false,
+        schema: text,
+        description: "The value the host sent with the sign-in, which ties the reply to it.",
+    },
+    Query {
+        name: "iss",
+        required: false,
+        schema: text,
+        description: "The sign-in provider that answered (RFC 9207). A reply from another one is refused.",
+    },
+    Query { name: "error", required: false, schema: text, description: "Why the sign-in did not finish." },
+];
+
+const APPROVE_QUERY: &[Query] = &[Query {
+    name: "request",
+    required: true,
+    schema: text,
+    description: "The code from the approval link a chat app's first call returned.",
+}];
+
 const WORKOUT_QUERY: &[Query] = &[
     Query {
         name: "limit",
@@ -222,7 +278,7 @@ const WORKOUT_QUERY: &[Query] = &[
 
 /// Every operation, in the order the description lists them.
 pub fn routes() -> Vec<Route> {
-    use Body::{Empty, File, Zip};
+    use Body::{Empty, File, Html, Mcp, Redirect, WebSocket, Zip};
     use Who::*;
     vec![
         // ---- Discovery and account
@@ -234,6 +290,18 @@ pub fn routes() -> Vec<Route> {
             "getCapabilities", "discovery", "Get capabilities",
             "Get what this host supports: the host API version, the record format version, the kind of storage, and whether people need an invitation to create a record.",
             { who: Anyone, request: Empty, status: 200, response: json(shapes::Capabilities::schema), key: Key::None }),
+        operation!(GET "/v1/health" => health::health,
+            "getHealth", "discovery", "Check the host is up",
+            "Answer while the process runs. A service manager, a container platform, or a load balancer asks it to learn that the host is up. It needs no sign-in and checks nothing else; `/v1/ready` checks storage and the sign-in provider.",
+            { who: Anyone, request: Empty, status: 200, response: json(shapes::Health::schema), key: Key::None }),
+        operation!(GET "/v1/ready" => health::ready,
+            "getReady", "discovery", "Check the host can serve",
+            "Check that the host can read its directory, can write where it keeps records, and can read the sign-in provider's signing keys. With folder storage, the storage check writes and removes a small file in the records folder. With libSQL storage, it shows that the libSQL server of the directory answers, and that the host can write its working copies in its data folder. It does not reach each record's database or the bucket, which can be on other servers. It answers `200` when every check passes, and `503` with the same body when one fails, so a load balancer sends requests only to a host that can serve them. A problem names no path or address.",
+            { who: Anyone, request: Empty, status: 200, response: json(shapes::Ready::schema), key: Key::None }),
+        operation!(GET "/.well-known/oauth-protected-resource/mcp" => connector::protected_resource,
+            "getConnectorResource", "discovery", "Get connector sign-in metadata",
+            "Get the hosted connector's protected-resource metadata (RFC 9728). It names the `/mcp` address as the resource, the sign-in provider as its only authorization server, and the scopes a chat app asks for. A host without the connector answers `404`.",
+            { who: Anyone, request: Empty, status: 200, response: json(shapes::ProtectedResource::schema), key: Key::None }),
         operation!(GET "/v1/me" => api::me,
             "getMe", "discovery", "Get the signed-in person",
             "Get the signed-in person, the app their access token was issued to, and the records they own that this app may see.",
@@ -387,11 +455,11 @@ pub fn routes() -> Vec<Route> {
         // ---- Apps (D270)
         operation!(GET "/v1/athletes/{id}/apps" => api::list_apps,
             "listApps", "apps", "List apps",
-            "List the apps the owner has used with this record.",
+            "List the apps on this record's list: each app the owner has used with the record, and each app approved ahead that has not used it yet, which has `used` false.",
             { who: Controller, request: Empty, status: 200, response: json(shapes::AppList::schema), key: Key::None }),
         operation!(DELETE "/v1/athletes/{id}/apps/{client_id}" => api::disconnect_app,
             "disconnectApp", "apps", "Disconnect an app",
-            "Disconnect an app from this record. The app's next request gets `403 app_disconnected`. The last connected app cannot be disconnected.",
+            "Disconnect an app from this record. The app's next request gets `403 app_disconnected`. The last connected main app that has used the record cannot be disconnected. A main app approved ahead that has not used the record does not count, so it never stands in for the owner's way in.",
             { who: Controller, request: Empty, status: 200, response: json(shapes::DisconnectedApp::schema), key: Key::Optional }),
         operation!(PUT "/v1/athletes/{id}/apps/{client_id}" => api::connect_app,
             "connectApp", "apps", "Reconnect an app",
@@ -403,15 +471,15 @@ pub fn routes() -> Vec<Route> {
             { who: OwnerApp, request: json(shapes::AppAccessRequest::schema), status: 200, response: json(shapes::AppView::schema), key: Key::Optional }),
         operation!(PUT "/v1/athletes/{id}/apps/{client_id}/access" => access::approve_app,
             "approveApp", "apps", "Approve an app's access",
-            "Approve what an app may see and do. The approval may trim what the app asked for (D343).",
+            "Approve what an app may see and do. The approval may trim what the app asked for (D343). The athlete may also approve an app ahead, before the app first opens the record, so its first sign-in reads what the athlete chose. This route is for apps that use the host API; chat apps on the hosted connector are approved on the host's approval page. For an app the record does not list yet, a client ID the host does not accept gets `404`, and a service or the host's own pages gets `422 refused`. A record lists at most 20 apps that have not used it, and one more gets `422 refused`. A disconnected app that has not used the record still counts.",
             { who: Controller, request: json(shapes::AppApprovalRequest::schema), status: 200, response: json(shapes::AppView::schema), key: Key::Optional }),
         operation!(PUT "/v1/athletes/{id}/apps/{client_id}/main" => access::make_main,
             "makeMainApp", "apps", "Give main-app status",
-            "Mark an app as a main app, which gets the whole record (D343).",
+            "Mark an app as a main app, which gets the whole record (D343). The athlete may do this ahead, before the app first opens the record, so its first sign-in gets the whole record. This route is for apps that use the host API; chat apps on the hosted connector are approved on the host's approval page. For an app the record does not list yet, a client ID the host does not accept gets `404`, and a service or the host's own pages gets `422 refused`. A record lists at most 20 apps that have not used it, and one more gets `422 refused`. A disconnected app that has not used the record still counts. A disconnected app that is not a main app gets `422 refused` until it is connected again. A disconnected main app is answered unchanged, with `state` `disconnected`.",
             { who: Controller, request: Empty, status: 200, response: json(shapes::AppView::schema), key: Key::Optional }),
         operation!(DELETE "/v1/athletes/{id}/apps/{client_id}/main" => access::unmake_main,
             "removeMainApp", "apps", "Remove main-app status",
-            "Remove the main-app mark from an app. The last connected main app keeps its mark.",
+            "Remove the main-app mark from an app. The last connected main app that has used the record keeps its mark. A main app approved ahead that has not used the record does not count, so it never stands in for the owner's way in.",
             { who: Controller, request: Empty, status: 200, response: json(shapes::AppView::schema), key: Key::Optional }),
         // ---- Recipients (D340)
         operation!(GET "/v1/athletes/{id}/access" => access::my_access,
@@ -428,7 +496,7 @@ pub fn routes() -> Vec<Route> {
             { who: Recipient, request: Empty, status: 200, response: json(shapes::SharedRecordList::schema), key: Key::None, query: SHARED_QUERY }),
         operation!(POST "/v1/athletes/{id}/shared/records" => access::add_shared,
             "addSharedRecord", "shared", "Add a shared record",
-            "Add a record within the caller's data categories (D343, D344, D347). A coach adds notes and programming, the training the coach plans. An app adds its own records, and a service adds measured data.",
+            "Add a record within the caller's data categories (D343, D344, D347). A coach adds notes and programming, the training the coach plans. An app adds its own records, and a service adds measured data. An app's record must be dated inside the app's data window, and a saved calculation inside the window of each input's category, or the host answers `403` (D415).",
             { who: Recipient, request: json(shapes::SharedRecordRequest::schema), status: 201, response: json(shapes::WriteResult::schema), key: Key::Required }),
         operation!(GET "/v1/athletes/{id}/shared/records/{record_id}" => access::shared_record,
             "getSharedRecord", "shared", "Get a shared record",
@@ -436,7 +504,7 @@ pub fn routes() -> Vec<Route> {
             { who: Recipient, request: Empty, status: 200, response: json(shapes::SharedRecord::schema), key: Key::None }),
         operation!(POST "/v1/athletes/{id}/shared/records/{record_id}/corrections" => access::change_shared,
             "changeSharedRecord", "shared", "Change a shared record",
-            "Change a record. A coach may change only what they wrote, and a service only what it added. The owner is told of a coach's change (D347).",
+            "Change a record. A coach may change only what they wrote, and a service only what it added. An app may change only a record it can see. Any other gets the answer a missing record gets, `404` for a well-formed request, whatever data it sends. Each part the app cannot read keeps its stored value (D374). An app that moves a record to a day outside its data window, or so that a part it reads would be hidden or a hidden part shown, gets `403` (D415). The owner is told of a coach's change (D347).",
             { who: Recipient, request: json(shapes::SharedCorrectionRequest::schema), status: 200, response: json(shapes::WriteResult::schema), key: Key::Required }),
         operation!(POST "/v1/athletes/{id}/shared/records/{record_id}/withdrawal" => access::withdraw_shared,
             "withdrawSharedRecord", "shared", "Withdraw a shared record",
@@ -444,7 +512,7 @@ pub fn routes() -> Vec<Route> {
             { who: Recipient, request: json(shapes::WithdrawalRequest::schema), status: 200, response: json(shapes::WriteResult::schema), key: Key::Required }),
         operation!(POST "/v1/athletes/{id}/shared/records/{record_id}/deletion" => access::delete_shared,
             "deleteSharedRecord", "shared", "Delete a shared record",
-            "Delete a record. A service may delete only what it added, and an app only records in its data categories. A coach withdraws a record instead.",
+            "Delete a record. A service may delete only what it added. An app may delete only a record it can see, and any other gets `404`, as a missing record does. A deletion takes every part of the record, extensions too, so the app needs `read` and `delete` on the category of each part, at that part's level. A coach withdraws a record instead.",
             { who: Recipient, request: json(shapes::SharedDeletionRequest::schema), status: 200, response: json(shapes::WriteResult::schema), key: Key::Required }),
         operation!(GET "/v1/athletes/{id}/shared/recordings/{record_id}" => access::shared_recording,
             "getSharedRecording", "shared", "Get a shared recording",
@@ -491,6 +559,76 @@ pub fn routes() -> Vec<Route> {
             "addProgram", "coaching", "Add a training plan",
             "Add a training plan and its planned sessions. The result lists the plan first, then its sessions.",
             { who: Coach(Permission::AddProgramming), request: json(shapes::ProgramRequest::schema), status: 201, response: json(shapes::WriteResult::schema), key: Key::Required }),
+        // ---- The hosted connector (spec section 15)
+        operation!(POST "/mcp" => connector::mcp,
+            "sendMcpMessage", "connector", "Send an MCP message",
+            "Send one Model Context Protocol message from a chat app, such as `tools/call`. The host answers MCP 2026-07-28 and the earlier versions, such as 2025-11-25, which keep a session in `Mcp-Session-Id`. Every `ath` command is a tool. The first call from an app the athlete has not approved answers with a link to the approval page. Then each call runs on the athlete's linked computer while it is connected, or else on the copy on this host, and the summary says which one answered. A tool never names a file, and a tool that needs a secret or a sign-in is refused (D384). The token goes no further than the host.",
+            { who: ChatApp, request: Mcp, status: 200, response: Mcp, key: Key::None }),
+        operation!(GET "/mcp" => connector::mcp,
+            "openMcpStream", "connector", "Open an MCP event stream",
+            "Open the event stream of an MCP session, on the versions before 2026-07-28. The host sends requests to the app on it, such as a form the athlete fills in.",
+            { who: ChatApp, request: Empty, status: 200, response: Mcp, key: Key::None }),
+        operation!(DELETE "/mcp" => connector::mcp,
+            "endMcpSession", "connector", "End an MCP session",
+            "End an MCP session, on the versions before 2026-07-28.",
+            { who: ChatApp, request: Empty, status: 202, response: Empty, key: Key::None }),
+        operation!(GET "/v1/links" => links::route,
+            "linkComputer", "connector", "Link a computer",
+            "Open the WebSocket a computer keeps open so chat reaches the record on it (`ath mcp link`). Only a token issued to the computer app that `/v1/capabilities` names as `computer_client_id` links; another app's token gets `403`, and a host that names no computer app links none. The computer's first message is `hello`, with the link protocol, the record's database ID, and the computer's link identity, a random ID that `ath mcp link` makes each time it runs, and the host answers `welcome`. The computer that last ran `ath mcp link` for a record keeps its link: its hello has `new_link` true, and the host closes a link another computer holds with code 4003. A hello from `ath mcp link --run` with another identity is closed with code 4003 too, so an old computer that wakes never takes the link back. One with an identity that finds no row for the record, as after the computer that held the link said goodbye, is closed with code 4002, and only `ath mcp link` links it again. A hello without an identity links only while no computer with one holds the record. The host then sends each chat call as `call` and waits for `done`. It sends `ping` every 30 seconds, and the computer answers each one, also while a call runs; a link silent for three pings is closed with code 4004. Calls to one computer run one at a time, and a call that does not get its turn within a minute is refused as busy, with nothing sent. A computer on another link protocol is closed with code 4000 and a reason that asks to update `ath`; one the athlete unlinked on the account page, or whose record the athlete deleted there, with code 4001; one of a person whose account was deleted, until they sign in on the host's own pages, such as the account page, with code 4002; one past `limits.computer_links_per_person`, with code 4005. For `ath mcp unlink` the computer sends `goodbye` in place of `hello`, with the record's database ID and its link identity. The host links nothing for it and never ends another computer's link. It forgets the link only when the row names that computer, and closes with code 4006 and a reason that says what it did. The computer may then link again later. A live link that the computer closes with code 4006 is forgotten the same way.",
+            { who: SignedIn, request: Empty, status: 101, response: WebSocket, key: Key::None }),
+        // ---- The host's pages (spec section 15.5)
+        operation!(GET "/account" => pages::account,
+            "getAccountPage", "account", "Show the account page",
+            "Show the athlete's account page: the approved chat apps, with a button to withdraw each, the linked computers, with a button to unlink each, the consents, each copy of a record on this host, with a button to delete each, any deletion that did not finish, with a button to finish it, and who runs the host. A copy the host cannot read is named with a notice. Without a session, the page sends the browser to sign in.",
+            { who: Page, request: Empty, status: 200, response: Html, key: Key::None }),
+        operation!(GET "/account/sign-in" => pages::sign_in,
+            "startPageSignIn", "account", "Start a page sign-in",
+            "Send the browser to the sign-in provider, with an authorization code request, PKCE with S256, and the host's own app for its pages. A cookie ties the sign-in to this browser.",
+            { who: Anyone, request: Empty, status: 303, response: Redirect, key: Key::None, query: SIGN_IN_QUERY }),
+        operation!(GET "/account/callback" => pages::callback,
+            "finishPageSignIn", "account", "Finish a page sign-in",
+            "Take the code the provider sends back, exchange it, check the token, and start a session of 30 minutes in a Secure, HttpOnly, SameSite cookie. Then send the browser on to the page it came from.",
+            { who: Anyone, request: Empty, status: 303, response: Redirect, key: Key::None, query: CALLBACK_QUERY }),
+        operation!(GET "/account/approve" => pages::approve_page,
+            "getApprovalPage", "account", "Show the approval page",
+            "Show the approval and consent page for one chat app: the app's name, which record, the three levels (full access, read only, or chosen data categories), what the athlete agrees to, and who runs the host. The link works for one day, and only for the person whose chat app asked.",
+            { who: Page, request: Empty, status: 200, response: Html, key: Key::None, query: APPROVE_QUERY }),
+        operation!(POST "/account/approve" => pages::approve,
+            "approveChatApp", "account", "Approve a chat app",
+            "Keep the athlete's choice for one chat app and one record, and the consent: the version of the wording, the SHA-256 of its text, the operator's disclosure as shown, and the time. The link then stops working.",
+            { who: Page, request: form(shapes::ApproveForm::schema), status: 200, response: Html, key: Key::None }),
+        operation!(POST "/account/apps/withdraw" => pages::withdraw,
+            "withdrawChatApp", "account", "Withdraw a chat app",
+            "Withdraw a chat app's approval for one record, and its consent. A save that waits on the copy on this host fails.",
+            { who: Page, request: form(shapes::WithdrawForm::schema), status: 303, response: Redirect, key: Key::None }),
+        operation!(POST "/account/computers/unlink" => pages::unlink,
+            "unlinkComputer", "account", "Unlink a computer",
+            "Unlink a computer and close its link now. The host refuses it until the athlete allows it again. A computer whose record the athlete deleted is listed as unlinked too.",
+            { who: Page, request: form(shapes::ComputerForm::schema), status: 303, response: Redirect, key: Key::None }),
+        operation!(POST "/account/computers/allow" => pages::allow,
+            "allowComputer", "account", "Allow a computer again",
+            "Let an unlinked computer link again, also one whose record the athlete deleted. The computer links again when the athlete runs `ath mcp link` on it.",
+            { who: Page, request: form(shapes::ComputerForm::schema), status: 303, response: Redirect, key: Key::None }),
+        operation!(POST "/account/invitation" => account::use_invitation,
+            "useInvitation", "account", "Use an invitation",
+            "Use an invitation code from `ath-host invite`, on a host that takes people by invitation (`open_enrollment` false). The host then knows the person, as when they create a record with the code, so they can link a computer and approve chat apps without a copy of a record on the host. The code is used up.",
+            { who: Page, request: form(shapes::UseInvitationForm::schema), status: 200, response: Html, key: Key::None }),
+        operation!(GET "/account/export" => account::export,
+            "exportAccount", "account", "Download an account's data",
+            "Download a zip of everything this host holds about the signed-in person: each copy of a record on this host as a package, in `records/<athlete id>.zip`, and `directory.json` with the host's own rows about them, such as each copy with its state, grants, read counts, also of the records they deleted, apps, chat app approvals, consents, computer links, and the audit log of their records (spec section 15.4). Two copies of one record are both there, and so are copies that moved away or are arriving. A copy the host cannot read or pack is named in `directory.json` with a plain reason, and `INCOMPLETE.txt` at the top of the zip says the download is not complete.",
+            { who: Page, request: Empty, status: 200, response: Zip, key: Key::None }),
+        operation!(POST "/account/records/delete" => account::delete_record,
+            "deleteAccountRecord", "account", "Delete a whole record",
+            "Delete one copy of the person's record on this host, named by its athlete ID, or a record on a linked computer, named by its database ID: its photos, its storage, its directory rows, the copies a restore, a migration, or a move kept, and its chat app approvals and consents. Its computer link stays, unlinked, so a computer that was asleep is refused with code 4001 when it wakes, until the athlete chooses Allow again. While another copy of the same record stays on this host, the approvals, consents, and link stay for it. When they go with the deletion, the host withdraws the record's chat app approvals and consents, and unlinks its computer, before it deletes any part of the record. So a deletion that stops partway leaves nothing that a chat app can reach through the host. The host saves the deletion before it starts, so a deletion that stops partway is finished when the host starts, or when the athlete sends the form again. The page then names what was deleted and what is left. A deletion record keeps what was deleted and when, without health data. The record's read counts stay, for the operator's breach report and the person's download: IDs, data categories, days, and counts, with no values. Backups that hold it go when they are older than `backup_retention_days`. The record on the athlete's own computer stays.",
+            { who: Page, request: form(shapes::DeleteRecordForm::schema), status: 200, response: Html, key: Key::None }),
+        operation!(POST "/account/delete" => account::delete_account,
+            "deleteAccount", "account", "Delete an account",
+            "Delete every copy and record of the person, as deleting a record does, with a deletion record for each, and then everything else this host holds about them: grants and guardianships they hold, invitations, remembered answers, every computer link, and their sign-in on the host's pages. Before it deletes any part of any record, the host withdraws the chat app approvals and consents of every record, and unlinks their computers. If it cannot do that for one record, it still deletes the other records, but it deletes nothing more of that one. A chat app, an app of the host API, or a computer that still holds a sign-in cannot make the person again. Until the person signs in on the host's own pages, such as the account page, chat apps and host API apps get `403 permission_denied`, and a computer's link is refused with code 4002. After that sign-in, the person approves each chat app again and runs `ath mcp link` on each computer. The read counts of their records, and of other people's records they read, stay for the operator's breach report: IDs, data categories, days, and counts, with no values. When a record cannot be deleted, the account stays, the page names what was deleted and what is left, and the host finishes the deletion when it starts, or when the athlete sends the form again.",
+            { who: Page, request: form(shapes::DeleteAccountForm::schema), status: 200, response: Html, key: Key::None }),
+        operation!(POST "/account/sign-out" => pages::sign_out,
+            "signOutOfPages", "account", "Sign out of the pages",
+            "End the session of the host's pages.",
+            { who: Page, request: form(shapes::SignOutForm::schema), status: 200, response: Html, key: Key::None }),
         // ---- Moves (D267)
         operation!(POST "/v1/athletes/{id}/move/freeze" => moves::freeze,
             "freezeForMove", "moves", "Freeze the source record",

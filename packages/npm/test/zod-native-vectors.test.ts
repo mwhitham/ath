@@ -428,3 +428,103 @@ describe("the 3.0.0 fields on earlier record types", () => {
     });
   });
 });
+
+/**
+ * The 3.3.0 additions: the athlete profile's equipment, training schedule, and
+ * food needs (D371), and the nutrition_target record (D372).
+ */
+describe("the 3.3.0 profile fields and nutrition targets", () => {
+  const coach = { author_type: "coach", coach: "Example Coach", coach_id: "6f1c2e4a-3b5d-4c7e-9f80-1a2b3c4d5e6f" };
+  const agent = { author_type: "agent", agent: "planner", model: "example-model" };
+  const at = "2026-11-20T12:00:00.000Z";
+  const id = "01890f3e-e7d3-7cc0-88c8-0000000000e1";
+  const authorship = (author: unknown) => ({ author, authored_at: at, evidence: [], content_version: 1, status: "active" });
+  const target = {
+    authorship: authorship(coach),
+    nutrient_name: "protein",
+    amount: 140,
+    unit: "g",
+    effective_date: "2026-11-20",
+  };
+  const profile = {
+    display_units: "metric",
+    equipment: [
+      { name: "dumbbells", detail: "pairs from 5 to 25 kg", place: "home" },
+      { name: "dumbbells", place: "gym" },
+      { name: "rowing machine" },
+    ],
+    training_schedule: { days_per_week: 4, session_duration_s: 3600, preferred_days: ["monday", "thursday"], note: "Mornings" },
+    nutrition: {
+      diets: ["vegetarian"],
+      food_allergies: ["peanuts"],
+      food_intolerances: ["lactose"],
+      foods_avoided: ["peanuts", "mushrooms"],
+    },
+  };
+  const packageAt = (version: string, recordType: string, data: unknown) => ({
+    athleticstandard_version: version,
+    database_id: "01890f3e-e7d3-7cc0-88c8-000000000001",
+    database_revision: 1,
+    records: [{ record_id: id, created_at: at, current_revision: 1, is_deleted: false, record_type: recordType, data }],
+    record_revisions: [
+      {
+        record_id: id,
+        revision: 1,
+        previous_revision: null,
+        became_known_at: at,
+        became_known_at_basis: "local_write",
+        changed_by: { author_type: "athlete" },
+        record_type: recordType,
+        data,
+      },
+    ],
+    record_deletions: [],
+    record_erasure_markers: [],
+    record_import_keys: [],
+    measurement_series_files: [],
+  });
+  const athleteTarget = { ...target, authorship: authorship({ author_type: "athlete" }) };
+  const cases: Array<{ schema: string; input: unknown; valid: boolean }> = [
+    { schema: "AthleteProfileData", input: profile, valid: true },
+    { schema: "AthleteProfileData", input: { equipment: [] }, valid: false },
+    { schema: "AthleteProfileData", input: { equipment: [{ name: "kettlebell" }, { name: "kettlebell" }] }, valid: false },
+    { schema: "AthleteProfileData", input: { equipment: [{ name: "kettlebell", place: "hotel" }] }, valid: false },
+    { schema: "AthleteProfileData", input: { equipment: [{ name: "" }] }, valid: false },
+    { schema: "AthleteProfileData", input: { training_schedule: {} }, valid: false },
+    { schema: "AthleteProfileData", input: { training_schedule: { days_per_week: 0 } }, valid: false },
+    { schema: "AthleteProfileData", input: { training_schedule: { days_per_week: 8 } }, valid: false },
+    { schema: "AthleteProfileData", input: { training_schedule: { days_per_week: 3.5 } }, valid: false },
+    { schema: "AthleteProfileData", input: { training_schedule: { session_duration_s: 0 } }, valid: false },
+    { schema: "AthleteProfileData", input: { training_schedule: { preferred_days: ["monday", "monday"] } }, valid: false },
+    { schema: "AthleteProfileData", input: { training_schedule: { preferred_days: ["someday"] } }, valid: false },
+    { schema: "AthleteProfileData", input: { nutrition: {} }, valid: false },
+    { schema: "AthleteProfileData", input: { nutrition: { diets: [] } }, valid: false },
+    { schema: "AthleteProfileData", input: { nutrition: { food_allergies: ["peanuts", "peanuts"] } }, valid: false },
+    { schema: "AthleteProfileData", input: { nutrition: { foods_avoided: [""] } }, valid: false },
+    { schema: "AthleteProfileData", input: { nutrition: { daily_targets: [] } }, valid: false },
+    { schema: "NutritionTargetData", input: target, valid: true },
+    { schema: "NutritionTargetData", input: athleteTarget, valid: true },
+    { schema: "NutritionTargetData", input: { ...target, note: "For the build block." }, valid: true },
+    { schema: "NutritionTargetData", input: { ...target, authorship: authorship(agent) }, valid: false },
+    { schema: "NutritionTargetData", input: { ...target, amount: 0 }, valid: false },
+    { schema: "NutritionTargetData", input: { ...target, unit: "" }, valid: false },
+    { schema: "NutritionTargetData", input: { ...target, effective_date: "2026-11-31" }, valid: false },
+    { schema: "AthleticStandardPackage", input: packageAt("3.3.0", "nutrition_target", athleteTarget), valid: true },
+    { schema: "AthleticStandardPackage", input: packageAt("3.2.0", "nutrition_target", athleteTarget), valid: false },
+    { schema: "AthleticStandardPackage", input: packageAt("3.3.0", "athlete_profile", profile), valid: true },
+    { schema: "AthleticStandardPackage", input: packageAt("3.2.0", "athlete_profile", profile), valid: false },
+    { schema: "AthleticStandardPackage", input: packageAt("3.2.0", "athlete_profile", { display_units: "metric" }), valid: true },
+  ];
+
+  it("gets the same verdict from the facade and the native validator", async () => {
+    const facade = schemas as unknown as Record<string, ZodType>;
+    const native = await callAsync("model.validate_many", {
+      cases: cases.map((entry) => ({ schema: entry.schema, json_text: JSON.stringify(entry.input) })),
+    });
+    cases.forEach((entry, index) => {
+      const label = `${entry.schema} ${JSON.stringify(entry.input).slice(0, 80)}`;
+      expect(facade[entry.schema]!.safeParse(entry.input).success, `facade: ${label}`).toBe(entry.valid);
+      expect(native.items[index]!.valid, `native: ${label}`).toBe(entry.valid);
+    });
+  });
+});

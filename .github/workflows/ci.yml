@@ -1,6 +1,7 @@
 # Docs-only changes run the site checks and the tests that read docs (D369).
-# Other changes run the cross-platform checks (D225, D226). Mixed changes
-# run both. The required "checks passed" job verifies the selected jobs.
+# Other changes run the cross-platform checks (D225, D226) and build the
+# ath-host container image (D385). Mixed changes run both. The required
+# "checks passed" job verifies the selected jobs.
 name: CI
 
 on:
@@ -90,8 +91,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
+      # The phone libraries build the library without its command line (D327).
+      - run: cargo clippy --locked -p athleticstandard --no-default-features --lib -- -D warnings
       # Report every failing test program, not only the first.
       - run: cargo test --locked --no-fail-fast
+      # Test folders go under ath-native-tests, where each run of a test program
+      # removes the folders of its earlier runs (tests/temporary_root.rs).
+      - name: Check that the tests left no folders in the temporary folder
+        shell: bash
+        run: |
+          left="$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'ath-*' ! -name ath-native-tests)"
+          if [ -n "$left" ]; then printf 'The tests left these folders:\n%s\n' "$left"; exit 1; fi
       # The npm tests run the executable at target/debug/ath.
       - run: cargo build --locked
       - uses: actions/setup-node@v4
@@ -117,6 +127,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked --no-fail-fast
+      # Test folders go under ath-native-tests, where each run of a test program
+      # removes the folders of its earlier runs (tests/temporary_root.rs).
+      - name: Check that the tests left no folders in the temporary folder
+        shell: bash
+        run: |
+          left="$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'ath-*' ! -name ath-native-tests)"
+          if [ -n "$left" ]; then printf 'The tests left these folders:\n%s\n' "$left"; exit 1; fi
 
   windows:
     needs: docs-changes
@@ -134,6 +151,79 @@ jobs:
       # runs it; this runner is discarded after the job.
       - name: Credential Manager on the Windows runner
         run: cargo test --locked --test runtime_keyring -- --ignored credential_manager_saves_reads_and_clears_a_key_on_windows
+
+  # `ath mcp install`, `status`, `access`, and `remove` through the packed npm
+  # package, with npm 11 and npm 12, against each AI app in a temporary home
+  # folder (build-history/v3.3.0/spec.md section 18). The tarball holds this
+  # system's debug ath only, so it is never published; validate.yml runs the
+  # same script on the release tarball.
+  npm-mcp-install:
+    name: npm mcp install (${{ matrix.os }})
+    needs: docs-changes
+    if: needs.docs-changes.outputs.only == 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x64
+            executable: ath
+          - os: macos-latest
+            target: darwin-arm64
+            executable: ath
+          - os: windows-latest
+            target: win32-x64
+            executable: ath.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked
+      # npm 12 needs Node.js 24.15 or later in the 24 line.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: packages/npm/package-lock.json
+      - run: npm ci
+        working-directory: packages/npm
+      - name: Pack the tarball with this system's ath
+        shell: bash
+        run: >-
+          node packages/npm/scripts/pack.mjs
+          --native ${{ matrix.target }}=target/debug/${{ matrix.executable }}
+          --allow-missing-targets --out npm-tarball
+      - name: Install it with npm 11 and npm 12, and run the install commands
+        shell: bash
+        run: node packages/npm/scripts/mcp-install-smoke.mjs npm-tarball/athleticstandard-*.tgz
+
+  # The ath-host container image (D385), built and checked as the release check
+  # in validate.yml does, so a broken host/Dockerfile fails here. Pull requests
+  # build linux/amd64 only; the release check also builds linux/arm64. Nothing
+  # is pushed.
+  container:
+    needs: docs-changes
+    if: needs.docs-changes.outputs.only == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      # The release joins the platform images with tools/container-index.sh.
+      - name: Check the image join on invented archives
+        run: tools/container-index-check.sh
+      - uses: docker/setup-buildx-action@v3
+      # Keep these two steps the same as the container job in validate.yml.
+      - name: Build the image into an archive
+        run: >-
+          docker buildx build --file host/Dockerfile --platform linux/amd64
+          --provenance=false --sbom=false
+          --output type=oci,dest=ath-host-amd64.oci.tar .
+      - name: Check the image from its archive
+        run: |
+          command -v skopeo > /dev/null || { sudo apt-get update && sudo apt-get install -y skopeo; }
+          tools/container-smoke.sh ath-host-amd64.oci.tar "$(node -p "require('./packages/npm/package.json').version")"
 
   # The writing rules are in docs/project/contribute/writing-docs.mdx. Each
   # check runs even when one before it fails, so one run reports every problem.
@@ -188,7 +278,7 @@ jobs:
 
   checks-passed:
     name: checks passed
-    needs: [linux, macos, windows, docs-changes, docs, docs-tests]
+    needs: [linux, macos, windows, npm-mcp-install, container, docs-changes, docs, docs-tests]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -208,5 +298,7 @@ jobs:
           test "${{ needs.linux.result }}" = "$platform"
           test "${{ needs.macos.result }}" = "$platform"
           test "${{ needs.windows.result }}" = "$platform"
+          test "${{ needs.npm-mcp-install.result }}" = "$platform"
+          test "${{ needs.container.result }}" = "$platform"
           test "${{ needs.docs-tests.result }}" = "$focused"
           test "${{ needs.docs.result }}" = "$site"

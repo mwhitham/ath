@@ -1,6 +1,6 @@
 ---
 title: "benchmark_result"
-description: "What a benchmark_result record holds, its class, and every field of its data, with each field's type and whether it is required."
+description: "What a benchmark_result record holds, which kind of record it is, and every field of its data, with each field's type and whether it is required."
 keywords: ["benchmark_result", "benchmark result record", "measured data", "record fields"]
 ---
 
@@ -68,7 +68,7 @@ These are the fields of the record's `data`. Every record also has the [fields a
   The record ID of the workout in which the attempt happened.
 </ResponseField>
 
-<ResponseField name="segments" type="list of object">
+<ResponseField name="segments" type="list of objects">
   The parts of the result in order, such as rounds, each with its own score.
 </ResponseField>
 

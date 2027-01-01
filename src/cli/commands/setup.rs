@@ -8,7 +8,7 @@ use crate::cli::runtime::{refuse, CommandResult, Context, Failure, VERSION};
 use crate::json;
 use crate::runtime::update::{self, InstallContext, Stream, UpdateRequest};
 use crate::store::migrate::{inspect_migration, MigrationOptions};
-use crate::store::repair::{execute_confirmed_repair, repair_preview, RepairOptions};
+use crate::store::repair::{execute_agreed_repair, repair_preview, RepairOptions};
 
 /// `ath skill`: where the skill is installed and whether each copy is current.
 pub fn skill_status(context: &mut Context<'_>, args: &Args) -> CommandResult {
@@ -97,6 +97,11 @@ pub fn migrate(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let closed = store.close();
     let result = result?;
     closed?;
+    context.report(super::shared::object(vec![
+        ("source_sql_schema_version", crate::json::Value::from(preview.source_sql_schema_version)),
+        ("target_sql_schema_version", crate::json::Value::from(preview.target_sql_schema_version)),
+        ("backup_path", crate::json::Value::String(result.backup_path.clone().unwrap_or_default())),
+    ]));
     context.say(&format!(
         "migrated SQL schema {} to {} with verified backup at {}",
         preview.source_sql_schema_version,
@@ -154,7 +159,9 @@ fn repair_with(context: &mut Context<'_>, args: &Args, store: &mut crate::store:
             Some(_) => {}
         }
     }
-    let result = execute_confirmed_repair(store, &RepairOptions { from_revision, ..RepairOptions::default() })?;
+    // The list the person agreed to rebuild in the MCP connector's form.
+    let agreed = args.value("expect_revision_align");
+    let result = execute_agreed_repair(store, &RepairOptions { from_revision, ..RepairOptions::default() }, agreed)?;
     let backup = if result.backup_path.is_empty() {
         String::new()
     } else {
@@ -165,6 +172,12 @@ fn repair_with(context: &mut Context<'_>, args: &Args, store: &mut crate::store:
     } else {
         String::new()
     };
+    context.report(super::shared::object(vec![
+        ("repaired_record_count", crate::json::Value::from(result.repaired_record_count)),
+        ("revision_align_record_count", crate::json::Value::from(result.revision_align_record_count)),
+        ("database_revision", crate::json::Value::from(result.database_revision)),
+        ("backup_path", crate::json::Value::String(result.backup_path.clone())),
+    ]));
     context.say(&format!(
         "repaired {} record(s); database revision {}{aligned}{backup}",
         result.repaired_record_count, result.database_revision
@@ -178,16 +191,67 @@ pub fn self_update(context: &mut Context<'_>) -> CommandResult {
     let install = InstallContext::from_environment(&CommandEnvironment(&context.io.env));
     let latest = context.services.latest_version;
     let cwd = context.io.cwd.clone();
-    let outcome = update::run_update(&UpdateRequest {
+    let outcome = match update::run_update(&UpdateRequest {
         context: &install,
         current_version: VERSION,
         cwd: &cwd,
         latest_version: &latest,
-    })?;
+    }) {
+        Ok(outcome) => outcome,
+        Err(error) => {
+            // The run after an install still points the AI apps and the link at
+            // the new program, and starts the link again, when the skills could
+            // not be refreshed.
+            if install.phase == update::UpdatePhase::RefreshSkills {
+                for line in crate::mcp::install::refresh(&context.io.env) {
+                    context.note(&line);
+                }
+            }
+            return Err(error.into());
+        }
+    };
     for message in &outcome.messages {
         match message.stream {
             Stream::Stdout => context.say(&message.text)?,
             Stream::Stderr => context.note(&message.text),
+        }
+    }
+    // The AI apps and the link to a hosted connector start the installed
+    // program (spec section 14.3). The launcher installs the update only after
+    // this process ends, so on Windows the athlete can still close their apps.
+    // On Windows the link stops now, because it runs that program in its
+    // window (D396), and the run after the install starts it again with the new
+    // program. On macOS and Linux a running program can be replaced, so the
+    // link goes on, and a cancelled or failed install leaves it running.
+    if outcome.plan.is_some() {
+        if cfg!(windows) && crate::mcp::install::any_set_up(&context.io.env) {
+            let reason = "Windows cannot replace a program that is running";
+            if context.is_interactive() {
+                let _ = context
+                    .ask(&format!("Close your AI apps first, because {reason}. Press Enter when they are closed: "));
+            } else {
+                context.note(&format!("ath: close your AI apps before the update goes on, because {reason}."));
+            }
+        }
+        if let Some(line) = crate::mcp::computer::stop_for_update(&context.io.env) {
+            context.note(&line);
+        }
+    } else {
+        // A Cargo or release-archive install is updated by hand, so on Windows
+        // the link's window must close before its ath.exe is replaced.
+        if matches!(outcome.install, update::InstallKind::Cargo | update::InstallKind::NativeArchive) {
+            if let Some(line) = crate::mcp::computer::holds_program_note(&context.io.env) {
+                context.note(&line);
+            }
+        }
+        // Entries that start a missing program are fixed even when the update
+        // itself cannot run, such as without the npm registry.
+        for line in crate::mcp::install::refresh(&context.io.env) {
+            if line.starts_with("ath: ") {
+                context.note(&line);
+            } else {
+                context.say(&line)?;
+            }
         }
     }
     match outcome.exit_code {

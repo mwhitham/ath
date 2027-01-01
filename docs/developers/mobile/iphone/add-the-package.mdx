@@ -19,7 +19,7 @@ It takes about 10 minutes. Swift Package Manager, the tool Xcode uses to add pac
 
 <Steps>
   <Step title="Add the package">
-    In Xcode, choose **File > Add Package Dependencies**. Enter `https://github.com/mwhitham/ath`, set the version rule to **Up to Next Major Version** from `3.2.1`, and click **Add Package**.
+    In Xcode, choose **File > Add Package Dependencies**. Enter `https://github.com/mwhitham/ath`, set the version rule to **Up to Next Major Version** from `3.3.0`, and click **Add Package**.
 
     When Xcode asks which products to add, add `AthleticStandard` to your app's target. Add `AthleticStandardHost` too only if your app will connect to a host, a server that keeps a copy of a record to share.
 
@@ -27,7 +27,7 @@ It takes about 10 minutes. Swift Package Manager, the tool Xcode uses to add pac
 
     {/* names the version */}
     ```swift Package.swift
-    dependencies: [.package(url: "https://github.com/mwhitham/ath", from: "3.2.1")],
+    dependencies: [.package(url: "https://github.com/mwhitham/ath", from: "3.3.0")],
     targets: [
         .target(name: "MyApp", dependencies: [.product(name: "AthleticStandard", package: "ath")]),
     ],
@@ -64,7 +64,7 @@ It takes about 10 minutes. Swift Package Manager, the tool Xcode uses to add pac
 Call `info()` on the `Database` that `openFile` returned. It returns a `DatabaseInfo` with these values for a new file:
 
 - `databaseRevision` is `0`. The database revision counts every change to the file, and nothing has changed it yet.
-- `athleticstandardVersion` is `3.2.0`, the record format version.
+- `athleticstandardVersion` is `3.3.0`, the record format version.
 - `writable` is `true`.
 
 Call `close()` when your app is done with the file. Each change is already in the file when the call that made it returns.

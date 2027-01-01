@@ -20,6 +20,7 @@ mod setup;
 mod shared;
 mod write;
 
+pub(crate) use host::sign_in_with;
 pub use host::{open_system_browser, HOST_TOKEN_VARIABLE};
 pub use package::render_package_preview;
 pub use write::render_provider_preview;
@@ -80,6 +81,13 @@ pub fn handler(path: &[&str]) -> Handler {
         ["backtest"] => model::backtest,
         ["share"] => model::share,
         ["grade"] => write::grade,
+        ["mcp", "install"] => crate::mcp::install::install,
+        ["mcp", "status"] => crate::mcp::install::status,
+        ["mcp", "access"] => crate::mcp::commands::access,
+        ["mcp", "remove"] => crate::mcp::install::remove,
+        ["mcp", "serve"] => mcp_serve,
+        ["mcp", "link"] => crate::mcp::computer::link,
+        ["mcp", "unlink"] => crate::mcp::computer::unlink,
         _ => not_connected,
     }
 }
@@ -140,6 +148,13 @@ pub const CONNECTED: &[&[&str]] = &[
     &["backtest"],
     &["share"],
     &["grade"],
+    &["mcp", "install"],
+    &["mcp", "status"],
+    &["mcp", "access"],
+    &["mcp", "remove"],
+    &["mcp", "serve"],
+    &["mcp", "link"],
+    &["mcp", "unlink"],
 ];
 
 /// A command whose library operation is not connected to this executable
@@ -149,6 +164,16 @@ pub fn not_connected(_: &mut Context<'_>, args: &Args) -> CommandResult {
     Err(Failure::NotConnected(format!(
         "{name} is not connected to the native library yet; nothing was read or written"
     )))
+}
+
+/// `ath mcp serve` runs as its own process, started before the command line
+/// (see `crate::mcp::selects_server`), because MCP messages own standard
+/// output. Run in any other way, it refuses.
+fn mcp_serve(_: &mut Context<'_>, _: &Args) -> CommandResult {
+    Err(Failure::Refused(
+        "ath mcp serve talks to an AI app over standard input and output, and the app starts it; run ath mcp install to set it up"
+            .into(),
+    ))
 }
 
 /// Bare `ath` prints a short guide (section 2). `--update` asks the update

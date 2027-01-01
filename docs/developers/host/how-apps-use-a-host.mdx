@@ -31,7 +31,7 @@ console.log(await host.me());
 Against a test host, it prints:
 
 ```text
-1 3.2.0 directory
+1 3.3.0 directory
 This host is run by Example Rowing Club on a server the club manages.
 {
   principal_id: 'p_2138319b00b31fb4d3842cbd12b63eaf',
@@ -49,11 +49,19 @@ The iPhone and Android libraries include a host client too. See [Sign in to a ho
 
 ## Who the caller is
 
-Every request except three needs an access token in the `Authorization: Bearer <token>` header, a named line sent with the request. An access token is a short-lived key that the host's sign-in provider gives an app. The three open routes are [`GET /.well-known/oauth-protected-resource`](/api-reference/discovery/get-protected-resource), [`GET /v1/capabilities`](/api-reference/discovery/get-capabilities), and [`POST /v1/transfers/{transfer_id}/verify`](/api-reference/moves/verify-transfer), which one host calls on another during a move.
+Every request to the host API needs an access token in the `Authorization: Bearer <token>` header, a named line sent with the request. An access token is a short-lived key that the host's sign-in provider gives an app. Five routes are open to anyone:
+
+- [`GET /.well-known/oauth-protected-resource`](/api-reference/discovery/get-protected-resource): tells an app where to get a token.
+- [`GET /v1/capabilities`](/api-reference/discovery/get-capabilities): says what the host offers.
+- [`GET /v1/health`](/api-reference/discovery/get-health): a health check that answers while the host runs.
+- [`GET /v1/ready`](/api-reference/discovery/get-ready): a health check that also checks that the host can read its directory database, write where it keeps records, and read the sign-in provider's signing keys. With libSQL storage, it does not reach each record's database or the bucket.
+- [`POST /v1/transfers/{transfer_id}/verify`](/api-reference/moves/verify-transfer): one host calls it on another during a move.
+
+The routes for chat apps have their own sign-in, as [Chat apps and linked computers](#chat-apps-and-linked-computers) explains.
 
 The token names a person and the app it was issued to. [`GET /v1/me`](/api-reference/discovery/get-me) returns both, and the records the person owns. The host gives each caller one role for each record:
 
-- **Owner**: the athlete, through a main app. The owner gets the whole record. The first app the athlete uses with a record, usually the app that creates it, becomes its first main app.
+- **Owner**: the athlete, through a main app. The owner gets the whole record. The first app the athlete uses with a record, usually the app that creates it, becomes its first main app. From a main app, the athlete can make another app a main app, also before that app first opens the record.
 - **App**: the athlete, through any other app. The app gets only the data categories the athlete approved for it.
 - **Coach**: a person with a grant, through the app the grant names. The coach gets only the categories in the grant.
 - **Service**: a program the host lists as a service, such as a sync service. It adds measured data in its categories, and reads nothing but data freshness.
@@ -133,6 +141,54 @@ Call the host from your own server, or from a native or command-line app. You ca
 
 The host speaks plain HTTP behind an HTTPS proxy, which encrypts the connection. Always use the `https://` address that the operator, the person who runs the host, publishes.
 
+## Chat apps and linked computers
+
+A host with the `connector` setting also serves chat apps, such as Claude and ChatGPT, through the Model Context Protocol (MCP). MCP is a standard way for AI apps to call outside programs. [`GET /v1/capabilities`](/api-reference/discovery/get-capabilities) names these addresses when the host serves them.
+
+### Messages from chat apps
+
+These routes carry a chat app's MCP messages:
+
+- [`POST /mcp`](/api-reference/connector/send-mcp-message): sends a message to the host.
+- [`GET /mcp`](/api-reference/connector/open-mcp-stream): opens a stream of messages from the host.
+- [`DELETE /mcp`](/api-reference/connector/end-mcp-session): ends the session.
+
+The app's token must name the `/mcp` address as its audience, the address the token is for. So a token for the host API does not work here. [`GET /.well-known/oauth-protected-resource/mcp`](/api-reference/discovery/get-connector-resource) tells the app where to get such a token.
+
+When a chat app passes photos to `log` or `correct`, the host downloads each one, from a public HTTPS address only. It attaches each photo under its own name.
+
+### Linked computers
+
+[`GET /v1/links`](/api-reference/connector/link-computer) is the WebSocket a computer keeps open, so a chat app can reach the record on that computer. A WebSocket is a connection that stays open both ways. The computer signs in with a host API token issued to the app that `/v1/capabilities` names as `computer_client_id`, as `ath mcp link` does. A token from another app gets `403`, and a host that names no computer app links no computer.
+
+The computer's first message, `hello`, names the record by its database ID. It also names the computer by its link identity, a random ID that `ath mcp link` makes each time it runs. The computer that last ran `ath mcp link` for a record keeps the link.
+
+The host refuses another computer with a copy of the record with close code 4003, the number the host sends when it ends the connection. It does this even when that computer wakes from sleep later. When the host holds no link of the record for a computer, such as after `ath mcp unlink` on the computer that held the link, it refuses that computer with code 4002 until `ath mcp link` runs on it.
+
+For `ath mcp unlink`, the computer sends `goodbye` in place of `hello`. The host forgets the link only when the link names that computer, and never ends another computer's link for it. It closes with code 4006 and a reason that says what it did.
+
+When the athlete deletes a record on the account page, its computer stays unlinked. The host refuses it with code 4001 until the athlete chooses **Allow again**.
+
+After the athlete deletes the whole account, no app or computer can sign them up again by itself. The host refuses a computer with code 4002 until the athlete signs in on the host's account page. Then the athlete runs `ath mcp link` on the computer. Until that sign-in, a chat app or another app that still holds a sign-in gets `403 permission_denied` too.
+
+### Pages for the athlete
+
+The host's own pages are for the athlete in a browser. After sign-in, they keep a short session in a cookie.
+
+- [`GET /account/sign-in`](/api-reference/account/start-page-sign-in): starts the athlete's sign-in.
+- [`GET /account/callback`](/api-reference/account/finish-page-sign-in): finishes the sign-in.
+- [`GET /account/approve`](/api-reference/account/get-approval-page): shows the page that approves one chat app.
+- [`POST /account/approve`](/api-reference/account/approve-chat-app): keeps the athlete's choice and consent.
+- [`GET /account`](/api-reference/account/get-account-page): lists the approved chat apps, the linked computers, the consents, and each copy of a record on this host.
+- [`POST /account/apps/withdraw`](/api-reference/account/withdraw-chat-app): withdraws a chat app's approval and consent.
+- [`POST /account/computers/unlink`](/api-reference/account/unlink-computer): unlinks a computer.
+- [`POST /account/computers/allow`](/api-reference/account/allow-computer): lets an unlinked computer link again.
+- [`POST /account/sign-out`](/api-reference/account/sign-out-of-pages): signs the athlete out of the pages.
+- [`POST /account/invitation`](/api-reference/account/use-invitation): uses an invitation code, on a host that takes people by invitation.
+- [`GET /account/export`](/api-reference/account/export-account): downloads everything the host holds about the athlete.
+- [`POST /account/records/delete`](/api-reference/account/delete-account-record): deletes one copy on this host or one record on a linked computer, or finishes a deletion that stopped partway.
+- [`POST /account/delete`](/api-reference/account/delete-account): deletes the whole account, or finishes its deletion.
+
 ## What each page covers
 
 - [Sign in from an app](/developers/host/sign-in-from-an-app): get an access token through the browser.
@@ -141,6 +197,6 @@ The host speaks plain HTTP behind an HTTPS proxy, which encrypts the connection.
 - [Write as the owner](/developers/host/write-as-the-owner): add, correct, delete, and erase records, upload files, and send large recordings in pieces.
 - [Write as a coach](/developers/host/write-as-a-coach): add notes, plans, and programming.
 - [Keep a copy in step](/developers/host/keep-a-copy-in-step): keep a local copy of the record and sync it.
-- [Connect an MCP client](/developers/host/connect-an-mcp-client): let an AI tool work through the host.
+- [Run the example MCP server for coaches](/developers/host/connect-an-mcp-client): let an AI tool work through the host.
 
 The [Host API reference](/api-reference/discovery/get-capabilities) lists every route with its request and answer.

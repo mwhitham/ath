@@ -89,6 +89,12 @@ pub const MIGRATION_CHAIN: &[MigrationStep] = &[
         description: "Upgrade the database to software version 3.2.0. No table or column changes. The step records the version, and ath moves the route of each current workout into position recordings, with a new workout revision without the route.",
         sql: include_str!("../../spec/sql/migrations/010-version-3-2-0.sql"),
     },
+    MigrationStep {
+        version: 11,
+        file: "migrations/011-version-3-3-0.sql",
+        description: "Upgrade the database to software version 3.3.0. Adds the nutrition_target record type and its nutrition_targets table. No existing table, column, or row changes.",
+        sql: include_str!("../../spec/sql/migrations/011-version-3-3-0.sql"),
+    },
 ];
 
 /// The first step that rebuilds a table. From it on, the steps run with

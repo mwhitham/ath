@@ -112,8 +112,61 @@ pub(crate) fn get_record(connection: &Connection, record_id: &str) -> Result<Opt
     }
 }
 
+/// Where a records list starts. A list is in the order the records were
+/// saved, by `created_at` and then record ID, not by when each one happened.
+/// One import saves its records at one time, so they follow their IDs.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ListOrder {
+    /// The first saved first, in creation order, as 2.1.0 listed.
+    #[default]
+    Oldest,
+    /// The most recently saved first, in reverse creation order.
+    Newest,
+}
+
+/// One page of a records list: at most the limit, and whether more records
+/// match past it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecordPage<T = CurrentRecord> {
+    pub records: Vec<T>,
+    /// True when more records match past the limit.
+    pub more: bool,
+}
+
 /// Current records in creation order.
 pub(crate) fn list_records(connection: &Connection, options: &ListOptions) -> Result<Vec<CurrentRecord>> {
+    Ok(list_page(connection, options, ListOrder::Oldest)?.records)
+}
+
+/// At most `options.limit` current records, from the end `order` names, and
+/// whether more exist past them. One row past the limit answers that.
+pub(crate) fn list_page(connection: &Connection, options: &ListOptions, order: ListOrder) -> Result<RecordPage> {
+    page(connection, options, order, Some(options.limit.saturating_add(1)), &mut Some)
+}
+
+/// The same page of only the records `shown` keeps, as it returns them.
+/// `shown` sees each record in list order and returns `None` to pass one by.
+/// A record it passes by takes no room in the page and does not make `more`
+/// true, so a filter for an app never counts what the app cannot see
+/// (D417).
+pub(crate) fn list_shown_page<T>(
+    connection: &Connection,
+    options: &ListOptions,
+    order: ListOrder,
+    shown: &mut dyn FnMut(CurrentRecord) -> Option<T>,
+) -> Result<RecordPage<T>> {
+    page(connection, options, order, None, shown)
+}
+
+/// Read current records in list order, at most `rows` of them, until `shown`
+/// has kept one more than the limit.
+fn page<T>(
+    connection: &Connection,
+    options: &ListOptions,
+    order: ListOrder,
+    rows: Option<u32>,
+    shown: &mut dyn FnMut(CurrentRecord) -> Option<T>,
+) -> Result<RecordPage<T>> {
     if options.limit < 1 || options.limit > MAX_LIST_LIMIT {
         return Err(Error::other("Record list limit must be between 1 and 10000"));
     }
@@ -126,16 +179,27 @@ pub(crate) fn list_records(connection: &Connection, options: &ListOptions) -> Re
     if !options.include_deleted {
         conditions.push("records.is_deleted = 0");
     }
-    args.push(rusqlite::types::Value::Integer(i64::from(options.limit)));
     let filter = if conditions.is_empty() { String::new() } else { format!("WHERE {}", conditions.join(" AND ")) };
-    let sql = format!("{CURRENT_SELECT} {filter} ORDER BY records.created_at, records.record_id LIMIT ?");
-    let mut statement = connection.prepare(&sql)?;
-    let mut rows = statement.query(rusqlite::params_from_iter(args))?;
-    let mut out = Vec::new();
-    while let Some(row) = rows.next()? {
-        out.push(current_from_row(row)?);
+    let sequence = match order {
+        ListOrder::Oldest => "records.created_at, records.record_id",
+        ListOrder::Newest => "records.created_at DESC, records.record_id DESC",
+    };
+    let mut sql = format!("{CURRENT_SELECT} {filter} ORDER BY {sequence}");
+    if let Some(rows) = rows {
+        sql.push_str(" LIMIT ?");
+        args.push(rusqlite::types::Value::Integer(i64::from(rows)));
     }
-    Ok(out)
+    let mut statement = connection.prepare(&sql)?;
+    let mut found = statement.query(rusqlite::params_from_iter(args))?;
+    let mut records = Vec::new();
+    while let Some(row) = found.next()? {
+        let Some(item) = shown(current_from_row(row)?) else { continue };
+        if records.len() == options.limit as usize {
+            return Ok(RecordPage { records, more: true });
+        }
+        records.push(item);
+    }
+    Ok(RecordPage { records, more: false })
 }
 
 /// Every current record of one type, or of every type, in creation order,
@@ -218,6 +282,23 @@ impl Store {
 
     pub fn list_records(&self, options: &ListOptions) -> Result<Vec<CurrentRecord>> {
         list_records(self.connection(), options)
+    }
+
+    /// At most `options.limit` current records, from the first saved or the
+    /// most recently saved, and whether more exist past them.
+    pub fn list_record_page(&self, options: &ListOptions, order: ListOrder) -> Result<RecordPage> {
+        list_page(self.connection(), options, order)
+    }
+
+    /// The same page of only the records `shown` keeps, as it returns them.
+    /// A record it passes by takes no room and is not counted in `more`.
+    pub fn list_shown_page<T>(
+        &self,
+        options: &ListOptions,
+        order: ListOrder,
+        mut shown: impl FnMut(CurrentRecord) -> Option<T>,
+    ) -> Result<RecordPage<T>> {
+        list_shown_page(self.connection(), options, order, &mut shown)
     }
 
     pub fn revisions(&self, record_id: &str) -> Result<Vec<RecordRevision>> {

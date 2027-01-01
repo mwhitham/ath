@@ -7,7 +7,7 @@ keywords: ["ath log", "log a workout", "log a result", "benchmark result", "Fran
 
 This guide adds a benchmark result, such as your time for Fran, and a whole workout to your record with the `ath log` command. When you finish, both are in your record and marked as entered by hand.
 
-Fran is a CrossFit benchmark workout: 21, 15, and 9 repetitions of thrusters and pull-ups, done as fast as you can. A thruster is a front squat that flows straight into an overhead press. A [benchmark](/reference/help/glossary) is a workout you repeat in the same way, so you can compare your scores over time.
+Fran is a CrossFit benchmark workout: 21, 15, and 9 repetitions of thrusters and pull-ups, done as fast as you can. A thruster is a front squat that flows straight into an overhead press. A [benchmark](/reference/help/glossary#b) is a workout you repeat in the same way, so you can compare your scores over time.
 
 `ath log` shows you what it will write and asks before it writes anything. A result takes about a minute. The examples use the demo record, an invented athlete that comes with the Athletic Standard source code.
 
@@ -15,7 +15,7 @@ Fran is a CrossFit benchmark workout: 21, 15, and 9 repetitions of thrusters and
 
 - The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
-- You know how to open a [terminal](/reference/help/glossary), the window where you type commands. See [Use the terminal](/guides/basics/use-the-terminal).
+- You know how to open a [terminal](/reference/help/glossary#t), the window where you type commands. See [Use the terminal](/guides/basics/use-the-terminal).
 
 ## Log a benchmark result
 
@@ -92,13 +92,13 @@ ath log Fran in 4:41 rx --at 2026-12-08T18:30:00.000Z
 
 If you log a name it does not know, such as `ath log 2k row in 7:05`, it also creates a new benchmark called `2k-row`. The preview then shows 2 records to write.
 
-Plain text works for results scored by time. For a score in repetitions or weight, ask your [AI agent](/reference/help/glossary) to log it in the structured form below.
+Plain text works for results scored by time. For a score in repetitions or weight, ask your [AI agent](/reference/help/glossary#a) to log it in the structured form below.
 
 If you saved a prediction for this benchmark, and it is the only open one, `ath log` grades it in the same step. The preview then shows the extra records. See [Grade a prediction](/guides/predict/grade-a-prediction).
 
 ## Log a whole workout
 
-Plain text creates a workout only for a one-rep max lift, the most weight you can lift once. [Answer follow-up questions](/guides/log/follow-up-questions) shows how. To log a whole session, write it as [JSON](/reference/help/glossary), a text format that names every value, and `ath log` checks each field.
+Plain text creates a workout only for a one-rep max lift, the most weight you can lift once. [Answer follow-up questions](/guides/log/follow-up-questions) shows how. To log a whole session, write it as [JSON](/reference/help/glossary#j), a text format that names every value, and `ath log` checks each field.
 
 You can ask your AI agent to write it for you. This section shows what the agent writes, so you can check it.
 

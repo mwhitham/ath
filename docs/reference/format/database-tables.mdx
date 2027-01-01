@@ -51,6 +51,7 @@ The files in [`spec/sql/migrations/`](https://github.com/mwhitham/ath/tree/main/
 | 8 | `008-version-3-0-0.sql`, for version 3.0.0, rebuilds the `records` table once, so that record types are rows in the new `record_types` table. |
 | 9 | `009-version-3-1-0.sql`, for version 3.1.0, records the version. Nothing else changes. |
 | 10 | `010-version-3-2-0.sql`, for version 3.2.0, records the version. `ath migrate` then moves each current workout's route into position recordings. |
+| 11 | `011-version-3-3-0.sql`, for version 3.3.0, adds the `nutrition_target` record type, as a row of `record_types`, and its `nutrition_targets` table. |
 
 Rules for running them:
 
@@ -58,7 +59,7 @@ Rules for running them:
 - Run step 8 with foreign keys off. Set `PRAGMA foreign_keys = OFF` before `BEGIN`, run the file, check that `PRAGMA foreign_key_check` returns no rows, commit, then set it `ON` again. With foreign keys on, removing the old `records` table would delete every row that refers to it. So the file's first statement stops the step when foreign keys are on and records exist.
 - Step 10's move of routes needs `ath`'s own encoding of recordings, so it is not in the SQL file. A program that runs only the file leaves routes inside their workouts, where they stay valid.
 - `ath migrate` makes a checked backup with SQLite's backup feature first, then runs every pending step in one transaction.
-- Software older than a step refuses a database that has run it. For example, software before 3.2.0 refuses a database at step 10.
+- Software older than a step refuses a database that has run it. For example, software before 3.3.0 refuses a database at step 11.
 
 ## Read views
 

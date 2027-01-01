@@ -1,10 +1,10 @@
 ---
 name: athletic-standard
-description: Reads and writes an athlete's Athletic Standard SQLite database (.ath.sqlite) with the ath CLI. Applies when someone logs a workout, lift, named benchmark such as Fran, HRV as RMSSD or SDNN, resting heart rate, sleep, soreness, nutrition, or another athlete report; asks what training or recovery data shows; asks for a benchmark prediction or backtest; reports a result to grade; imports Apple Health, WHOOP, Oura, Garmin, or Strava, or an Athletic Standard 2.0.0, 2.1.0, 2.1.1, 2.1.2, 2.1.3, 3.0.0, 3.1.0, or 3.2.0 package; reads an Open Wearables or Junction JSON file through a mapping file; exports a complete package; runs ath apply on one record; or asks about Athletic Standard records, revisions, calculations, deletion, or privacy erasure.
+description: Reads and writes an athlete's Athletic Standard SQLite database (.ath.sqlite) with the ath CLI. Applies when someone logs a workout, lift, named benchmark such as Fran, HRV as RMSSD or SDNN, resting heart rate, sleep, soreness, nutrition, or another athlete report; asks what training or recovery data shows; asks for a benchmark prediction or backtest; reports a result to grade; imports Apple Health, WHOOP, Oura, Garmin, or Strava, or an Athletic Standard 2.0.0, 2.1.0, 2.1.1, 2.1.2, 2.1.3, 3.0.0, 3.1.0, 3.2.0, or 3.3.0 package; reads an Open Wearables or Junction JSON file through a mapping file; exports a complete package; runs ath apply on one record; or asks about Athletic Standard records, revisions, calculations, deletion, or privacy erasure.
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later on PATH, from the athleticstandard npm package or a native release archive. Local database use needs no network. Optional terminal model calls need a configured gateway.
+compatibility: Requires the ath CLI 3.3.0 or later on PATH, from the athleticstandard npm package or a native release archive. Local database use needs no network. Optional terminal model calls need a configured gateway.
 metadata:
-  version: "3.2.0"
+  version: "3.3.0"
   kind: tool
 ---
 
@@ -14,9 +14,9 @@ The live local record is one SQLite database named `athlete.ath.sqlite`. `ath` r
 and writes it. A JSON package is an explicit complete snapshot. It is not a second
 live copy.
 
-This skill expects Athletic Standard **3.2.0**. A version 1.0.0, 2.0.0, 2.1.0, 2.1.1,
-2.1.2, 2.1.3, 3.0.0, or 3.1.0 database upgrades with `ath migrate`. A 2.0.0, 2.1.0,
-2.1.1, 2.1.2, 2.1.3, 3.0.0, or 3.1.0 package still imports.
+This skill expects Athletic Standard **3.3.0**. A version 1.0.0, 2.0.0, 2.1.0, 2.1.1,
+2.1.2, 2.1.3, 3.0.0, 3.1.0, or 3.2.0 database upgrades with `ath migrate`. A 2.0.0,
+2.1.0, 2.1.1, 2.1.2, 2.1.3, 3.0.0, 3.1.0, or 3.2.0 package still imports.
 Prerelease `0.x` JSON documents are not imported.
 
 Local use needs no account, network connection, subscription, or hosted service.
@@ -33,16 +33,16 @@ authored record.
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the Athletic Standard program, version 3.3.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package
   `athleticstandard`. The npm package named `ath` is a different program. Install it
   with `npm install -g athleticstandard`, which needs Node.js 22 or later. Other ways
   to install it are at https://www.npmjs.com/package/athleticstandard.
-- If the version is older than 3.2.0, update it with `ath --update`.
+- If the version is older than 3.3.0, update it with `ath --update`.
 - Install or update only after the person agrees. Then run `ath --version` again. If
-  it is still older than 3.2.0, say so and stop.
+  it is still older than 3.3.0, say so and stop.
 
 If the answer needs the athlete's records or a calculation and `ath` cannot run, stop.
 Tell the person what is missing and how to fix it. Do not read the database another
@@ -72,9 +72,12 @@ program under this skill.
 1. Run `ath stats --json`. It reports current counts, sources, coverage, and
    baselines.
 2. Use `ath records list --type <record-type> --limit 10000 --json` when stable
-   record IDs are needed. It lists records in creation order, oldest first, and
-   returns 100 by default, so without `--limit` the most recent records can be
-   missing.
+   record IDs are needed. It lists records in the order they were saved, the first
+   saved first, and returns 100 by default. `more` in the result is true when more
+   records exist past `--limit`. `--newest` lists the most recently saved records
+   first. The order is by when each record was added, not when it happened, so to
+   find the latest workout, compare `start_at`, and raise `--limit` while `more` is
+   true.
 3. Choose a command below. Full options and examples are in
    [references/cli.md](references/cli.md).
 4. Pass `--json` for structured output. On commands that require confirmation,
@@ -203,6 +206,13 @@ Set up:
 | `ath --update` | Update `ath` and refresh skills as `ath skill install` does |
 | `ath key` | Manage an optional terminal model-gateway key outside athlete data |
 | `ath models` | List gateway models or save a terminal default |
+| `ath mcp install` | Set up the MCP connector in the AI apps on this computer; with no terminal it prints a page address for the athlete to open |
+| `ath mcp status` | Show which AI apps have the connector, the version each starts, the record and access each uses, and any link to a hosted connector |
+| `ath mcp access` | Show or change what the AI apps may see: full access, read only, or chosen data categories |
+| `ath mcp remove` | Take the MCP connector out of AI apps; the record stays as it is |
+| `ath mcp serve` | Run the MCP connector for one AI app; the app starts it itself |
+| `ath mcp link <address>` | Link this computer to a hosted connector, so Claude or ChatGPT can use the record here while the computer is on; signs in through the browser and adds a login item |
+| `ath mcp unlink` | End the link to a hosted connector, and remove its sign-in and its login item |
 | `ath migrate` | Preview and apply a SQL schema migration after a verified backup |
 | `ath repair` | Repair typed-table bytes after npm 1.0.0 imports; use `--from-revision` when typed columns disagree with the revision |
 
@@ -233,7 +243,7 @@ Read and calculate:
 |---|---|
 | `ath check [file]` | Check SQLite integrity, schema versions, foreign keys, revisions, relationships, domain rules, sessions, and attachments |
 | `ath stats [file]` | Show the fixed overview |
-| `ath records list` | Find current stable IDs, oldest first; pass `--limit`, because the default is 100 |
+| `ath records list` | Find current stable IDs, the first saved first, or the most recently saved first with `--newest`; pass `--limit`, because the default is 100, and `more` says when more exist |
 | `ath records show <record-id>` | Read a current record, revision, history, and links |
 | `ath series <quantity>` | Read dense samples from SQLite |
 | `ath lookup <reference>` | Look up `athleticstandard:<database_id>/<record_id>@<revision>`, or get the reference to a record here: available, changed since, deleted, erased, not found, or another database |

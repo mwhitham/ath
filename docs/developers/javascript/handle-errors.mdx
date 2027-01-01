@@ -160,13 +160,14 @@ await releaseLocalDatabase(database);
 The [Athletic Standard source code](https://github.com/mwhitham/ath) keeps a version 2.1.0 record in the folder `tests/fixtures/version-2-1-0`. With a copy of it in a folder called `old`, `node upgrade.mjs` prints this:
 
 ```text
-Database SQL schema 4 must be upgraded to 10 before other commands can run. Run ath migrate.
+Database SQL schema 4 must be upgraded to 11 before other commands can run. Run ath migrate.
   step 5: Upgrade the database to software version 2.1.1. No athlete-owned column changes. Adds internal recovery state for attachment file changes.
   step 6: Upgrade the database to software version 2.1.2. Adds the nullable athlete_reports.workout_session_id link to a workout session. No existing row changes.
   step 7: Upgrade the database to software version 2.1.3. No athlete-owned table or column changes. Adds internal tables for the change log, host write receipts, and the access epoch.
   step 8: Upgrade the database to software version 3.0.0. Rebuilds the records table once so record types are rows in the new record_types table. Every record, revision, and typed row stays as it is.
   step 9: Upgrade the database to software version 3.1.0. No table, column, or row changes. The step records the version, as step 4 did for 2.1.0.
   step 10: Upgrade the database to software version 3.2.0. No table or column changes. The step records the version, and ath moves the route of each current workout into position recordings, with a new workout revision without the route.
+  step 11: Upgrade the database to software version 3.3.0. Adds the nutrition_target record type and its nutrition_targets table. No existing table, column, or row changes.
 migrated: true
 backup: /Users/you/my-app/old/athlete.ath.sqlite.migration-backup.20261213T211048.950Z-3.sqlite
 ```
