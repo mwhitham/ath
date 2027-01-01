@@ -1282,6 +1282,17 @@ host. This replaces D424's refusal of `erase` on a copy, and keeps its refusals 
   2 skipped; Vale found no errors on the 3 changed docs pages, and Mintlify found no
   build errors or broken links.
 
+## The maintainer's answers on open choices
+
+- **Erase on a copy on the host:** the maintainer chose to let a chat app with full
+  access erase there. That is D427, built in the entry above. It answers the open
+  item in the last round's entry about D424's reason for refusing erase on a copy.
+- **An athlete's own read counts after a record is deleted:** the maintainer chose to
+  keep them, as D413 says. The fix brief's default for #24 was to delete them with the
+  record. They hold an ID with no name, the data categories, the days, and the counts,
+  and no health values, so the operator's breach report still names everyone who read
+  the record before it was deleted. No code changed.
+
 ## Part B, step 6 review
 
 A review of step 6 by area (page security, app settings files, Windows and Linux,
